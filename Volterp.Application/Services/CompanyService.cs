@@ -47,6 +47,10 @@ public class CompanyService(IUnitOfWork unitOfWork) :ICompanyService
             .FlatMap(async companyToAdd =>
             {
                 await unitOfWork.Companies.AddCompanyAsync(companyToAdd, ct);
+
+                // The chart is staged in this unit of work: the tenant and its chart land in the same commit.
+                await unitOfWork.AddDefaultChartAsync(companyToAdd.Id, userId, ct);
+
                 await unitOfWork.CommitAsync(ct);
                 return companyToAdd;
             }, ex => new Error(ex.Message))

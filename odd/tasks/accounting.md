@@ -1,0 +1,244 @@
+# Accounting (general ledger) — plan
+
+Volterp needs an accounting core before it can sell CxC, CxP, inventory costing or treasury: today the only ledger is `AccountingTransaction`, a flat debit/credit row with no account, no double entry and no source link. This plan replaces it with a chart of accounts, a real double-entry journal, automatic entries from the other modules and the reports that read them — built to commercial standards, because this system ships to paying customers.
+
+Branch: `feature/accounting`, cut from `feature/electronic-invoicing` @ `19139ea` (the tip of the real work: it carries the friendly-ids codes, the `BusinessDate` column and the tenant filter that `development` lacks).
+Delivery strategy: `ask-on-risk` (default). Forecast ≈ 1,100 authored lines for T1–T6, above the ~400-line slice guidance; the chain strategy is decided at the first push, which the owner has blocked (L6).
+Test runner: `dotnet test Volterp.Tests` (unit + integration). Integration tests run on SQLite in-memory (`ApiFactory`), so **every migration is additionally applied and verified against the local PostgreSQL** — SQLite never runs the migrations.
+Quality bar: commercial. Every spec has a test, every migration is forward-only and Postgres-verified, no silent behaviour change, no tenant leak, no floating-point money, posted entries immutable.
+
+## Quick path
+
+1. T1 chart of accounts → T2 double-entry journal → T3 automatic entries from sales → T4 balance + income statement → T5 period closing.
+2. Each unit: one work-unit commit, tests RED→GREEN, `gentle-ai review assess` over the diff, independent verifier (Risk item 3).
+3. Migration applied to Postgres and verified before the unit closes.
+
+## Context — why accounting comes first
+
+| Module | Blocked on accounting | Consequence of doing accounting later |
+|---|---|---|
+| CxC | needs an invoice + a receivable account to post against | balances computed from a flat row are not auditable |
+| CxP / 606 | needs a supplier invoice + ITBIS accounts | 606 cannot be produced from `Purchase` (it has only `Total`) |
+| Inventory costing (F2) | needs an inventory account and a COGS account | COGS posted without a ledger is a guess |
+| Treasury (F6) | needs bank accounts and a cash account | reconciliation has nothing to reconcile against |
+
+The dependency runs one way: accounting first, then the money modules. Every other "Núcleo" module becomes cheaper once the ledger exists.
+
+## Scope
+
+**In:** S1–S6 below (chart of accounts, journal, automatic entries, balance, income statement, closing).
+
+**Out, with the owner of each:**
+
+| Deferred | Owner | Why |
+|---|---|---|
+| Purchase tax split + supplier invoices + 606 | F5 (Compras/CxP) | `Purchase` carries no `Subtotal`/`Itbis`; posting gross would fabricate numbers |
+| Cost of goods sold entry | F2 (Inventory) | no kardex, no costing — COGS is unknowable today |
+| Cost centres | T7 (pending here) | needs `CostCenterId` on journal lines; cheaper with the journal, scheduled right after |
+| Bank reconciliation, cash flow | F6 | needs bank accounts |
+| Retirement of `AccountingTransaction` | T8 | no breaking change while the legacy endpoint is live |
+
+## Code conventions
+
+The owner's rules for this codebase. They bind every task in this feature.
+
+| Rule | Meaning |
+|---|---|
+| One class per file | A class gets its own file, named after the class. A record, enum, struct or interface lives in the file it corresponds to. Test classes included. |
+| No AI slop | The code expresses the intent. A comment exists only when the why is not evident from the code, and then it is one line. No narration, no essays, no restating the code. |
+| Functional services | A service is a pipeline: `EitherAsync` with `Ensure` → `FlatMap` → `Map` → `Run`, not imperative branches. |
+| Mapping through the DTO | A response DTO implements `IMapFrom<Entity>`; a request DTO implements `IMapTo<Entity>`. The service maps with `Map(x => x.Project())` and never hand-builds `var entity = new Entity()`. |
+| Errors say what to fix | English, specific, house tone ("The code is already in use."). |
+| Tenant from the token | No endpoint or DTO accepts `CompanyId`; it comes from the JWT-derived company. |
+
+## Specs
+
+### S1 — "catálogo de cuentas"
+
+> verbatim: `"Contabilidad general: catálogo de cuentas, asientos automáticos desde los demás módulos, cierres, balance, estado de resultados, centros de costo."`
+
+- Per company (tenant scoped, `ITenantScoped`).
+- An account carries `Code` (the account code the accountant types, e.g. `"1102"`), `Name`, `AccountType` (`Asset`, `Liability`, `Equity`, `Income`, `Expense`), optional `ParentId`, `IsPostable`, `IsActive`, `Notes`.
+- `UNIQUE (CompanyId, Code)`.
+- **Deliberate deviation from friendly-ids:** the account code is *not* a generated sequence — it is the business identifier and the accountant owns it. No `CodeEntityType` entry, no `CodeFormat` prefix, no `Codes.NextAsync`.
+- Hierarchy rule (assumption): a child account's code must start with its parent's code, and the parent must exist in the same company.
+- Every company starts with a default chart (assumption below), so automatic entries always have accounts to post to.
+- API: CRUD under `api/accounts`.
+
+Default chart (assumption — the owner may replace it):
+
+| Code | Name | Type |
+|---|---|---|
+| 1101 | Efectivo y equivalentes | Asset |
+| 1102 | Cuentas por cobrar | Asset |
+| 1300 | Compras de mercaderías | Asset |
+| 2101 | Cuentas por pagar | Liability |
+| 2102 | ITBIS por pagar | Liability |
+| 3001 | Utilidades retenidas | Equity |
+| 4011 | Ventas de mercaderías | Income |
+| 5011 | Costo de ventas | Expense |
+
+**Acceptance:** create/update/list an account; duplicate code inside a company is rejected; duplicate code in another company is accepted; a child whose code does not start with the parent's code is rejected; deleting an account that has child accounts is rejected (the journal-lines guard arrives with T2).
+
+### S2 — "asientos": double entry
+
+- `JournalEntry`: company, `BusinessDate` (`DateOnly`, never the UTC instant), `Description`, `Status` (`Draft`, `Posted`, `Reversed`), `Source` (`Manual`, `Sale`, `Purchase`), `SourceId`, `SourceCode`, friendly code (`"Ast-001"`).
+- `JournalLine`: `AccountId`, `Debit`, `Credit`, optional `Description`.
+- Invariants, all enforced by the service:
+  1. at least two lines;
+  2. each line carries exactly one side — debit XOR credit — with an amount `> 0`;
+  3. total debit `==` total credit;
+  4. every account exists in the company, is `IsPostable` and `IsActive`;
+  5. the entry is stamped with the business date.
+- Idempotency: a source document produces **at most one** entry — unique index on `(CompanyId, Source, SourceId)`.
+- A posted entry is never edited in place: it is reversed by a mirrored entry and the original is marked `Reversed`.
+- API: CRUD + read under `api/journal-entries`.
+
+**Acceptance:** a balanced two-line entry is accepted; an unbalanced entry, a one-line entry, a zero-amount line, a debit-and-credit line and a non-postable account are each rejected with a distinct message; reversing a posted entry creates the mirror and marks the original; a second posting for the same source is rejected.
+
+### S3 — "asientos automáticos desde los demás módulos"
+
+- **Sale completed** → entry: debit `1102 Cuentas por cobrar` = `Total`; credit `4011 Ventas` = `Subtotal`; credit `2102 ITBIS por pagar` = `Itbis` (line omitted when `Itbis` is zero).
+- The entry is written **in the same unit of work and the same commit** as the sale completion — a sale without its entry is a broken state, not a warning.
+- **Purchases are not posted in this feature** (see Scope): `Purchase` carries only `Total`, so the entry would be gross and wrong. It lands with F5, when the purchase document carries its tax split.
+- **Cost of goods sold is not posted** (F2, no costing yet).
+- Fail closed: a missing or non-postable account fails the source operation with a clear error instead of silently skipping the entry. The default chart makes this unreachable in practice.
+
+**Acceptance:** completing a sale posts exactly one balanced entry with the three expected lines; completing it twice does not post twice; a company whose chart lacks `1102` gets a clear error and no half-posted sale.
+
+### S4 — "balance"
+
+Trial balance per account and per period, from **posted** entries only, with debit and credit totals and the difference (must be zero).
+
+**Acceptance:** the balance of a company with entries equals the entries themselves; a period with no entries returns an empty, zero-total balance; another company's entries never appear.
+
+### S5 — "estado de resultados"
+
+Income and expense accounts for a period, with the net result, from posted entries only.
+
+**Acceptance:** revenue minus expenses equals the net result; balance-sheet accounts never appear; an empty period returns zero, not null.
+
+### S6 — "cierres"
+
+A closed period accepts no new entries; the closing entry moves the result into equity (`3001 Utilidades retenidas`). A closed period is reopened only by an explicit admin action.
+
+**Acceptance:** an entry dated inside a closed period is rejected; the closing entry balances and matches the period's income statement; the balance after closing still nets to zero.
+
+### S7 — Commercial hardening
+
+- **Concurrency:** today no entity carries a concurrency token and `UpdatedAt` is assigned but never compared, so two users editing the same row silently overwrite each other. Journal entries get optimistic concurrency (token or `UpdatedAt` check) — the stale write is rejected, not merged.
+- **Audit trail:** every entry records actor, timestamp, source and business date; a posted entry is immutable; corrections are reversals.
+- **Tenant isolation:** every query keeps the EF tenant filter; each new endpoint has an isolation test.
+- **Money:** `decimal(18,2)` everywhere, no floating point, one rounding rule applied at the boundary (the repo has no shared rounding helper today).
+- **Idempotency:** unique `(CompanyId, Source, SourceId)`.
+- **Indexes:** `(CompanyId, BusinessDate)` on entries, `(CompanyId, AccountId)` on lines.
+- **Observability:** posting failures are recorded through `IExceptionLogStore` (available in DI, unused by services today).
+- **Documentation:** README API table updated with the new endpoints.
+
+## Quality gates — definition of done for this feature
+
+- [ ] Every spec above has at least one test that goes through the public interface.
+- [ ] Every touched existing behaviour has a regression test plus a differential check against the base commit (stdout/stderr/exit code identical for untouched paths).
+- [ ] Each migration applied to the local PostgreSQL and verified (tables, indexes, seeded chart) — not only SQLite `EnsureCreated`.
+- [ ] Tenant isolation proven for every new endpoint.
+- [ ] `gentle-ai review assess --cwd <repo> --agent opencode --json` run over each work-unit diff; high-risk items escalated.
+- [ ] Independent verifier run (Risk item 3) and its blockers closed.
+- [ ] No unexplained change to `Sale` completion, `Company` creation, `Purchase` creation or update.
+- [ ] README and API docs updated.
+
+## Tasks
+
+| ID | Specs | Route | Description | Status |
+|----|-------|-------|-------------|--------|
+| T1 | S1, S7 | delegated | Chart of accounts: `Account` entity + `AccountType` enum, repository, service, DTOs, `AccountsController`, EF configuration, migration with the default chart for existing companies, seeding on company creation, tests | pending |
+| T2 | S2, S7 | delegated | Double-entry journal: `JournalEntry` + `JournalLine`, repository, service enforcing the five invariants, DTOs, controller, EF configuration, migration, concurrency token, tests | pending |
+| T3 | S3 | delegated | Automatic entries from sales: posting service, hook inside `CompleteSaleAsync` (same commit), idempotency, fail-closed behaviour, diagnostics record, tests | pending |
+| T4 | S4, S5 | delegated | Balance (trial balance) + estado de resultados reads over posted entries, per period, tenant-scoped, tests | pending |
+| T5 | S6 | delegated | Cierres: closed periods, closing entry to equity, reopen by admin, tests | pending |
+| T6 | S7 | delegated | Commercial pass: concurrency, money rounding rule, indexes, README/API docs, full suite + Postgres verification | pending |
+| T7 | S7 | pending | Centros de costo (`CostCenterId` on journal lines) | pending |
+| T8 | — | pending | Retire the legacy `AccountingTransaction` once the journal is in place — it is not double entry | pending |
+
+Route evidence: T1–T6 are delegated to bounded writers — the owner's directive `"toda investigacion delegala"` (L4), each unit's size (several files, ~150–300 authored lines) and the context cost of owning ~25 files inline. T1 and T2 are **sequenced, not parallel**: both extend the same wiring files (`VolterpDbContext`, `IUnitOfWork`/`UnitOfWork`, `IServiceManager`/`ServiceManager`), and the second writer needs the first one's wiring to compile. After every delegated unit the parent runs the native risk assessment and, because the work names Risk item 3, one independent verifier.
+
+## Verification matrix
+
+| Spec | Proof |
+|------|-------|
+| S1 | `AccountServiceTests` (CRUD, duplicate code per company, hierarchy rule, delete guard) + `AccountsController` tests + Postgres migration check |
+| S2 | `JournalEntryServiceTests` (five invariants, one per failing case), reversal test, idempotency test |
+| S3 | `SaleService` completion test asserting the posted entry and the single commit; differential check that sale completion output is unchanged apart from the new entry |
+| S4 | `AccountingReportServiceTests` — balance equals the entries, zero difference, tenant isolation |
+| S5 | `AccountingReportServiceTests` — net result equals revenue minus expenses |
+| S6 | `AccountingPeriodServiceTests` — closed period rejects entries, closing entry balances |
+| S7 | Concurrency test (stale update rejected), rounding test, tenant-isolation test per endpoint, full suite green |
+
+Commands per unit: `dotnet test Volterp.Tests --filter "FullyQualifiedName~<Area>"` then the full `dotnet test Volterp.Tests`. Migration verification: `dotnet ef database update --startup-project Volterp.Api --no-build` against the local Postgres, then a readback of the new tables and the seeded chart.
+
+## Risk register
+
+| Item | Where | Why | Mitigation |
+|------|-------|-----|------------|
+| 3 — contracts others consume | T1 seeds accounts on company creation; T3 posts an entry during sale completion; T2/T4 add public endpoints | existing flows change behaviour: a sale can now fail on a missing account, a company creation now writes extra rows | default chart guarantees the normal path; error messages name the missing account; regression + differential tests on both flows; independent verifier |
+| 1 — stored data | migration adds a table and seeds rows | forward-only, additive: new table, `INSERT … SELECT` over existing companies; no update or delete of existing rows; `Down()` drops only what `Up()` created | migration reviewed before it runs; Postgres verification after it runs |
+| 4 — concurrency | T2/T6 | two accountants editing the same entry silently overwrite | optimistic concurrency on journal entries; stale write rejected |
+| 6 — no test would catch it | reporting endpoints | a wrong balance is invisible until a customer audits it | balance difference must be zero — asserted in tests |
+
+## Data & migration strategy
+
+- Forward-only. `Up()` creates `Accounts`, `JournalEntries`, `JournalLines` (+ indexes) and seeds the default chart for every existing company. `Down()` drops exactly what `Up()` created.
+- Per-company seeding uses `INSERT … SELECT` over the `Companies` table (not hardcoded GUIDs like the demo seed) so it covers every tenant, including ones added later.
+- Runtime seeding for new companies happens in `CompanyService.AddCompanyAsync` — the new company's own `Id` is generated there, so the chart is created for the exact tenant.
+- Money columns are `decimal(18,2)`.
+- No migration is ever edited after it has been applied; corrections are new forward migrations.
+
+## Commercial readiness checklist
+
+- [ ] Tenant isolation on every new endpoint
+- [ ] Audit trail: actor, time, source, business date, reversal instead of edit
+- [ ] Optimistic concurrency on the ledger
+- [ ] Idempotent automatic entries
+- [ ] Money precision and rounding consistent across API, ledger and reports
+- [ ] Postgres-verified migrations, not SQLite-only
+- [ ] Errors that tell the user what to fix, in the API's error shape (`ErrorResponse`)
+- [ ] README/API documentation updated
+- [ ] No secrets, no `CompanyId` accepted from the client
+
+## Rollout
+
+- One branch, one module, work-unit commits of ≈400 authored lines.
+- The legacy `AccountingTransaction` endpoint stays untouched and live until T8; nothing existing is broken by this feature.
+- Frontend work (erp-mvp) is a separate epic and needs its own plan; this feature ships the API only.
+- Push and PR creation remain the owner's decisions.
+
+## Log
+
+L1 (2026-11-05, verbatim): "champ de este listado que nos esta haciendo falta:
+
+Núcleo (imprescindibles)
+
+Ventas: cotizaciones, pedidos, facturación (en RD, e-CF/NCF), notas de crédito/débito, comisiones, listas de precios.
+Cuentas por cobrar (CxC): estados de cuenta, antigüedad de saldos, cobros, aplicación de pagos, límites de crédito.
+Compras: requisiciones, órdenes de compra, recepción de mercancía, evaluación de proveedores.
+Cuentas por pagar (CxP): facturas de proveedores, programación de pagos, retenciones (ISR/ITBIS), conciliación, generación del 606.
+Inventario: almacenes, kardex, lotes/series, ajustes, transferencias, costeo (promedio/FIFO), puntos de reorden.
+Contabilidad general: catálogo de cuentas, asientos automáticos desde los demás módulos, cierres, balance, estado de resultados, centros de costo.
+Bancos y tesorería: conciliación bancaria, flujo de caja, cheques y transferencias."
+
+L2 (2026-11-05, verbatim): "Vamos a dejar F0 para luego porque tiene que ver con electronic-invoicing. mejor creemos otra rama para trabajar lo de contabilidad"
+
+L3 (2026-11-05, verbatim): "toda investigacion delegala"
+
+L4 (2026-11-05, verbatim): "Debemos hacer un plan profesional y con calidad al 100% ya que es un sistema que se va a comercializar cual es la regla que tienes por default?"
+
+L5 (2026-11-05, verbatim): "Esta regla ~10k token no se esta cumpliendo al dedillo ya que aveces se meten a 70k tokens y no se dispara"
+
+L6 (2026-11-05, verbatim): "hablo como agente orquestador cual es la regla que tienes como default investigar enlinea o delegar?" — and: "todabia no podemos hacer push pero lo tengo pendiente"
+
+Route and baseline decisions (2026-11-05):
+
+- **Branch base.** `feature/accounting` is cut from `feature/electronic-invoicing` @ `19139ea`, not from `development` @ `d08a830`: `development` lacks the friendly-ids codes, the `BusinessDate` column and the dashboard work, and the repo's own precedent (the dashboard feature doc) is the same stacked cut. No new electronic-invoicing code is touched here.
+- **Investigation is delegated.** The parent reads only the files it is about to edit; mapping and cross-layer research go to a read-only explorer. This session proved the point: 13 inline reads (~13k tokens) were later compressed by the explorer into a 2k-token handoff.
+- **Scope.** This feature delivers S1–S6. Balance, income statement and closing are planned and sequenced inside it; cost centres (T7) and the legacy retirement (T8) follow.
+- **Assumptions, open to the owner.** Account code owned by the accountant (deviation from friendly-ids); hierarchy rule (child code starts with parent code); the default chart above; fail-closed automatic posting; no purchase-side entry and no COGS entry until F5/F2.
+- **Known environment facts.** Migrations are applied at startup except in the `Testing` environment (`Volterp.Api/Program.cs:55-60`). Integration tests use SQLite in-memory through `ApiFactory`, so migrations are only exercised by the explicit Postgres verification step. No entity carries a concurrency token today; `UpdatedAt` is assigned but never compared. `PagedResult<T>` comes from the MapFlow package, not this repo. `PurchaseService` has no completion method, which is why purchase-side posting is deferred.

@@ -7,6 +7,9 @@ public class ServiceManager(IUnitOfWork unitOfWork, IPasswordHasher passwordHash
     private IProductService? _products;
     public IProductService Products => _products ??= new ProductService(unitOfWork);
 
+    private IAccountService? _accounts;
+    public IAccountService Accounts => _accounts ??= new AccountService(unitOfWork);
+
     private ICategoryService? _categories;
     public ICategoryService Categories => _categories ??= new CategoryService(unitOfWork);
 

@@ -3,6 +3,7 @@ namespace Volterp.Application.Interfaces;
 public interface IServiceManager
 {
     IProductService Products { get; }
+    IAccountService Accounts { get; }
     ICategoryService Categories { get; }
     IUserService Users { get; }
     ICompanyService Companies { get; }
