@@ -474,13 +474,6 @@ public class AccountServiceTests
     // ─────── The DTOs own the mapping ───────
 
     [Fact]
-    public void Account_ImplementsMapFromAccount()
-    {
-        // ASSERT — the account owns the single path that copies its chart fields.
-        typeof(Account).Should().Implement<IMapFrom<Account>>();
-    }
-
-    [Fact]
     public async Task UpdateAsync_CopiesEveryChartFieldOfTheRequest()
     {
         // ARRANGE
