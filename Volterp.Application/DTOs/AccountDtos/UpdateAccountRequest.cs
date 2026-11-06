@@ -13,18 +13,7 @@ public record UpdateAccountRequest(
     string? Notes = null
 ) : IMapTo<Account>
 {
+    /// <summary>An update carries the chart fields of a create: the projection lives in one place.</summary>
     public Account MapTo()
-    {
-        // CompanyId stays with the account the service loads, never with the request.
-        return new Account
-        {
-            Code = Code.Trim(),
-            Name = Name,
-            AccountType = AccountType,
-            ParentId = ParentId,
-            IsPostable = IsPostable,
-            IsActive = IsActive,
-            Notes = Notes
-        };
-    }
+        => new CreateAccountRequest(Code, Name, AccountType, ParentId, IsPostable, IsActive, Notes).MapTo();
 }

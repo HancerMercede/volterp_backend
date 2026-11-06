@@ -8,11 +8,12 @@ public class AccountRepository(VolterpDbContext context) :
     RepositoryBase<Account>(context),
     IAccountRepository
 {
+    // The tenant filter scopes the query: the chart lists every account of the company, the inactive ones included.
     public async Task<PagedResult<Account>> GetAllAsync(int pageNumber, int pageSize,
         CancellationToken ct = default)
         => await GetAllAsync(_ => true, pageNumber, pageSize, ct);
 
-    public new async Task<Account?> GetByIdAsync(Guid id, CancellationToken ct = default)
+    public override async Task<Account?> GetByIdAsync(Guid id, CancellationToken ct = default)
         => await GetByCondictionsAsync(e => e.Id == id, ct);
 
     public async Task<Account> AddAccountAsync(Account entity, CancellationToken ct = default)

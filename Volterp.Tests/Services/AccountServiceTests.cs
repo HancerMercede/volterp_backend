@@ -416,7 +416,123 @@ public class AccountServiceTests
         mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    // ─────── A failure of the database is not a business outcome ───────
+
+    [Fact]
+    public async Task CreateAsync_WhenTheRepositoryFails_SurfacesTheFailureInsteadOfReportingABusinessError()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, mockAccounts) = BuildUnitOfWork();
+        mockAccounts
+            .Setup(a => a.ExistsCodeAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("connection reset by peer"));
+        var service = new AccountService(mockUnitOfWork.Object);
+
+        // ACT
+        Func<Task> act = () => service.CreateAsync(
+            CreateRequest(code: "1101"), Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+
+        // ASSERT — a database failure must never reach the client as a 400 carrying the raw database text.
+        await act.Should().ThrowAsync<InvalidOperationException>();
+        mockAccounts.Verify(
+            a => a.AddAccountAsync(It.IsAny<Account>(), It.IsAny<CancellationToken>()), Times.Never);
+        mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    // ─────── An account cannot be its own parent ───────
+
+    [Fact]
+    public async Task UpdateAsync_WithTheAccountAsItsOwnParent_ReturnsTheSelfParentError()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, mockAccounts) = BuildUnitOfWork();
+        var account = ExistingAccount();
+        mockAccounts
+            .Setup(a => a.GetByIdAsync(AccountId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(account);
+        mockAccounts
+            .Setup(a => a.ExistsCodeAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+        var service = new AccountService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.UpdateAsync(
+            AccountId,
+            UpdateRequest(code: "1101", parentId: AccountId),
+            Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, AccountDto>.Left>();
+        var error = ((Either<Error, AccountDto>.Left)result).Value;
+        error.Message.Should().Be("The account cannot be its own parent.");
+        mockAccounts.Verify(
+            a => a.UpdateAccountAsync(It.IsAny<Account>(), It.IsAny<CancellationToken>()), Times.Never);
+        mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
+        account.ParentId.Should().BeNull("a rejected request changes nothing.");
+    }
+
     // ─────── The DTOs own the mapping ───────
+
+    [Fact]
+    public void Account_ImplementsMapFromAccount()
+    {
+        // ASSERT — the account owns the single path that copies its chart fields.
+        typeof(Account).Should().Implement<IMapFrom<Account>>();
+    }
+
+    [Fact]
+    public async Task UpdateAsync_CopiesEveryChartFieldOfTheRequest()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, mockAccounts) = BuildUnitOfWork();
+        var account = ExistingAccount();
+
+        mockAccounts
+            .Setup(a => a.GetByIdAsync(AccountId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(account);
+        mockAccounts
+            .Setup(a => a.GetByIdAsync(ParentAccountId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Account
+            {
+                Id = ParentAccountId,
+                CompanyId = Guid7TestValues.CompanyA,
+                Code = "22",
+                Name = "Grupo 22"
+            });
+        mockAccounts
+            .Setup(a => a.ExistsCodeAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+        mockAccounts
+            .Setup(a => a.UpdateAccountAsync(It.IsAny<Account>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var service = new AccountService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.UpdateAsync(
+            AccountId,
+            UpdateRequest(code: "2201", name: "Cuentas por pagar", accountType: AccountType.Liability,
+                parentId: ParentAccountId, isPostable: false, isActive: false, notes: "nota"),
+            Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, AccountDto>.Right>();
+        var dto = ((Either<Error, AccountDto>.Right)result).Value;
+        dto.Id.Should().Be(AccountId);
+        dto.Code.Should().Be("2201");
+        dto.Name.Should().Be("Cuentas por pagar");
+        dto.AccountType.Should().Be(AccountType.Liability);
+        dto.ParentId.Should().Be(ParentAccountId);
+        dto.IsPostable.Should().BeFalse();
+        dto.IsActive.Should().BeFalse();
+        dto.Notes.Should().Be("nota");
+
+        // The identity and the audit trail belong to the stored row, never to the request.
+        account.Id.Should().Be(AccountId);
+        account.CompanyId.Should().Be(Guid7TestValues.CompanyA);
+        account.UpdatedBy.Should().Be(Guid7TestValues.UserA);
+        account.UpdatedAt.Should().NotBeNull();
+    }
 
     [Fact]
     public void AccountDto_ImplementsMapFromAccount()

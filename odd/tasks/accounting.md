@@ -150,7 +150,8 @@ A closed period accepts no new entries; the closing entry moves the result into 
 
 | ID | Specs | Route | Description | Status |
 |----|-------|-------|-------------|--------|
-| T1 | S1, S7 | delegated | Chart of accounts: `Account` entity + `AccountType` enum, repository, service, DTOs, `AccountsController`, EF configuration, migration with the default chart for existing companies, seeding on company creation, tests | done — `1c0651f` (559 tests pass; Postgres verification pending) |
+| T1 | S1, S7 | delegated | Chart of accounts: `Account` entity + `AccountType` enum, repository, service, DTOs, `AccountsController`, EF configuration, migration with the default chart for existing companies, seeding on company creation, tests | reopened — `1c0651f` (559 tests pass; Postgres verification pending) |
+| T1r | S1, S7 | delegated | Review remediation for T1: the 7 readability findings on `1c0651f` — one source for the chart, expected outcomes as errors instead of bare `System.Exception`, one field-mapping path, self-parent guard, seed drift guard, no hidden `GetByIdAsync`, no unexplained `_ => true` | in progress |
 | T2 | S2, S7 | delegated | Double-entry journal: `JournalEntry` + `JournalLine`, repository, service enforcing the five invariants, DTOs, controller, EF configuration, migration, concurrency token, tests | pending |
 | T3 | S3 | delegated | Automatic entries from sales: posting service, hook inside `CompleteSaleAsync` (same commit), idempotency, fail-closed behaviour, diagnostics record, tests | pending |
 | T4 | S4, S5 | delegated | Balance (trial balance) + estado de resultados reads over posted entries, per period, tenant-scoped, tests | pending |
@@ -211,10 +212,58 @@ Commands per unit: `dotnet test Volterp.Tests --filter "FullyQualifiedName~<Area
 - Frontend work (erp-mvp) is a separate epic and needs its own plan; this feature ships the API only.
 - Push and PR creation remain the owner's decisions.
 
+## T1r brief — the seven review findings
+
+Read this before touching the account surface. The findings come from the readability lens of the native review of `1c0651f`.
+
+1. The default chart exists in three copies — `DefaultChart.Entries`, the migration seed and the test literals — and only the first one is asserted.
+2. Expected business outcomes are thrown as bare `System.Exception` and funnelled through one catch-all `ex => new Error(ex.Message)`, so a database failure becomes a 400 carrying the raw database text.
+3. The account fields are listed by hand in four places.
+4. `EnsureParentIsValidAsync` overstates its coverage: an account can become its own parent.
+5. The migration's raw seed is never executed by a test.
+6. `AccountRepository` hides the base `GetByIdAsync` with a `new` member.
+7. `GetAllAsync` filters with an unexplained `_ => true`.
+
+Binding decisions:
+
+- `Volterp.Application/Helpers/Constants.cs` stays and remains the single home of the account messages.
+- Only the account surface changes. The other eleven services keep the repo-wide exception funnel until the owner decides otherwise.
+- `Error`, `ErrorResponse`, `BaseController` and the exception middleware are shared contracts: do not change them.
+- The migration file is a frozen literal snapshot: do not edit it and do not create a new migration. The equality between its seed and `DefaultChart.Entries` is enforced by a test.
+- `RepositoryBase.cs` is shared by every repository: read it, do not edit it. If a fix needs it, stop and report.
+
+Allowed edit surfaces:
+
+    Volterp.Application/Services/AccountService.cs
+    Volterp.Application/Helpers/Constants.cs
+    Volterp.Application/Interfaces/IAccountRepository.cs
+    Volterp.Application/DTOs/AccountDtos/CreateAccountRequest.cs
+    Volterp.Application/DTOs/AccountDtos/UpdateAccountRequest.cs
+    Volterp.Application/DTOs/AccountDtos/AccountDto.cs
+    Volterp.Domain/Entities/Account.cs
+    Volterp.Domain/Entities/DefaultChart.cs
+    Volterp.Infrastructure/Repositories/AccountRepository.cs
+    Volterp.Tests/Services/AccountServiceTests.cs
+    Volterp.Tests/Services/AccountSeedingTests.cs
+    Volterp.Tests/Services/AccountsControllerTests.cs
+    Volterp.Tests/Services/DefaultChartTests.cs
+    Volterp.Tests/Services/
+
+Read-only references: `Volterp.Infrastructure/Repositories/RepositoryBase.cs`, `Volterp.Infrastructure/Migrations/20261106023523_AddAccountingAccounts.cs`, `Volterp.Api/Controllers/AccountsController.cs`, `Volterp.Application/Exceptions/AppErrors/Error.cs`.
+
+Verification, in this order:
+
+    dotnet test Volterp.Tests --filter "FullyQualifiedName~Account"
+    dotnet test Volterp.Tests
+    dotnet build Volterp.slnx
+
+RED first: one test per rule, through the public interface, asserting the return value, the error message and that a rejected request changes nothing. The business-rule messages and their status codes must not change, except the id message the owner changed to `"The id must not be empty."`.
+
 ## Pending for the next session
 
-- **T1 Postgres verification (owed).** The migration was never applied: no database was contacted. Run `dotnet ef database update --startup-project Volterp.Api --no-build` against the local Postgres and read back the `Accounts` table, its three indexes and the seeded chart for every company.
-- **Native risk assessment for `1c0651f` (deferred by the owner, L10).** RDD is on (global). The owner deferred it: run `gentle-ai review assess --cwd <repo> --agent opencode --base-ref 19139ea --committed-only --json` and follow the returned transition. T1 names Risk item 3 (`CompanyService.AddCompanyAsync` now writes the chart in the same commit), so the assessment must be escalated with `--escalate-item 3`.
+- **T1 Postgres verification (owed).** The migration was never applied: no database was contacted. Run `dotnet ef database update --startup-project Volterp.Api --no-build` against the local Postgres and read back the `Accounts` table, its three indexes and the seeded chart for every company. T1r may change how the seed is produced, so the verification runs after T1r lands.
+- **Native risk assessment for `1c0651f` (run 2026-11-06).** `gentle-ai review assess --base-ref 19139ea --committed-only --json` with `--escalate-item 3` → `risk=high`, `review_due=true`. Consent granted; lineage `review-a1347419f14a3671`, four lenses. The readability lens returned an admitted result with 7 maintainability findings (T1r). The risk, resilience and reliability lenses returned empty output on three consecutive relaunch rounds — an OpenCode Task client-runtime failure, not a candidate defect — so the native review of `1c0651f` is incomplete and the remediated candidate gets a fresh assessment.
+- **Repo-wide parity for the error path (owner decision, not in T1r).** The bare `throw new Exception` + catch-all `ex => new Error(ex.Message)` funnel is the codebase-wide convention (26 sites in 12 services), and every `Error` becomes `400 BadRequest` in the controllers. T1r stops it inside the account surface only; the other 11 services still turn a database failure into a 400 carrying the raw database text. Fixing all of them is a separate unit with its own risk item 3 and needs the owner's go-ahead.
 - **Repo-wide cleanliness sweep (not started).** The delegated scan found 19 files with more than one top-level type (52 extra types) and ~131 multi-line comment runs. Only the T1 surface was cleaned. `Volterp.Domain/Entities/Sale.cs` still declares `SaleItem` (already flagged in `odd/tasks/multi-tenant-isolation-audit.md:28`), and `NET-API-SKELETON-TEMPLATE.md:1267` already states "Una clase por entidad" while the template itself prescribes three multi-type files.
 - **T2 (double-entry journal) not started.**
 
@@ -264,3 +313,17 @@ Verification evidence for T1 (commit `1c0651f`, 2026-11-05):
 - GREEN: `dotnet test Volterp.Tests --filter "FullyQualifiedName~Account"` → `Failed: 0, Passed: 35, Total: 35`; full suite `dotnet test Volterp.Tests` → `Failed: 0, Passed: 559, Total: 559`; `dotnet build Volterp.slnx` → 0 errors.
 - Differential against the reconstructed base: 29 base tests → 29 identical outcomes, 0 differences; the 6 additions are new and passing.
 - Migration `20261106023523_AddAccountingAccounts`: SQL verified offline and byte-identical before and after splitting the scaffolder's two halves (SHA-256 `10483C4EF40EBD7A83467D91D5812E694D63DFFDFA056BCF457C8F94EA7F4D5C`); `has-pending-model-changes` reports no pending changes; the seed is `INSERT ... SELECT` over `"Companies"` with `gen_random_uuid()`.
+
+L11 (2026-11-06, verbatim): "ya para con eso vamos a seguir con lo de contabilidad que comenzamos ayer que nos falta?"
+
+L12 (2026-11-06, verbatim): "si yo cree ese archivo para agregar las constantes de los mensajes en un solo lugar ya que estaban en el servicio y mejor procedi a crearlo como un helper"
+
+Decision — the message constants helper (2026-11-06):
+
+- `Volterp.Application/Helpers/Constants.cs` is the owner's work: it gathers the account messages that used to live in `AccountService` so they sit in one place. It stays, and T1r builds the error path on top of it.
+- The helper does not excuse the bare `throw new Exception` + catch-all `ex => new Error(ex.Message)` funnel. T1r keeps `Constants` as the single home of the messages but stops routing expected business outcomes through exceptions, and stops reporting a database failure as a 400 that carries the raw database text.
+- The helper changes the id message from `"id must not be empty."` to `"The id must not be empty."` — house tone, kept. Tests asserting the old text follow the message.
+
+Review outcome for T1 (2026-11-06):
+
+- Native assessment: `high` risk, `review_due=true`; consent granted; lineage `review-a1347419f14a3671`. The readability lens produced an admitted result with 7 maintainability findings; risk, resilience and reliability produced no output across three relaunch rounds (OpenCode Task client-runtime failure). T1 is reopened as T1r to close the findings; the native review of `1c0651f` stays incomplete.

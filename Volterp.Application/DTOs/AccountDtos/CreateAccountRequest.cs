@@ -18,7 +18,7 @@ public record CreateAccountRequest(
         // CompanyId is set by the service from the JWT-derived company, never from the request.
         return new Account
         {
-            Code = Code.Trim(),
+            Code = Code?.Trim() ?? string.Empty,
             Name = Name,
             AccountType = AccountType,
             ParentId = ParentId,

@@ -12,18 +12,18 @@ public class DefaultChartTests
     [Fact]
     public void DefaultChart_ContainsTheExpectedAccounts()
     {
-        // ASSERT
-        DefaultChart.Entries.Select(e => e.Code).Should().BeEquivalentTo(
-            new[] { "1101", "1102", "1300", "2101", "2102", "3001", "4011", "5011" });
-
-        DefaultChart.Entries.Single(e => e.Code == "1101").AccountType.Should().Be(AccountType.Asset);
-        DefaultChart.Entries.Single(e => e.Code == "1102").AccountType.Should().Be(AccountType.Asset);
-        DefaultChart.Entries.Single(e => e.Code == "1300").AccountType.Should().Be(AccountType.Asset);
-        DefaultChart.Entries.Single(e => e.Code == "2101").AccountType.Should().Be(AccountType.Liability);
-        DefaultChart.Entries.Single(e => e.Code == "2102").AccountType.Should().Be(AccountType.Liability);
-        DefaultChart.Entries.Single(e => e.Code == "3001").AccountType.Should().Be(AccountType.Equity);
-        DefaultChart.Entries.Single(e => e.Code == "4011").AccountType.Should().Be(AccountType.Income);
-        DefaultChart.Entries.Single(e => e.Code == "5011").AccountType.Should().Be(AccountType.Expense);
+        // ASSERT — S1's default chart, the one the owner may replace.
+        DefaultChart.Entries.Select(e => (e.Code, e.Name, e.AccountType)).Should().BeEquivalentTo(new[]
+        {
+            ("1101", "Efectivo y equivalentes", AccountType.Asset),
+            ("1102", "Cuentas por cobrar", AccountType.Asset),
+            ("1300", "Compras de mercaderías", AccountType.Asset),
+            ("2101", "Cuentas por pagar", AccountType.Liability),
+            ("2102", "ITBIS por pagar", AccountType.Liability),
+            ("3001", "Utilidades retenidas", AccountType.Equity),
+            ("4011", "Ventas de mercaderías", AccountType.Income),
+            ("5011", "Costo de ventas", AccountType.Expense)
+        });
     }
 
     [Fact]
