@@ -47,7 +47,7 @@ The owner's rules for this codebase. They bind every task in this feature.
 | One class per file | A class gets its own file, named after the class. A record, enum, struct or interface lives in the file it corresponds to. Test classes included. |
 | No AI slop | The code expresses the intent. A comment exists only when the why is not evident from the code, and then it is one line. No narration, no essays, no restating the code. |
 | Functional services | A service is a pipeline: `EitherAsync` with `Ensure` → `FlatMap` → `Map` → `Run`, not imperative branches. |
-| Mapping through the DTO | A response DTO implements `IMapFrom<Entity>`; a request DTO implements `IMapTo<Entity>`. The service maps with `Map(x => x.Project())` and never hand-builds `var entity = new Entity()`. |
+| Mapping through the DTO | Response: `record XDto : IMapFrom<Entity>` with a hand-written `MapFrom` (MapFlow 1.2.0 ships no generator). Request: `record CreateXRequest : IMapTo<Entity>` / `UpdateXRequest` with `MapTo()`. The service calls `request.Project()` and `entity.MapTo<Entity, EntityDto>()`; the update path mutates the tracked entity with `Apply`. It never hand-builds `var entity = new Entity()`. |
 | Errors say what to fix | English, specific, house tone ("The code is already in use."). |
 | Tenant from the token | No endpoint or DTO accepts `CompanyId`; it comes from the JWT-derived company. |
 
@@ -150,7 +150,7 @@ A closed period accepts no new entries; the closing entry moves the result into 
 
 | ID | Specs | Route | Description | Status |
 |----|-------|-------|-------------|--------|
-| T1 | S1, S7 | delegated | Chart of accounts: `Account` entity + `AccountType` enum, repository, service, DTOs, `AccountsController`, EF configuration, migration with the default chart for existing companies, seeding on company creation, tests | pending |
+| T1 | S1, S7 | delegated | Chart of accounts: `Account` entity + `AccountType` enum, repository, service, DTOs, `AccountsController`, EF configuration, migration with the default chart for existing companies, seeding on company creation, tests | done — `1c0651f` (559 tests pass; Postgres verification pending) |
 | T2 | S2, S7 | delegated | Double-entry journal: `JournalEntry` + `JournalLine`, repository, service enforcing the five invariants, DTOs, controller, EF configuration, migration, concurrency token, tests | pending |
 | T3 | S3 | delegated | Automatic entries from sales: posting service, hook inside `CompleteSaleAsync` (same commit), idempotency, fail-closed behaviour, diagnostics record, tests | pending |
 | T4 | S4, S5 | delegated | Balance (trial balance) + estado de resultados reads over posted entries, per period, tenant-scoped, tests | pending |
@@ -211,6 +211,13 @@ Commands per unit: `dotnet test Volterp.Tests --filter "FullyQualifiedName~<Area
 - Frontend work (erp-mvp) is a separate epic and needs its own plan; this feature ships the API only.
 - Push and PR creation remain the owner's decisions.
 
+## Pending for the next session
+
+- **T1 Postgres verification (owed).** The migration was never applied: no database was contacted. Run `dotnet ef database update --startup-project Volterp.Api --no-build` against the local Postgres and read back the `Accounts` table, its three indexes and the seeded chart for every company.
+- **Native risk assessment for `1c0651f` (deferred by the owner, L10).** RDD is on (global). The owner deferred it: run `gentle-ai review assess --cwd <repo> --agent opencode --base-ref 19139ea --committed-only --json` and follow the returned transition. T1 names Risk item 3 (`CompanyService.AddCompanyAsync` now writes the chart in the same commit), so the assessment must be escalated with `--escalate-item 3`.
+- **Repo-wide cleanliness sweep (not started).** The delegated scan found 19 files with more than one top-level type (52 extra types) and ~131 multi-line comment runs. Only the T1 surface was cleaned. `Volterp.Domain/Entities/Sale.cs` still declares `SaleItem` (already flagged in `odd/tasks/multi-tenant-isolation-audit.md:28`), and `NET-API-SKELETON-TEMPLATE.md:1267` already states "Una clase por entidad" while the template itself prescribes three multi-type files.
+- **T2 (double-entry journal) not started.**
+
 ## Log
 
 L1 (2026-11-05, verbatim): "champ de este listado que nos esta haciendo falta:
@@ -242,3 +249,18 @@ Route and baseline decisions (2026-11-05):
 - **Scope.** This feature delivers S1–S6. Balance, income statement and closing are planned and sequenced inside it; cost centres (T7) and the legacy retirement (T8) follow.
 - **Assumptions, open to the owner.** Account code owned by the accountant (deviation from friendly-ids); hierarchy rule (child code starts with parent code); the default chart above; fail-closed automatic posting; no purchase-side entry and no COGS entry until F5/F2.
 - **Known environment facts.** Migrations are applied at startup except in the `Testing` environment (`Volterp.Api/Program.cs:55-60`). Integration tests use SQLite in-memory through `ApiFactory`, so migrations are only exercised by the explicit Postgres verification step. No entity carries a concurrency token today; `UpdatedAt` is assigned but never compared. `PagedResult<T>` comes from the MapFlow package, not this repo. `PurchaseService` has no completion method, which is why purchase-side posting is deferred.
+
+L7 (2026-11-05, verbatim): "veo algo que no me gusta cada clase de test debe tener su propio file ejemplo si es una clase debe ir en su propio archivo sino es una clase entonces va en el archivo que le corresponde cuidemos la limpieza del codigo mira eso que te puse ahi"
+
+L8 (2026-11-05, verbatim): "esto es imperdonable ... el ia slop no se permite en mi base de codigo recuerda que el codigo debe reflejar la intencion de lo que hace aunque ese comentario explica el porque de esa linea pero cuida el ia slop los comentarios innecesarios no van"
+
+L9 (2026-11-05, verbatim): "tambien recuerda que mis servicios usan un estilo de programacion funcional ejemplo el de account service si analizas el patron que uso, los dtos heredan de IMapFrom<Entity> esto para cuando haya que hacer un Map(x=>x.Project()) no haya necesidad de hacer un var entity = new Entity(); dejame saber si entiendes."
+
+L10 (2026-11-05, verbatim): "no corras la evaluacion de riesgo hoy correla manana"
+
+Verification evidence for T1 (commit `1c0651f`, 2026-11-05):
+
+- RED observed before implementing the rules: the inherited test file did not compile (`CS8122` on an expression tree with `is null`, `CS1501` on `It.IsAny` with a predicate) and, once compiling, `Failed: 10, Passed: 19, Total: 29` — the 10 failures were exactly the unimplemented rules.
+- GREEN: `dotnet test Volterp.Tests --filter "FullyQualifiedName~Account"` → `Failed: 0, Passed: 35, Total: 35`; full suite `dotnet test Volterp.Tests` → `Failed: 0, Passed: 559, Total: 559`; `dotnet build Volterp.slnx` → 0 errors.
+- Differential against the reconstructed base: 29 base tests → 29 identical outcomes, 0 differences; the 6 additions are new and passing.
+- Migration `20261106023523_AddAccountingAccounts`: SQL verified offline and byte-identical before and after splitting the scaffolder's two halves (SHA-256 `10483C4EF40EBD7A83467D91D5812E694D63DFFDFA056BCF457C8F94EA7F4D5C`); `has-pending-model-changes` reports no pending changes; the seed is `INSERT ... SELECT` over `"Companies"` with `gen_random_uuid()`.
