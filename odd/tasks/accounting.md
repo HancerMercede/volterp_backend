@@ -103,8 +103,12 @@ Default chart (assumption — the owner may replace it):
 - **Purchases are not posted in this feature** (see Scope): `Purchase` carries only `Total`, so the entry would be gross and wrong. It lands with F5, when the purchase document carries its tax split.
 - **Cost of goods sold is not posted** (F2, no costing yet).
 - Fail closed: a missing or non-postable account fails the source operation with a clear error instead of silently skipping the entry. The default chart makes this unreachable in practice.
+- **The stock event is the completion (owner decision, 2026-11-07).** A pending sale does not move stock; a completed sale moves it once; a credit note returns it because the merchandise came back. The code deducts at creation *and* at completion today, so T3 changes the sale flow and posts in the same commit — one event, one place. See the T3 characterization above.
+- **A credit note does not exist yet.** `EcfDocumentType` carries `CreditNote = 34` and `DebitNote = 33` as fiscal types and nothing else: no entity, no service, no endpoint, no stock reversal. The return path the owner describes is unreachable until that feature is built, and it needs an inventory ledger to be coherent — `Product.Stock` is a bare counter with no movement history.
+- **The sale status is client-writable today, and it defeats this spec.** `CreateSaleRequest.cs:31` copies the request `Status` into the entity and `SaleService.cs:146` writes it on update, so a client can create a sale already `Completed` and never call the completion endpoint: the stock would have moved and no entry would exist — the broken state this spec forbids. T3 closes that hole, because the entry and the status change must be the same event.
+- The accounts are the chart's own codes, resolved per company (`1102`, `4011`, `2102`). Nothing in the domain links a product, a category or a tax code to an account; the chart's fixed codes are the mapping, and the fail-closed rule covers a company whose chart lacks one of them.
 
-**Acceptance:** completing a sale posts exactly one balanced entry with the three expected lines; completing it twice does not post twice; a company whose chart lacks `1102` gets a clear error and no half-posted sale.
+**Acceptance:** completing a sale posts exactly one balanced entry with the three expected lines; completing it twice does not post twice; a company whose chart lacks `1102` gets a clear error and no half-posted sale; a sale created already `Completed` posts its entry together with its completion; a pending sale moves no stock and posts nothing.
 
 ### S4 — "balance"
 
@@ -152,8 +156,8 @@ A closed period accepts no new entries; the closing entry moves the result into 
 |----|-------|-------|-------------|--------|
 | T1 | S1, S7 | delegated | Chart of accounts: `Account` entity + `AccountType` enum, repository, service, DTOs, `AccountsController`, EF configuration, migration with the default chart for existing companies, seeding on company creation, tests | done — `1c0651f` + `d88d996` + `deb4641` (576 tests pass; Postgres verified; independent verifier without blockers) |
 | T1r | S1, S7 | delegated | Review remediation for T1: the 7 readability findings on `1c0651f` — one source for the chart, expected outcomes as errors instead of bare `System.Exception`, one field-mapping path, self-parent guard, seed drift guard, no hidden `GetByIdAsync`, no unexplained `_ => true` | done — `d88d996` + `deb4641` |
-| T2 | S2, S7 | delegated | Double-entry journal: `JournalEntry` + `JournalLine`, repository, service enforcing the five invariants, DTOs, controller, EF configuration, migration, concurrency token, tests | done — `915ca04` (tables + entities) + `93fa5f0` (service) + `aaaea3c` (API); 45 new tests, 626/626 suite, Postgres verified |
-| T3 | S3 | delegated | Automatic entries from sales: posting service, hook inside `CompleteSaleAsync` (same commit), idempotency, fail-closed behaviour, diagnostics record, tests | pending |
+| T2 | S2, S7 | delegated | Double-entry journal: `JournalEntry` + `JournalLine`, repository, service enforcing the five invariants, DTOs, controller, EF configuration, migration, concurrency token, tests | done — `915ca04` (tables + entities) + `93fa5f0` (service) + `aaaea3c` (API) + `cacc1d1` (docs) + `eec3044` (negative-amount fix) + `6e09514` (declined review record); 49 journal tests, 630/630 suite, Postgres verified; independent verifier blocker closed |
+| T3 | S3 | delegated | Automatic entries from sales: posting service, hook inside `CompleteSaleAsync` (same commit), idempotency, fail-closed behaviour, diagnostics record, tests | pending — the stock fix and the posting are one event and land in one commit, and it closes the client-writable status hole that would otherwise leave a completed sale with no entry. Blocked on the order decision: stock fix + T3 first, or the inventory ledger (kardex) and the credit note first |
 | T4 | S4, S5 | delegated | Balance (trial balance) + estado de resultados reads over posted entries, per period, tenant-scoped, tests | pending |
 | T5 | S6 | delegated | Cierres: closed periods, closing entry to equity, reopen by admin, tests | pending |
 | T6 | S7 | delegated | Commercial pass: concurrency, money rounding rule, indexes, README/API docs, full suite + Postgres verification | pending |
@@ -356,13 +360,111 @@ Read-only: `Error`, `ErrorResponse`, `BaseController`, the exception middleware,
 
 One class per file. No AI slop: a comment only when the why is not evident, and then one line. Functional services: `EitherAsync` with `Ensure` → `FlatMap` → `Map` → `Run`. Mapping through the DTO: `record XDto : IMapFrom<Entity>` with a hand-written `MapFrom`, `record CreateXRequest : IMapTo<Entity>` with `MapTo()`, the service calls `request.Project()` and `entity.MapTo<Entity, EntityDto>()`, and the update path mutates the tracked entity with `Apply`. Errors say what to fix, in English, in the house tone. Tenant from the token: no endpoint or DTO accepts `CompanyId`.
 
+## T3 brief — the automatic sale entry and the stock event
+
+### The invariant
+
+**A pending sale moves no stock and posts no entry. A completed sale moves the stock once and posts exactly one entry, in the same commit.**
+
+The stock and the ledger move together or not at all. The owner's decision (L19) fixes this; the code today does the opposite — the stock leaves at creation and again at completion.
+
+### The pattern is not negotiable
+
+The house standard is `NET-API-SKELETON-TEMPLATE.md` (§4.1 naming, §4.4 error shape, §4.7 mapping, §4.8 Either pipeline, §3.2 the seven steps of a new entity) together with the code that is already in the repo. T3 changes behaviour, never the pattern:
+
+- One class per file, named after the class, including the tests.
+- A service is an `EitherAsync` pipeline: `Ensure` → `FlatMap` → `Map` → `Run`. `Left = Error`, `Right = Value`.
+- Mapping goes through the DTO: `record XDto : IMapFrom<Entity>` with a hand-written `MapFrom`, `record CreateXRequest : IMapTo<Entity>` with `MapTo()`. The service calls `request.Project()` and `entity.MapTo<Entity, EntityDto>()`; the update path mutates the tracked entity with `Apply`.
+- Errors are `Error` values with a message that says what to fix, in English, in the house tone. The messages live in `Volterp.Application/Helpers/Constants.cs`.
+- Tenant from the token. No endpoint and no DTO accepts `CompanyId`.
+- Moq for the repositories and the unit of work, FluentAssertions for the assertions, one test class per file, named after the class.
+- Nothing outside the allowed surface is touched. No rename, no restyle, no reorder, no "while I am here" fix. A defect found on the way is reported, not fixed.
+- The intentional decisions of the repo stay: `GetByCondictionsAsync` keeps its historical typo, `ValidationExecption` keeps its typo, the `CS9107` warning stays, `decimal.Round(x, 2)` keeps the default midpoint rounding.
+
+### Binding decisions (resolved 2026-11-07)
+
+1. **The completion is the only place the stock moves.** The stock is deducted exactly once, when the sale becomes `Completed`. The create of a pending sale, the update of a pending sale and the delete of a pending sale leave the stock alone.
+2. **The status the client sends is a request, not a fact.** The client may ask for `Completed` on `POST /api/sales` and on `PUT /api/sales/{id}` — the POS does exactly that (`erp-mvp/src/pages/Ventas/components/NuevaVenta.tsx:156-164`) — but the status only becomes `Completed` through the completion, which is the one path that moves the stock and posts the entry. A request for `Cancelled` is rejected with a message.
+3. **A completed sale is frozen.** It cannot be edited and it cannot be deleted: it has a posted journal entry. The messages say why.
+4. **The entry posts in the same commit as the completion.** One `unitOfWork.CommitAsync` writes the sale, the stock and the entry together.
+5. **Fail closed.** If the chart lacks an account, if the stock is not available or if the entry would break an invariant, the operation fails with a clear message and **nothing is written**: no status change, no stock movement, no entry.
+6. **The stock is validated before it is moved.** The availability is checked first, so a completion that cannot be satisfied leaves the sale `Pending` and the stock untouched.
+7. **The entry's source is the sale.** `Source = JournalSource.Sale`, `SourceId = the sale's Id`, `SourceCode = the sale's code`, `BusinessDate = the sale's business date`, `Status = Posted`.
+8. **The accounts are the chart's own codes.** Debit `1102 Cuentas por cobrar` = `Sale.Total`; credit `4011 Ventas de mercaderías` = `Sale.Subtotal`; credit `2102 ITBIS por pagar` = `Sale.Itbis`, and that line is omitted when `Itbis` is zero. The entry carries two lines without tax and three with it.
+9. **The account is resolved by code, per company.** `IAccountRepository` gains `GetByCodeAsync(companyId, code, ct)`. A company whose chart lacks `1102`, `4011` or `2102` gets a clear message and no half-posted sale.
+10. **The journal's invariants stay in the journal.** The posting reuses the journal's pipeline; it does not re-implement the five rules. To let the sale own the commit, `IJournalEntryService` gains a create that does not commit: `CreateUncommittedAsync(request, companyId, userId, ct)`. The existing `CreateAsync` keeps its behaviour and keeps committing, and both share one implementation.
+
+### The flow, endpoint by endpoint
+
+**`POST /api/sales`** — the sale is created and, when the request asks for it, completed in the same operation and the same commit:
+
+1. The sale is built from the request; the company comes from the token; the code is resolved.
+2. The products and their tax codes are read; the totals are computed. The stock is **not** touched.
+3. When the request asks for `Completed`: the stock availability is validated, the sale is added so its id exists, the entry is staged, the stock is deducted once, the status becomes `Completed`, and one commit writes the sale, the stock and the entry. When it asks for `Pending`: the sale is added and committed, and nothing else happens.
+4. A request for `Cancelled` is rejected.
+
+**`PUT /api/sales/{id}`** — the sale must be `Pending`; a completed sale is refused. The edit never touches the stock. When the request asks for `Completed`, the sale is completed in the same operation and the same commit, exactly as in the create path. The client no longer chooses the status directly: the service owns it.
+
+**`PUT /api/sales/{id}/complete`** — the sale must be `Pending`; completing a completed sale is refused. The stock is validated, deducted once, the status becomes `Completed` and the entry posts, in one commit.
+
+**`DELETE /api/sales/{id}`** — a pending sale is deleted and the stock is not touched, because a pending sale holds none. A completed sale is refused: it has a posted journal entry.
+
+### The surface
+
+- `Volterp.Application/Services/SalePostingService.cs` (new) — builds the entry of a sale: resolves the three accounts by code, builds the lines from the sale's totals, stages the entry through the journal service. It owns no commit.
+- `Volterp.Application/Interfaces/ISalePostingService.cs` (new) — `PostAsync(Sale sale, Guid companyId, Guid? userId, CancellationToken ct = default)`.
+- `Volterp.Application/Services/JournalEntryService.cs` and `Volterp.Application/Interfaces/IJournalEntryService.cs` — the create that does not commit; `CreateAsync` keeps committing.
+- `Volterp.Application/Interfaces/IAccountRepository.cs` and `Volterp.Infrastructure/Repositories/AccountRepository.cs` — `GetByCodeAsync`.
+- `Volterp.Application/Services/SaleService.cs` — the stock moves only at the completion; the status is a request; the guards on update and delete; the posting is called; one commit.
+- `Volterp.Application/Helpers/Constants.cs` — the new messages.
+- `Volterp.Application/Services/ServiceManager.cs` and `Volterp.Application/Interfaces/IServiceManager.cs` — the posting service is wired like every other service. The DI registration in `Volterp.Api/Helpers/ServiceExtensions.cs` does not change: `ServiceManager` is the only place the services are built.
+- The tests: `Volterp.Tests/Services/SaleServiceTests.cs`, `Volterp.Tests/Services/SalePostingServiceTests.cs` (new), `Volterp.Tests/Services/JournalEntryServiceTests.cs`.
+
+### Allowed edit surfaces
+
+Volterp.Application/Services/SalePostingService.cs
+Volterp.Application/Services/JournalEntryService.cs
+Volterp.Application/Services/SaleService.cs
+Volterp.Application/Services/ServiceManager.cs
+Volterp.Application/Interfaces/ISalePostingService.cs
+Volterp.Application/Interfaces/IJournalEntryService.cs
+Volterp.Application/Interfaces/IAccountRepository.cs
+Volterp.Application/Interfaces/IServiceManager.cs
+Volterp.Application/Helpers/Constants.cs
+Volterp.Infrastructure/Repositories/AccountRepository.cs
+Volterp.Tests/Services/SaleServiceTests.cs
+Volterp.Tests/Services/SalePostingServiceTests.cs
+Volterp.Tests/Services/JournalEntryServiceTests.cs
+
+Nothing else. A file outside this list is not touched; a need for one is reported, not taken.
+
+### Verification, in this order
+
+1. **RED first.** The tests that describe the new rule are written before the implementation and observed failing. The number of failures is recorded.
+2. `dotnet test Volterp.Tests -c Release --filter "FullyQualifiedName~Journal"` — the journal's own rules still hold.
+3. `dotnet test Volterp.Tests -c Release --filter "FullyQualifiedName~Sale"` — the sale's rule holds.
+4. `dotnet test Volterp.Tests -c Release` — the whole suite.
+5. `dotnet build Volterp.slnx` — zero errors.
+
+### Known environment facts
+
+- The owner's live Rider debug session locks `Volterp.Api\bin\Debug\net10.0\*.dll`, so a Debug build of the solution dies at the copy step with `MSB3027`. Build Debug with `-p:BaseOutputPath=<temp>\bin\` if a Debug run is needed. Never stop the owner's process.
+- The suite runs on SQLite in-memory; the migrations are exercised only by the Postgres step, and `dotnet ef database update` applies them at startup except in the `Testing` environment.
+- The code sequence allocates a friendly code inside the transaction of the unit of work (`CodeSequenceRepository.NextValueAsync` opens one only when there is none), so the sale's code and the entry's code share it and one commit closes it.
+- The `Id` of a sale is generated by EF when the entity is tracked, so it exists before the commit and can be the entry's `SourceId`.
+
+### The legacy stock drift, stated plainly
+
+The counter `Products.Stock` was mutated by four business paths and by the product form, and it carries no history. The nine pending sales in the local database reserved stock under the old rule and the thirty-six completed ones were deducted twice; the new rule leaves that drift where it is, because there is no kardex to recompute it from. T3 does not touch stored data: a data migration that rewrites the counter is Risk item 1 and belongs to its own unit with the owner's authorization.
+
 ## Pending for the next session
 
 - **T1 Postgres verification (done 2026-11-06).** The migration is applied to the local Postgres (`volterp-db`): `20261106023523_AddAccountingAccounts` is in `__EFMigrationsHistory`, the `Accounts` table carries its three business indexes and its two foreign keys, and the six companies hold exactly the eight S1 accounts (48 rows). Nothing is owed here.
 - **Native review of the chart slice (declined by the owner, 2026-11-06).** The assessment of `19139ea..d88d996` returned `risk=high` / `review_due=true`; the owner chose "Saltar por ahora" for that candidate, so no native record exists. The ODD independent verifier for Risk item 3 covered the same range and found no blockers. The follow-up commit `deb4641` (tests only) assessed `medium` with `review_due=false` (`under_budget`).
 - **Repo-wide parity for the error path (owner decision, still open).** The bare `throw new Exception` + catch-all `ex => new Error(ex.Message)` funnel is the codebase-wide convention (26 sites in 12 services), and every `Error` becomes `400 BadRequest` in the controllers. T1r stopped it inside the account surface only; the other 11 services still turn a database failure into a 400 carrying the raw database text. Fixing all of them is a separate unit with its own risk item 3 and needs the owner's go-ahead.
 - **Repo-wide cleanliness sweep (not started).** The delegated scan found 19 files with more than one top-level type (52 extra types) and ~131 multi-line comment runs. Only the T1 surface was cleaned. `Volterp.Domain/Entities/Sale.cs` still declares `SaleItem` (already flagged in `odd/tasks/multi-tenant-isolation-audit.md:28`), and `NET-API-SKELETON-TEMPLATE.md:1267` already states "Una clase por entidad" while the template itself prescribes three multi-type files.
-- **T2 (double-entry journal) done (2026-11-07).** Commits `915ca04`, `93fa5f0`, `aaaea3c`. The evidence is in the Log below. Nothing is owed on the implementation; the native review of the range and the independent verifier are the open gates.
+- **T2 (double-entry journal) done (2026-11-07).** Commits `915ca04`, `93fa5f0`, `aaaea3c`, `cacc1d1`, `eec3044`, `6e09514`. The evidence is in the Log below. Nothing is owed on the implementation: the independent verifier ran on `27a1170..cacc1d1`, its single blocker (a line carrying a negative amount) is closed in `eec3044`, and the native review of `27a1170..eec3044` was declined by the owner on the candidate `sha256:7924205…`, so no native record exists and delivery follows ordinary repository policy. The native review of that range is owed again only if the owner wants it — the decline is candidate-scoped, not a kill switch.
+- **Purchase read/update path (found 2026-11-07, not started, needs the owner's go-ahead).** `GET /api/purchases/{id}` answers `"items": []` because `PurchaseRepository.GetPurchaseByIdAsync` loads the purchase without its items, and the purchase update keeps the previous lines, adds the new ones and leaves the stock short. It is its own unit with its own risk item: a characterization test first, the `Include` on the by-id read, and the update's line semantics (which lines are removed, which are inserted, and how the stock is reversed). It is not part of the accounting tasks and it does not touch the journal.
 
 T2 evidence (2026-11-07):
 
@@ -380,6 +482,30 @@ T2 evidence (2026-11-07):
 - **What the verifier already proved green** (18 probes): a `(0,0)` line is rejected; a one-cent difference is rejected; an account of another company is rejected; the same `SourceId` in another company is accepted (the index is per company); the reversal swaps the sides exactly, keeps the `Source` and links the original; reversing twice is a clean `400` and not a raw database error; a stale concurrency token is rejected and the stored entry does not change; updating a draft deletes the old lines and inserts the new ones with the tenant id; deleting an account with journal lines answers with a message and an account without lines still deletes; the business date defaults to today and an explicit date is kept; `Guid.Empty` is rejected; a `CompanyId` in the body is ignored on both `POST` and `PUT`.
 - **Advisories carried forward**: a client may declare a non-`Manual` `Source`/`SourceId`, so it can squat the idempotency slot T3's automatic sale posting needs — **T3 must decide whether `POST` may declare a non-`Manual` source**; the delete guard answers "because it has journal entries" while it tests journal lines (the wording stays: it is the term the user knows); `JournalEntryRepository` carries the house `CS9107` warning the other repositories already carry; the XML doc density on `JournalEntry.cs` borders the no-narration rule (two comments that only restated the code were removed).
 - **Native review declined by the owner (2026-11-07).** The assessment of the range `27a1170..eec3044` returned `risk=high` / `review_due=true` / `review_due_reason=high_risk`, so Risk item 3 is the named high-risk item and the independent verifier was owed on the range — it ran and its blocker is closed above. The native review candidate then went to the owner with the four-lens forecast (risk, resilience, readability and reliability over 34 files and 4,102 lines, a frozen correction budget admitting one bounded correction) and the owner chose **"Omitir por ahora"**. The provider confirmed `action=declined`, `consent=declined_this_candidate` and the exact target `sha256:7924205dd9ce8c3ab100f9c6f0f05d5528a87334ae982bca27b93585f55e535f`, with `correction_budget=0` and `lenses_required=false`, so no native review record exists for this candidate. Delivery follows ordinary repository policy, and the push and the PR remain the owner's decisions.
+
+### T3 characterization — the stock lifecycle as it is today (2026-11-07)
+
+Read-only characterization of the inventory behaviour T3 posts from (delegated explorer, `feature/accounting` @ `6e09514`; every claim carries a `path:line`). Characterization only: this records what the code does today, and proposes no fix.
+
+- **A purchase increases stock, but its update path never sees the old lines.** `PurchaseService.CreatePurchaseAsync` calls `product.IncrementStock(item.Quantity)` per line inside the same commit as the purchase insert; the delete path deducts with `allowNegative:true`. The update path is written to reverse the removed lines and apply the new ones, but `PurchaseRepository.GetPurchaseByIdAsync` loads the purchase **without** its items (no `Include`, `AsNoTracking` in `RepositoryBase.GetByCondictionsAsync`, and the repo has no lazy loading), so the "reverse the removed lines" loop iterates an empty collection and the stock is only incremented for the new lines. `RepositoryBase.UpdateAsync` then runs `Set().Update(entity)`: the new `PurchaseItem`s are marked `Added` (their `Id` is never assigned, so EF generates one) and the previous lines are never marked `Deleted`, so an edited purchase keeps its old lines and adds the new ones. The unit test does not catch it because the mock returns a populated `Purchase`. Verified 2026-11-07 on `feature/accounting` @ `6e09514`.
+- **A sale is deducted twice.** The stock leaves at sale **creation** (`SaleService.cs:72`) and again at **completion** (`:189`); the code states the behaviour is deliberate ("The double-deduction behavior (at creation AND completion) is preserved", `:59-60`).
+- **There is no decline, cancel or reverse path for a sale.** `Sale.Cancel()` exists in the domain (`Sale.cs:57-63`) and no service or endpoint calls it; `SalesController` exposes only GET/POST/PUT/PUT-complete/DELETE. `Purchase.Complete()` (`Purchase.cs:29-40`) and `Purchase.Cancel()` (`:42-48`) are equally unreachable.
+- **Deleting a sale restores one of the two deductions, and the delete has no status guard.** `SaleService.cs:207-236` and `SaleRepository.cs:39-44` delete any sale by id — the controller limits it to `Admin,SuperAdmin` — so a completed sale can be deleted and the product stays short by one unit per line.
+- **Stock is a counter, not a ledger.** `Product.Stock` (`Product.cs:16`) → `Products.Stock`, `integer NOT NULL DEFAULT 0` (`ProductConfiguration.cs:28`). There is no warehouse and no inventory movement ledger anywhere in the repo: a repo-wide grep for `Warehouse|Kardex|StockMovement|InventoryMovement|WarehouseId` returns nothing.
+- **Three mutations carry no business document.** `ProductService.cs:96` writes `r.Stock = request.Stock` from the product edit form, `CreateProductDto.cs:32` sets the initial stock, and the demo seed writes it. None of them is tied to a purchase or a sale.
+- **The sale status is client-writable.** `CreateSaleRequest.cs:31` copies the request `Status` into the entity and `SaleService.cs:146` writes it on update, so a client can create a sale already `Completed` and never call the complete endpoint. A completion-only hook would never fire while the stock had already moved. The purchase side is the same (`PurchaseService.cs:49`, `:145`).
+- **Completion flips the status before it validates the stock.** `SaleService.cs:176` mutates the tracked sale and `:189` may throw `InsufficientStockException`; T3's fail-closed path must leave no status change and no posted entry behind.
+- **An unknown product skips the stock movement silently.** `SaleService.cs:63-69` and `PurchaseService.cs:82-84`.
+- **The double deduction is not pinned by any test.** The sale tests assert the status after a completion, never the stock value (`SaleServiceTests.cs:191`, `:1114`), and the delete test uses a `Pending` sale (`:1049`). Nothing covers create → complete → delete.
+
+What this forces T3 to decide (decisions, not assumptions):
+
+- The journal posts from the sale document (`Sale.Subtotal/Itbis/Total`, `Sale.cs:29-31`), not from the stock movement. They are different events, and the stock moves three times for one sale.
+- `Source = JournalSource.Sale`, `SourceId = Sale.Id`, `SourceCode = Sale.Code` (`JournalEntry.cs:18-20`). `JournalSource` has exactly `Manual = 1`, `Sale = 2`, `Purchase = 3` (`JournalSource.cs:5-7`).
+- A purchase entry would use `Source = JournalSource.Purchase` and `SourceId = Purchase.Id`, but the purchase side is out of scope today: `Purchase` carries only `Total`, no `Subtotal` and no `Itbis` (`Purchase.cs:16`).
+- T3 needs an explicit answer for a sale created or PUT to `Completed`, and for a deleted completed sale — the ledger would need its reversal, and today only the manual endpoint offers one (`JournalEntryService.ReverseAsync`).
+- The open T2 advisory still stands: a client may declare a non-`Manual` source and squat the `(CompanyId, Source, SourceId)` slot T3 needs.
+- T7 has no inventory dimension to hang a cost centre on, and T8 has no `JournalSource` member for an inventory adjustment, a transfer or a manual correction.
 
 ## Log
 
@@ -472,6 +598,46 @@ L14 (2026-11-07, verbatim): "mueve al folder del backend para que trabajemos des
 T2 close (2026-11-07):
 
 - T2 was implemented by one bounded writer against the `## T2 brief`, then reviewed by the parent against the same brief. Two parent hypotheses were **discarded by the code, not by argument**: `UpdateJournalEntryRequest` carries neither `Source` nor `SourceId` and `JournalEntry.MapFrom` copies only `BusinessDate`, `Description` and `Status`, so an update cannot collide with the unique source tuple; and `JournalEntry.ReversalOf` keeps `Source = original.Source` with `SourceId = original.Id`, so the reversal check in `ReverseAsync` looks for the right tuple and a second reversal is rejected before the insert.
-- Commits: `915ca04`, `93fa5f0`, `aaaea3c`. Evidence in the "Pending for the next session" section above.
+- Commits: `915ca04`, `93fa5f0`, `aaaea3c`, `cacc1d1`, `eec3044`, `6e09514`. Evidence in the "Pending for the next session" section above.
 - The native assessment of the range returns `risk=high` / `review_due=true` / `review_due_reason=high_risk`, so Risk item 3 (contracts others consume) is the named high-risk item and an independent verifier is owed on this range.
-- The owner's live Rider debug session (PID 4036) locks the Debug binaries of the API. The parent did not stop it and did not need to: the Debug configuration was built with the output redirected outside the workspace and passed 626/626. The lock is an environment fact, not a code defect.
+- The owner's live Rider debug session (PID 4036) locks the Debug binaries of the API. The parent did not stop it and did not need to: the Debug configuration was built with the output redirected outside the workspace and passed 626/626 (the suite size at that moment; the negative-amount fix landed after it and the suite is 630/630 today). The lock is an environment fact, not a code defect.
+
+L15 (2026-11-07, verbatim): "si vas a investigar mucho manda un agente hacerlo"
+
+L16 (2026-11-07, verbatim): "antes de delegar valida el skeletom template plan review document yo sigo una nomeclatura o patron de programacion estilo funcional y no uso ia slop para no repetirtelo de nuevo, en dado caso si vas a crear un file nuevo se investiga sino existe si existe se edita quirujicamente lo que se necesite en dado caso no exista pues se crea siguiendo el patron de desarrollo que ya yo uso."
+
+L17 (2026-11-07, verbatim): "y si existe carga las skill de legacy code para que no rompas algo que ya funciona"
+
+L18 (2026-11-07, verbatim): "si el doc esta desactualizado actualizalo con las mejoras"
+
+Working rules that arrived with L15–L18 (2026-11-07):
+
+- **The contract is read before delegating.** `NET-API-SKELETON-TEMPLATE.md` (§4.1 naming, §4.4 error shape, §4.7 mapping, §4.8 Either pipeline, §3.2 the 7-step workflow for a new entity), this plan's "Code conventions" and the plan's own review sections are read first, and the delegate prompt carries the conventions — not only the question. Where the template and the repo disagree, the repo wins: the template says `int CompanyId` and the code uses `Guid`. That drift is reported to the owner, not silently rewritten.
+- **Investigation is delegated; the decision and the write are not.** A read-only explorer maps and characterizes, the parent decides and writes. L3 is unchanged.
+- **Characterize, do not change.** The `legacy-code` skill is loaded for the surfaces T3 touches: the current behaviour is pinned by tests before any change, new behaviour is sprouted in a new function instead of being spliced into a method that cannot be tested, and a defect found while characterizing is reported rather than fixed in passing.
+- **A file is researched before it is created.** If it exists, it is edited surgically; if it does not, it is created following the pattern the repo already uses.
+- **The plan is the record of truth.** A stale line is corrected as soon as it is found, and the correction is appended here with its evidence.
+
+T3 characterization (2026-11-07):
+
+- The stock lifecycle is characterized in the "T3 characterization" section above, and it is the first input to T3 because it changes T3's shape: the sale's stock moves three times (create, complete, delete), there is no decline or cancel path at all, the sale status is client-writable, and the delete carries no status guard.
+- The characterization found no test pinning the double deduction, so T3's first test obligation is a characterization test for the current stock behaviour of create → complete → delete, written before any change to `SaleService` — legacy-code rule: no modification without a passing test.
+- The open T2 advisory is confirmed as a live risk for T3: a client may declare a non-`Manual` `Source`/`SourceId` on `POST /api/journal-entries` and squat the `(CompanyId, Source, SourceId)` slot the automatic sale posting needs. T3 owns the decision of whether that endpoint may declare a non-`Manual` source.
+
+L19 (2026-11-07, verbatim): "osea una venta pendiente aun no sale por tanto no se mueve stock, una venta completada si lo mueve. porque ya se completo en dado caso se haga una nota de credito se incrementa el stock porque la mercancia volvio es asi que debe funcionar el flujo"
+
+Decision — the stock event is the completion (2026-11-07):
+
+- The owner defined the flow: a pending sale does not move stock, a completed sale moves it once, and a credit note increments the stock because the merchandise came back. S3 is rewritten around it and T3 is reopened with it.
+- The characterization shows the code does the opposite today: the stock leaves at creation (`SaleService.cs:72`) and again at completion (`:189`), and the code calls that deliberate. T3 therefore changes the sale flow and posts the entry in the same commit — the owner's rule makes the stock movement and the journal entry the same event.
+- The credit note does not exist. `EcfDocumentType` carries `CreditNote = 34` and `DebitNote = 33` and nothing else. The return path is a separate feature, and it needs an inventory ledger to be coherent.
+- The client-writable sale status moved from advisory to spec: a client that creates a sale already `Completed` would move the stock without an entry, which is exactly the broken state S3 forbids.
+- The chart already carries the three accounts a sale posting needs (`1102 Cuentas por cobrar`, `4011 Ventas de mercaderías`, `2102 ITBIS por pagar`), and nothing in the domain links a product, a category or a tax code to an account — the chart's fixed codes are the mapping.
+
+ERP surface audit (2026-11-07, delegated explorer, read-only):
+
+- The backend is a tenant-scoped CRUD ERP skeleton with two real flows on top: Ventas (a `Pending→Completed/Cancelled` document) and Compras (a document whose `Complete()` and `Cancel()` are unreachable). 22 domain types, 15 controllers.
+- The front already has a working POS embedded in Ventas (`NuevaVenta.tsx:180` — product selector, cart, checkout total), so sales volume arrives from a point of sale.
+- Missing entirely from the backend against the owner's own L1 scope: CxC (all five items), CxP (all six), Bancos (all four), inventory warehouses / kardex / lots / adjustments / transfers / costing / reorder points, sales quotes, orders, commissions and price lists, and purchase requisitions, orders and goods receipt. The only trace of a credit note is two fiscal enum members.
+- The e-CF library is far ahead of the HTTP surface: XML generation, XSD validation, XmlDSig signing and the DGII client exist, but no controller issues an e-CF and no service calls the mapper.
+- The full yardstick matrix (area × item × exists/partial/missing) and the API inventory were reported in the session; this plan keeps only the facts that change the accounting work. The front's own Contabilidad module plan (`erp-mvp/odd/tasks/contabilidad-modulo.md`) still binds to the legacy flat `AccountingTransaction`, which T8 retires.
