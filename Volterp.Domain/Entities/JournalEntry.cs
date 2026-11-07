@@ -23,7 +23,6 @@ public class JournalEntry : AuditEntity, ITenantScoped, IMapFrom<JournalEntry>
     /// <summary>The token the client sends back; the application regenerates it on every write.</summary>
     public Guid ConcurrencyToken { get; set; }
 
-    /// <summary>The entry this one reverses.</summary>
     public Guid? ReversesEntryId { get; set; }
 
     public JournalEntry? ReversesEntry { get; set; }

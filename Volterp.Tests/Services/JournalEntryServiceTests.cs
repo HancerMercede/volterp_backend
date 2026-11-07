@@ -226,6 +226,30 @@ public class JournalEntryServiceTests
         mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Theory]
+    [InlineData(-100, 100)]
+    [InlineData(100, -100)]
+    public async Task CreateAsync_WithANegativeAmountOnALine_ReturnsTheNegativeAmountError(decimal debit, decimal credit)
+    {
+        // ARRANGE
+        var (mockUnitOfWork, mockJournalEntries, _, _) = BuildUnitOfWork();
+        var service = new JournalEntryService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.CreateAsync(
+            CreateRequest([new CreateJournalLineRequest(AssetAccountId, Debit: debit, Credit: credit),
+                new CreateJournalLineRequest(IncomeAccountId, Debit: 200m)]),
+            Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, JournalEntryDto>.Left>();
+        var error = ((Either<Error, JournalEntryDto>.Left)result).Value;
+        error.Message.Should().Be("A line cannot carry a negative amount.");
+        mockJournalEntries.Verify(
+            j => j.AddEntryAsync(It.IsAny<JournalEntry>(), It.IsAny<CancellationToken>()), Times.Never);
+        mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     [Fact]
     public async Task CreateAsync_WithAnUnbalancedEntry_ReturnsTheBalanceError()
     {
@@ -536,6 +560,36 @@ public class JournalEntryServiceTests
         mockJournalEntries.Verify(
             j => j.UpdateEntryAsync(entry, It.IsAny<CancellationToken>()), Times.Once);
         mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(-100, 100)]
+    [InlineData(100, -100)]
+    public async Task UpdateAsync_WithANegativeAmountOnALine_ReturnsTheNegativeAmountError(decimal debit, decimal credit)
+    {
+        // ARRANGE
+        var (mockUnitOfWork, mockJournalEntries, _, _) = BuildUnitOfWork();
+        var entry = ExistingEntry();
+        mockJournalEntries
+            .Setup(j => j.GetByIdAsync(EntryId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(entry);
+
+        var service = new JournalEntryService(mockUnitOfWork.Object);
+        var request = new UpdateJournalEntryRequest("Venta corregida",
+            [new CreateJournalLineRequest(AssetAccountId, Debit: debit, Credit: credit),
+                new CreateJournalLineRequest(IncomeAccountId, Debit: 200m)],
+            ConcurrencyToken);
+
+        // ACT
+        var result = await service.UpdateAsync(EntryId, request, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, JournalEntryDto>.Left>();
+        var error = ((Either<Error, JournalEntryDto>.Left)result).Value;
+        error.Message.Should().Be("A line cannot carry a negative amount.");
+        mockJournalEntries.Verify(
+            j => j.UpdateEntryAsync(It.IsAny<JournalEntry>(), It.IsAny<CancellationToken>()), Times.Never);
+        mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     // ─────── A reversal is a mirrored entry ───────

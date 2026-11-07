@@ -46,6 +46,8 @@ public class JournalEntryService(IUnitOfWork unitOfWork) : IJournalEntryService
                 return entry;
             })
             .Ensure(entry => entry.Lines.Count >= 2, new Error(Constants.JournalEntryNeedsTwoLinesMessage))
+            .Ensure(entry => entry.Lines.All(line => line.Debit >= 0m && line.Credit >= 0m),
+                new Error(Constants.JournalLineCannotCarryNegativeAmountMessage))
             .Ensure(entry => entry.Lines.All(line => !(line.Debit > 0m && line.Credit > 0m)),
                 new Error(Constants.JournalLineCannotCarryBothSidesMessage))
             .Ensure(entry => entry.Lines.All(line => (line.Debit > 0m) != (line.Credit > 0m)),
@@ -92,6 +94,8 @@ public class JournalEntryService(IUnitOfWork unitOfWork) : IJournalEntryService
             .Ensure(entry => entry.ConcurrencyToken == request.ConcurrencyToken,
                 new Error(Constants.JournalEntryWasModifiedMessage))
             .Ensure(_ => projected.Lines.Count >= 2, new Error(Constants.JournalEntryNeedsTwoLinesMessage))
+            .Ensure(_ => projected.Lines.All(line => line.Debit >= 0m && line.Credit >= 0m),
+                new Error(Constants.JournalLineCannotCarryNegativeAmountMessage))
             .Ensure(_ => projected.Lines.All(line => !(line.Debit > 0m && line.Credit > 0m)),
                 new Error(Constants.JournalLineCannotCarryBothSidesMessage))
             .Ensure(_ => projected.Lines.All(line => (line.Debit > 0m) != (line.Credit > 0m)),
@@ -187,7 +191,6 @@ public class JournalEntryService(IUnitOfWork unitOfWork) : IJournalEntryService
             .Run();
     }
 
-    /// <summary>Every account of the entry lives in the company and can receive a posting.</summary>
     private async Task<Error?> FindAccountErrorAsync(JournalEntry entry, Guid companyId, CancellationToken ct)
     {
         foreach (var accountId in entry.Lines.Select(line => line.AccountId).Distinct())

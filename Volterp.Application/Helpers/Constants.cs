@@ -14,6 +14,7 @@ public static class Constants
 
     public const string JournalEntryNotFoundMessage = "The journal entry was not found.";
     public const string JournalEntryNeedsTwoLinesMessage = "The entry must have at least two lines.";
+    public const string JournalLineCannotCarryNegativeAmountMessage = "A line cannot carry a negative amount.";
     public const string JournalLineCannotCarryBothSidesMessage = "A line cannot carry a debit and a credit at the same time.";
     public const string JournalLineMustCarryOneSideMessage = "A line must carry a debit or a credit greater than zero.";
     public const string JournalEntryMustBalanceMessage = "The total debit must equal the total credit.";
