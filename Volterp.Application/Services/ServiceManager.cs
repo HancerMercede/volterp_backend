@@ -10,6 +10,9 @@ public class ServiceManager(IUnitOfWork unitOfWork, IPasswordHasher passwordHash
     private IAccountService? _accounts;
     public IAccountService Accounts => _accounts ??= new AccountService(unitOfWork);
 
+    private IJournalEntryService? _journalEntries;
+    public IJournalEntryService JournalEntries => _journalEntries ??= new JournalEntryService(unitOfWork);
+
     private ICategoryService? _categories;
     public ICategoryService Categories => _categories ??= new CategoryService(unitOfWork);
 

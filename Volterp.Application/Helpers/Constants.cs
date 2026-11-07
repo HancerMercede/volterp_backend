@@ -9,5 +9,23 @@ public static class Constants
     public const string AccountNotFoundMessage = "Account not found.";
     public const string AccountHasChildrenMessage = "The account cannot be deleted because it has child accounts.";
     public const string AccountCannotBeItsOwnParentMessage = "The account cannot be its own parent.";
+    public const string AccountHasJournalLinesMessage = "The account cannot be deleted because it has journal entries.";
     public const string IdMustNotBeEmptyMessage = "The id must not be empty.";
+
+    public const string JournalEntryNotFoundMessage = "The journal entry was not found.";
+    public const string JournalEntryNeedsTwoLinesMessage = "The entry must have at least two lines.";
+    public const string JournalLineCannotCarryBothSidesMessage = "A line cannot carry a debit and a credit at the same time.";
+    public const string JournalLineMustCarryOneSideMessage = "A line must carry a debit or a credit greater than zero.";
+    public const string JournalEntryMustBalanceMessage = "The total debit must equal the total credit.";
+    public const string JournalAccountNotFoundMessage = "One of the accounts of the entry does not exist in this company.";
+    public const string JournalAccountNotPostableMessage = "The account {0} is not postable.";
+    public const string JournalAccountNotActiveMessage = "The account {0} is not active.";
+    public const string JournalEntryAlreadyExistsForSourceMessage = "An entry already exists for this source.";
+    public const string JournalEntryCannotBeReversedMessage = "An entry cannot be created as reversed.";
+    public const string JournalEntryCannotBecomeReversedMessage = "An entry cannot be changed to reversed.";
+    public const string JournalPostedEntryCannotBeEditedMessage = "A posted entry cannot be edited; reverse it instead.";
+    public const string JournalPostedEntryCannotBeDeletedMessage = "A posted entry cannot be deleted; reverse it instead.";
+    public const string JournalOnlyPostedEntriesCanBeReversedMessage = "Only a posted entry can be reversed.";
+    public const string JournalEntryAlreadyReversedMessage = "The entry was already reversed.";
+    public const string JournalEntryWasModifiedMessage = "The entry was modified by another user. Reload it and try again.";
 }

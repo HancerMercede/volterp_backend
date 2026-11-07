@@ -4,6 +4,7 @@ public interface IServiceManager
 {
     IProductService Products { get; }
     IAccountService Accounts { get; }
+    IJournalEntryService JournalEntries { get; }
     ICategoryService Categories { get; }
     IUserService Users { get; }
     ICompanyService Companies { get; }

@@ -5,6 +5,7 @@ public interface IUnitOfWork
     IUserRepository Users { get; }
     ICompanyRepository Companies { get; }
     IAccountRepository Accounts { get; }
+    IJournalEntryRepository JournalEntries { get; }
     IProductRepository Products { get; }
     ICategoryRepository Categories { get; }
     ISaleRepository Sales { get; }
@@ -20,6 +21,9 @@ public interface IUnitOfWork
 
     /// <summary>The chart is staged with the company so the tenant and its chart land in the same commit.</summary>
     Task AddDefaultChartAsync(Guid companyId, Guid? createdBy, CancellationToken ct = default);
+
+    /// <summary>An account the journal already posted to cannot be deleted.</summary>
+    Task<bool> HasJournalLinesAsync(Guid companyId, Guid accountId, CancellationToken ct = default);
 
     Task<int> CommitAsync(CancellationToken ct = default);
     void Dispose();

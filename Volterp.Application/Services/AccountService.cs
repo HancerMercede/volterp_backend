@@ -104,6 +104,10 @@ public class AccountService(IUnitOfWork unitOfWork) : IAccountService
                 // Deleting an account with children would leave the chart pointing at a missing parent.
                 ? Either<Error, Account>.ToLeft(new Error(Constants.AccountHasChildrenMessage))
                 : Either<Error, Account>.ToRight(account))
+            .FlatMap(async account => await unitOfWork.HasJournalLinesAsync(companyId, account.Id, ct)
+                // The ledger keeps the account alive: a posting would lose the account it names.
+                ? Either<Error, Account>.ToLeft(new Error(Constants.AccountHasJournalLinesMessage))
+                : Either<Error, Account>.ToRight(account))
             .FlatMap(async account =>
             {
                 await unitOfWork.Accounts.DeleteAccountAsync(account.Id, ct);
