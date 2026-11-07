@@ -38,22 +38,12 @@ public record SaleDto:IMapFrom<Sale>
         Notes = source.Notes;
         CreatedAt = source.CreatedAt;
         UpdatedAt = source.UpdatedAt;
-        Items = MapToSaleItemDto(source.Items.ToList());
-    }
 
-    private static List<SaleItemDto> MapToSaleItemDto(List<SaleItem> sources)
-    {   
-        return sources.Map(x =>
-            new SaleItemDto(
-                x.Id,
-                x.ProductId,
-                x.ProductName,
-                x.ProductCategory,
-                x.ProductCode,
-                x.ProductImageUrl,
-                x.Quantity,
-                x.UnitPrice,
-                x.Subtotal,
-                x.TaxCode));
+        Items = source.Items.Select(i =>
+        {
+            var dto = new SaleItemDto();
+            dto.MapFrom(i);
+            return dto;
+        }).ToList();
     }
 }
