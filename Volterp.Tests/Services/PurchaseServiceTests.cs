@@ -38,23 +38,16 @@ public class PurchaseServiceTests
 
         var service = new PurchaseService(mockUnitOfWork.Object);
         SetupCodes(mockUnitOfWork);
-        var request = new PurchaseDto
-        {
-            Id = Guid.Empty,
-            SupplierId = Guid7TestValues.PurchaseA,
-            SupplierName = "Test Supplier",
-            Status = EntityStatus.Pending,
-            Total = 500,
-            Notes = "Test",
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = null,
-            CreatedBy = Guid7TestValues.UserA,
-            UpdatedBy = null,
-            Items = new List<PurchaseItemDto>
+        var request = new CreatePurchaseRequest(
+            Guid7TestValues.PurchaseA,
+            "Test Supplier",
+            EntityStatus.Pending,
+            500,
+            "Test",
+            new List<CreatePurchaseItemRequest>
             {
-                new() { Id = Guid.Empty, ProductId = Guid7TestValues.ProductA, ProductName = "Test Product", ProductCode = "CODE123", Quantity = 5, UnitPrice = 100, Subtotal = 500 }
-            }
-        };
+                new(Guid7TestValues.ProductA, "Test Product", "CODE123", 5, 100, 500)
+            });
 
         // ACT
         await service.CreatePurchaseAsync(request, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -85,18 +78,16 @@ public class PurchaseServiceTests
 
         var service = new PurchaseService(mockUnitOfWork.Object);
         SetupCodes(mockUnitOfWork);
-        var request = new PurchaseDto
-        {
-            SupplierId = Guid7TestValues.SupplierA,
-            SupplierName = "Test Supplier",
-            Status = EntityStatus.Pending,
-            Total = 500,
-            Notes = "Test",
-            Items = new List<PurchaseItemDto>
+        var request = new CreatePurchaseRequest(
+            Guid7TestValues.SupplierA,
+            "Test Supplier",
+            EntityStatus.Pending,
+            500,
+            "Test",
+            new List<CreatePurchaseItemRequest>
             {
-                new() { ProductId = Guid7TestValues.ProductA, ProductName = "Test Product", ProductCode = "CODE123", Quantity = 5, UnitPrice = 100, Subtotal = 500 }
-            }
-        };
+                new(Guid7TestValues.ProductA, "Test Product", "CODE123", 5, 100, 500)
+            });
 
         // ACT
         await service.CreatePurchaseAsync(request, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -161,23 +152,16 @@ public class PurchaseServiceTests
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
         var service = new PurchaseService(mockUnitOfWork.Object);
-        var updateRequest = new PurchaseDto
-        {
-            Id = Guid7TestValues.PurchaseA,
-            SupplierId = Guid7TestValues.PurchaseA,
-            SupplierName = "Updated",
-            Status = EntityStatus.Pending,
-            Total = 800,
-            Notes = "",
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = null,
-            CreatedBy = Guid7TestValues.UserA,
-            UpdatedBy = null,
-            Items = new List<PurchaseItemDto>
+        var updateRequest = new UpdatePurchaseRequest(
+            Guid7TestValues.PurchaseA,
+            "Updated",
+            EntityStatus.Pending,
+            800,
+            "",
+            new List<CreatePurchaseItemRequest>
             {
-                new() { Id = Guid.Empty, ProductId = Guid7TestValues.ProductA, ProductName = "Test", ProductCode = "CODE", Quantity = 8, UnitPrice = 100, Subtotal = 800 }
-            }
-        };
+                new(Guid7TestValues.ProductA, "Test", "CODE", 8, 100, 800)
+            });
 
         // ACT
         await service.UpdatePurchaseAsync(Guid7TestValues.PurchaseA, Guid7TestValues.CompanyA, updateRequest, Guid7TestValues.UserA);
@@ -289,17 +273,16 @@ public class PurchaseServiceTests
         mockUnitOfWork.Setup(u => u.Purchases).Returns(mockPurchasesRepo.Object);
 
         var service = new PurchaseService(mockUnitOfWork.Object);
-        var updateRequest = new PurchaseDto
-        {
-            Id = Guid7TestValues.PurchaseA, SupplierId = Guid7TestValues.PurchaseA, SupplierName = "Updated",
-            Status = EntityStatus.Pending, Total = 800, Notes = "",
-            CreatedAt = DateTime.UtcNow, UpdatedAt = null,
-            CreatedBy = Guid7TestValues.UserA, UpdatedBy = null,
-            Items = new List<PurchaseItemDto>
+        var updateRequest = new UpdatePurchaseRequest(
+            Guid7TestValues.PurchaseA,
+            "Updated",
+            EntityStatus.Pending,
+            800,
+            "",
+            new List<CreatePurchaseItemRequest>
             {
-                new() { Id = Guid.Empty, ProductId = Guid7TestValues.ProductA, ProductName = "Test", ProductCode = "CODE", Quantity = 5, UnitPrice = 100, Subtotal = 500 }
-            }
-        };
+                new(Guid7TestValues.ProductA, "Test", "CODE", 5, 100, 500)
+            });
 
         // ACT
         var result = await service.UpdatePurchaseAsync(Guid.NewGuid(), Guid7TestValues.CompanyA, updateRequest, Guid7TestValues.UserA);
@@ -388,17 +371,17 @@ public class PurchaseServiceTests
 
         var service = new PurchaseService(mockUnitOfWork.Object);
         SetupCodes(mockUnitOfWork);
-        var request = new PurchaseDto
-        {
-            Id = Guid.Empty, SupplierId = Guid7TestValues.PurchaseA, SupplierName = "Supplier",
-            Status = EntityStatus.Pending, Total = 1500, Notes = "",
-            CreatedAt = DateTime.UtcNow, UpdatedAt = null, CreatedBy = Guid7TestValues.UserA, UpdatedBy = null,
-            Items = new List<PurchaseItemDto>
+        var request = new CreatePurchaseRequest(
+            Guid7TestValues.PurchaseA,
+            "Supplier",
+            EntityStatus.Pending,
+            1500,
+            "",
+            new List<CreatePurchaseItemRequest>
             {
-                new() { Id = Guid.Empty, ProductId = Guid7TestValues.ProductA, ProductName = "Product A", ProductCode = "CODE1", Quantity = 15, UnitPrice = 100, Subtotal = 1500 },
-                new() { Id = Guid.Empty, ProductId = product2Id, ProductName = "Product B", ProductCode = "CODE2", Quantity = 10, UnitPrice = 100, Subtotal = 1000 }
-            }
-        };
+                new(Guid7TestValues.ProductA, "Product A", "CODE1", 15, 100, 1500),
+                new(product2Id, "Product B", "CODE2", 10, 100, 1000)
+            });
 
         // ACT
         await service.CreatePurchaseAsync(request, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -429,16 +412,16 @@ public class PurchaseServiceTests
 
         var service = new PurchaseService(mockUnitOfWork.Object);
         SetupCodes(mockUnitOfWork);
-        var request = new PurchaseDto
-        {
-            Id = Guid.Empty, SupplierId = Guid7TestValues.PurchaseA, SupplierName = "Supplier",
-            Status = EntityStatus.Pending, Total = 500, Notes = "",
-            CreatedAt = DateTime.UtcNow, UpdatedAt = null, CreatedBy = Guid7TestValues.UserA, UpdatedBy = null,
-            Items = new List<PurchaseItemDto>
+        var request = new CreatePurchaseRequest(
+            Guid7TestValues.PurchaseA,
+            "Supplier",
+            EntityStatus.Pending,
+            500,
+            "",
+            new List<CreatePurchaseItemRequest>
             {
-                new() { Id = Guid.Empty, ProductId = Guid7TestValues.ProductA, ProductName = "Test Product", ProductCode = "CODE", Quantity = 5, UnitPrice = 100, Subtotal = 500 }
-            }
-        };
+                new(Guid7TestValues.ProductA, "Test Product", "CODE", 5, 100, 500)
+            });
 
         // ACT
         var result = await service.CreatePurchaseAsync(request, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -502,17 +485,17 @@ public class PurchaseServiceTests
 
         var service = new PurchaseService(mockUnitOfWork.Object);
         SetupCodes(mockUnitOfWork);
-        var request = new PurchaseDto
-        {
-            Id = Guid.Empty, SupplierId = Guid7TestValues.PurchaseA, SupplierName = "Supplier",
-            Status = EntityStatus.Pending, Total = 500, Notes = "",
-            CreatedAt = DateTime.UtcNow, UpdatedAt = null, CreatedBy = Guid7TestValues.UserA, UpdatedBy = null,
-            Items = new List<PurchaseItemDto>
+        var request = new CreatePurchaseRequest(
+            Guid7TestValues.PurchaseA,
+            "Supplier",
+            EntityStatus.Pending,
+            500,
+            "",
+            new List<CreatePurchaseItemRequest>
             {
-                new() { Id = Guid.Empty, ProductId = Guid7TestValues.ProductA, ProductName = "Test Product", ProductCode = "CODE", Quantity = 3, UnitPrice = 100, Subtotal = 300 },
-                new() { Id = Guid.Empty, ProductId = Guid7TestValues.ProductA, ProductName = "Test Product", ProductCode = "CODE", Quantity = 2, UnitPrice = 100, Subtotal = 200 } // Same ProductId, should group to 5
-            }
-        };
+                new(Guid7TestValues.ProductA, "Test Product", "CODE", 3, 100, 300),
+                new(Guid7TestValues.ProductA, "Test Product", "CODE", 2, 100, 200) // Same ProductId, should group to 5
+            });
 
         // ACT
         await service.CreatePurchaseAsync(request, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -541,17 +524,17 @@ public class PurchaseServiceTests
 
         var service = new PurchaseService(mockUnitOfWork.Object);
         SetupCodes(mockUnitOfWork);
-        var request = new PurchaseDto
-        {
-            Id = Guid.Empty, SupplierId = Guid7TestValues.PurchaseA, SupplierName = "Supplier",
-            Status = EntityStatus.Pending, Total = 800, Notes = "",
-            CreatedAt = DateTime.UtcNow, UpdatedAt = null, CreatedBy = Guid7TestValues.UserA, UpdatedBy = null,
-            Items = new List<PurchaseItemDto>
+        var request = new CreatePurchaseRequest(
+            Guid7TestValues.PurchaseA,
+            "Supplier",
+            EntityStatus.Pending,
+            800,
+            "",
+            new List<CreatePurchaseItemRequest>
             {
-                new() { Id = Guid.Empty, ProductId = Guid7TestValues.ProductA, ProductName = "Existing Product", ProductCode = "CODE1", Quantity = 3, UnitPrice = 100, Subtotal = 300 },
-                new() { Id = Guid.Empty, ProductId = Guid.NewGuid(), ProductName = "NonExistent", ProductCode = "CODE999", Quantity = 5, UnitPrice = 100, Subtotal = 500 } // Product not in DB
-            }
-        };
+                new(Guid7TestValues.ProductA, "Existing Product", "CODE1", 3, 100, 300),
+                new(Guid.NewGuid(), "NonExistent", "CODE999", 5, 100, 500) // Product not in DB
+            });
 
         // ACT - should not throw, just skip the non-existent product
         await service.CreatePurchaseAsync(request, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -704,19 +687,16 @@ public class PurchaseServiceTests
 
         var service = new PurchaseService(mockUnitOfWork.Object);
         SetupCodes(mockUnitOfWork);
-        var request = new PurchaseDto
-        {
-            Id = Guid.Empty,
-            SupplierId = Guid7TestValues.SupplierA,
-            SupplierName = "Test Supplier",
-            Status = EntityStatus.Pending,
-            Total = 500,
-            Notes = "Test",
-            Items = new List<PurchaseItemDto>
+        var request = new CreatePurchaseRequest(
+            Guid7TestValues.SupplierA,
+            "Test Supplier",
+            EntityStatus.Pending,
+            500,
+            "Test",
+            new List<CreatePurchaseItemRequest>
             {
-                new() { Id = Guid.Empty, ProductId = Guid7TestValues.ProductA, ProductName = "Test Product", ProductCode = "CODE123", Quantity = 5, UnitPrice = 100, Subtotal = 500 }
-            }
-        };
+                new(Guid7TestValues.ProductA, "Test Product", "CODE123", 5, 100, 500)
+            });
 
         // ACT
         var result = await service.CreatePurchaseAsync(request, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -747,20 +727,17 @@ public class PurchaseServiceTests
 
         var service = new PurchaseService(mockUnitOfWork.Object);
         SetupCodes(mockUnitOfWork);
-        var request = new PurchaseDto
-        {
-            Id = Guid.Empty,
-            Code = "  MY-COMP-1  ",
-            SupplierId = Guid7TestValues.SupplierA,
-            SupplierName = "Test Supplier",
-            Status = EntityStatus.Pending,
-            Total = 500,
-            Notes = "Test",
-            Items = new List<PurchaseItemDto>
+        var request = new CreatePurchaseRequest(
+            Guid7TestValues.SupplierA,
+            "Test Supplier",
+            EntityStatus.Pending,
+            500,
+            "Test",
+            new List<CreatePurchaseItemRequest>
             {
-                new() { Id = Guid.Empty, ProductId = Guid7TestValues.ProductA, ProductName = "Test Product", ProductCode = "CODE123", Quantity = 5, UnitPrice = 100, Subtotal = 500 }
-            }
-        };
+                new(Guid7TestValues.ProductA, "Test Product", "CODE123", 5, 100, 500)
+            },
+            "  MY-COMP-1  ");
 
         // ACT
         var result = await service.CreatePurchaseAsync(request, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -796,20 +773,17 @@ public class PurchaseServiceTests
 
         var service = new PurchaseService(mockUnitOfWork.Object);
         SetupCodes(mockUnitOfWork);
-        var request = new PurchaseDto
-        {
-            Id = Guid.Empty,
-            Code = "DUP-1",
-            SupplierId = Guid7TestValues.SupplierA,
-            SupplierName = "Test Supplier",
-            Status = EntityStatus.Pending,
-            Total = 500,
-            Notes = "Test",
-            Items = new List<PurchaseItemDto>
+        var request = new CreatePurchaseRequest(
+            Guid7TestValues.SupplierA,
+            "Test Supplier",
+            EntityStatus.Pending,
+            500,
+            "Test",
+            new List<CreatePurchaseItemRequest>
             {
-                new() { Id = Guid.Empty, ProductId = Guid7TestValues.ProductA, ProductName = "Test Product", ProductCode = "CODE123", Quantity = 5, UnitPrice = 100, Subtotal = 500 }
-            }
-        };
+                new(Guid7TestValues.ProductA, "Test Product", "CODE123", 5, 100, 500)
+            },
+            "DUP-1");
 
         // ACT
         var result = await service.CreatePurchaseAsync(request, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -854,19 +828,16 @@ public class PurchaseServiceTests
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
         var service = new PurchaseService(mockUnitOfWork.Object);
-        var updateRequest = new PurchaseDto
-        {
-            Id = Guid7TestValues.PurchaseA,
-            SupplierId = Guid7TestValues.SupplierA,
-            SupplierName = "Updated",
-            Status = EntityStatus.Pending,
-            Total = 800,
-            Notes = "",
-            Items = new List<PurchaseItemDto>
+        var updateRequest = new UpdatePurchaseRequest(
+            Guid7TestValues.SupplierA,
+            "Updated",
+            EntityStatus.Pending,
+            800,
+            "",
+            new List<CreatePurchaseItemRequest>
             {
-                new() { Id = Guid.Empty, ProductId = Guid7TestValues.ProductA, ProductName = "Test", ProductCode = "CODE", Quantity = 8, UnitPrice = 100, Subtotal = 800 }
-            }
-        };
+                new(Guid7TestValues.ProductA, "Test", "CODE", 8, 100, 800)
+            });
 
         // ACT
         var result = await service.UpdatePurchaseAsync(Guid7TestValues.PurchaseA, Guid7TestValues.CompanyA, updateRequest, Guid7TestValues.UserA);
@@ -913,20 +884,17 @@ public class PurchaseServiceTests
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
         var service = new PurchaseService(mockUnitOfWork.Object);
-        var updateRequest = new PurchaseDto
-        {
-            Id = Guid7TestValues.PurchaseA,
-            Code = "Comp-007",
-            SupplierId = Guid7TestValues.SupplierA,
-            SupplierName = "Updated",
-            Status = EntityStatus.Pending,
-            Total = 800,
-            Notes = "",
-            Items = new List<PurchaseItemDto>
+        var updateRequest = new UpdatePurchaseRequest(
+            Guid7TestValues.SupplierA,
+            "Updated",
+            EntityStatus.Pending,
+            800,
+            "",
+            new List<CreatePurchaseItemRequest>
             {
-                new() { Id = Guid.Empty, ProductId = Guid7TestValues.ProductA, ProductName = "Test", ProductCode = "CODE", Quantity = 8, UnitPrice = 100, Subtotal = 800 }
-            }
-        };
+                new(Guid7TestValues.ProductA, "Test", "CODE", 8, 100, 800)
+            },
+            "Comp-007");
 
         // ACT
         var result = await service.UpdatePurchaseAsync(Guid7TestValues.PurchaseA, Guid7TestValues.CompanyA, updateRequest, Guid7TestValues.UserA);
@@ -976,20 +944,17 @@ public class PurchaseServiceTests
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
         var service = new PurchaseService(mockUnitOfWork.Object);
-        var updateRequest = new PurchaseDto
-        {
-            Id = Guid7TestValues.PurchaseA,
-            Code = "DUP-1",
-            SupplierId = Guid7TestValues.SupplierA,
-            SupplierName = "Updated",
-            Status = EntityStatus.Pending,
-            Total = 800,
-            Notes = "",
-            Items = new List<PurchaseItemDto>
+        var updateRequest = new UpdatePurchaseRequest(
+            Guid7TestValues.SupplierA,
+            "Updated",
+            EntityStatus.Pending,
+            800,
+            "",
+            new List<CreatePurchaseItemRequest>
             {
-                new() { Id = Guid.Empty, ProductId = Guid7TestValues.ProductA, ProductName = "Test", ProductCode = "CODE", Quantity = 8, UnitPrice = 100, Subtotal = 800 }
-            }
-        };
+                new(Guid7TestValues.ProductA, "Test", "CODE", 8, 100, 800)
+            },
+            "DUP-1");
 
         // ACT
         var result = await service.UpdatePurchaseAsync(Guid7TestValues.PurchaseA, Guid7TestValues.CompanyA, updateRequest, Guid7TestValues.UserA);

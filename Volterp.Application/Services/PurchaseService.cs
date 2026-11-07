@@ -29,11 +29,11 @@ public class PurchaseService(IUnitOfWork unitOfWork) : IPurchaseService
             .Run();
     }
 
-    public async Task<Either<Error, PurchaseDto>> CreatePurchaseAsync(PurchaseDto request, Guid companyId, Guid? userId, CancellationToken ct = default)
+    public async Task<Either<Error, PurchaseDto>> CreatePurchaseAsync(CreatePurchaseRequest request, Guid companyId, Guid? userId, CancellationToken ct = default)
     {
-        return await EitherAsync<Error, PurchaseDto>
+        return await EitherAsync<Error, CreatePurchaseRequest>
             .FromRight(request)
-            .Ensure(r => r.Items.Count > 0, new Error("Purchase must have at least one item."))
+            .Ensure(r => r.Items is { Count: > 0 }, new Error("Purchase must have at least one item."))
             .Map(r => r.Project())
             .FlatMap(async purchase =>
             {
@@ -70,8 +70,10 @@ public class PurchaseService(IUnitOfWork unitOfWork) : IPurchaseService
             .Run();
     }
 
-    public async Task<Either<Error, PurchaseDto>> UpdatePurchaseAsync(Guid id, Guid companyId, PurchaseDto request, Guid? userId, CancellationToken ct = default)
+    public async Task<Either<Error, PurchaseDto>> UpdatePurchaseAsync(Guid id, Guid companyId, UpdatePurchaseRequest request, Guid? userId, CancellationToken ct = default)
     {
+        var projected = request.Project();
+
         return await EitherAsync<Error, Guid>
             .FromRight(id)
             .Ensure(x => x != Guid.Empty, new Error("id must not be empty."))
@@ -82,11 +84,11 @@ public class PurchaseService(IUnitOfWork unitOfWork) : IPurchaseService
             {
                 // The code is resolved before any stock movement: a rejected code
                 // must not leave the inventory half-updated.
-                var code = await ResolveCodeForUpdateAsync(request.Code, purchase.Code, companyId, purchase.Id, ct);
+                var code = await ResolveCodeForUpdateAsync(projected.Code, purchase.Code, companyId, purchase.Id, ct);
 
                 // Collect all product IDs (old items + new items)
                 var oldProductIds = purchase.Items.Where(i => i.ProductId.HasValue).Select(i => i.ProductId!.Value);
-                var newProductIds = request.Items.Where(i => i.ProductId.HasValue).Select(i => i.ProductId!.Value);
+                var newProductIds = projected.Items.Where(i => i.ProductId.HasValue).Select(i => i.ProductId!.Value);
                 var allProductIds = oldProductIds.Concat(newProductIds).ToHashSet();
 
                 // Batch query: single SELECT for all products involved
@@ -101,25 +103,23 @@ public class PurchaseService(IUnitOfWork unitOfWork) : IPurchaseService
                 }
 
                 // Then: add stock from new items
-                foreach (var item in request.Items.Where(i => i.ProductId.HasValue))
+                foreach (var item in projected.Items.Where(i => i.ProductId.HasValue))
                 {
                     if (productMap.TryGetValue(item.ProductId!.Value, out var product))
                         product.IncrementStock(item.Quantity);
                 }
 
-                var newItems = request.Items.Map(i => i.Project());
-
                 purchase.Apply(p =>
                 {
-                    p.SupplierId = request.SupplierId;
-                    p.SupplierName = request.SupplierName;
-                    p.Status = request.Status;
-                    p.Total = request.Total;
-                    p.Notes = request.Notes;
+                    p.SupplierId = projected.SupplierId;
+                    p.SupplierName = projected.SupplierName;
+                    p.Status = projected.Status;
+                    p.Total = projected.Total;
+                    p.Notes = projected.Notes;
                     p.Code = code;
                     p.UpdatedAt = DateTime.UtcNow;
                     if (userId.HasValue) p.SetUpdatedBy(userId.Value);
-                    p.Items = newItems;
+                    p.Items = projected.Items;
                 });
 
                 await unitOfWork.Purchases.UpdatePurchaseAsync(purchase, ct);

@@ -1,5 +1,6 @@
 using FluentAssertions;
 using Volterp.Application.DTOs.PurchaseDtos;
+using Volterp.Domain.Entities;
 using Volterp.Domain.Enums;
 using Volterp.Tests.TestHelpers;
 using Xunit;
@@ -9,19 +10,23 @@ namespace Volterp.Tests.DTOs;
 public class PurchaseDtoTests
 {
     [Fact]
-    public void MapTo_ProjectsTheRequestOntoTheEntity()
+    public void MapFrom_FillsTheDtoFromTheEntity()
     {
-        var dto = new PurchaseDto
+        var purchase = new Purchase
         {
+            Id = Guid7TestValues.PurchaseA,
+            CompanyId = Guid7TestValues.CompanyA,
+            Code = "Comp-001",
             SupplierId = Guid7TestValues.SupplierA,
             SupplierName = "Test Supplier",
             Status = EntityStatus.Pending,
             Total = 500,
             Notes = "Test",
-            Items = new List<PurchaseItemDto>
+            Items = new List<PurchaseItem>
             {
                 new()
                 {
+                    Id = Guid7TestValues.PurchaseA,
                     ProductId = Guid7TestValues.ProductA,
                     ProductName = "Test Product",
                     ProductCode = "CODE123",
@@ -32,53 +37,17 @@ public class PurchaseDtoTests
             }
         };
 
-        var purchase = dto.Project();
+        var dto = purchase.MapTo<Purchase, PurchaseDto>();
 
-        purchase.SupplierId.Should().Be(Guid7TestValues.SupplierA);
-        purchase.SupplierName.Should().Be("Test Supplier");
-        purchase.Status.Should().Be(EntityStatus.Pending);
-        purchase.Total.Should().Be(500);
-        purchase.Notes.Should().Be("Test");
+        dto.Id.Should().Be(Guid7TestValues.PurchaseA);
+        dto.Code.Should().Be("Comp-001");
+        dto.SupplierId.Should().Be(Guid7TestValues.SupplierA);
+        dto.SupplierName.Should().Be("Test Supplier");
+        dto.Status.Should().Be(EntityStatus.Pending);
+        dto.Total.Should().Be(500);
+        dto.Notes.Should().Be("Test");
 
-        purchase.Items.Should().ContainSingle();
-        var item = purchase.Items.Single();
-        item.ProductId.Should().Be(Guid7TestValues.ProductA);
-        item.ProductName.Should().Be("Test Product");
-        item.ProductCode.Should().Be("CODE123");
-        item.Quantity.Should().Be(5);
-        item.UnitPrice.Should().Be(100);
-        item.Subtotal.Should().Be(500);
-    }
-
-    [Fact]
-    public void MapTo_CarriesTheRequestedCode()
-    {
-        var dto = new PurchaseDto { Code = "PC-001" };
-
-        var purchase = dto.Project();
-
-        purchase.Code.Should().Be("PC-001");
-    }
-
-    [Fact]
-    public void MapTo_LeavesTheServerOwnedFieldsToTheService()
-    {
-        var dto = new PurchaseDto
-        {
-            Id = Guid7TestValues.PurchaseA,
-            Code = "PC-001",
-            CreatedAt = DateTime.UtcNow.AddDays(-1),
-            CreatedBy = Guid7TestValues.UserA,
-            UpdatedAt = DateTime.UtcNow,
-            UpdatedBy = Guid7TestValues.UserA
-        };
-
-        var purchase = dto.Project();
-
-        purchase.Id.Should().Be(Guid.Empty);
-        purchase.CompanyId.Should().Be(Guid.Empty);
-        purchase.CreatedBy.Should().BeNull();
-        purchase.UpdatedBy.Should().BeNull();
-        purchase.UpdatedAt.Should().BeNull();
+        dto.Items.Should().ContainSingle();
+        dto.Items.Single().ProductName.Should().Be("Test Product");
     }
 }
