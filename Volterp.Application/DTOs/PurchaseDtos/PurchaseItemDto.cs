@@ -1,8 +1,8 @@
 using Volterp.Domain.Entities;
 
-namespace Volterp.Application.DTOs;
+namespace Volterp.Application.DTOs.PurchaseDtos;
 
-public record PurchaseItemDto : IMapFrom<PurchaseItem>
+public record PurchaseItemDto : IMapFrom<PurchaseItem>, IMapTo<PurchaseItem>
 {
     public Guid Id { get; set; }
     public Guid? ProductId { get; set; }
@@ -22,4 +22,15 @@ public record PurchaseItemDto : IMapFrom<PurchaseItem>
         UnitPrice = source.UnitPrice;
         Subtotal = source.Subtotal;
     }
+
+    // The identifier belongs to the database: EF generates it on insert.
+    public PurchaseItem MapTo() => new PurchaseItem
+    {
+        ProductId = ProductId,
+        ProductName = ProductName,
+        ProductCode = ProductCode,
+        Quantity = Quantity,
+        UnitPrice = UnitPrice,
+        Subtotal = Subtotal
+    };
 }

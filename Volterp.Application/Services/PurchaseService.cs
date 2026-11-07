@@ -1,5 +1,5 @@
 using EitherWay;
-using Volterp.Application.DTOs;
+using Volterp.Application.DTOs.PurchaseDtos;
 using Volterp.Application.Exceptions.AppErrors;
 using Volterp.Application.Helpers;
 using Volterp.Application.Interfaces;
@@ -34,38 +34,17 @@ public class PurchaseService(IUnitOfWork unitOfWork) : IPurchaseService
         return await EitherAsync<Error, PurchaseDto>
             .FromRight(request)
             .Ensure(r => r.Items.Count > 0, new Error("Purchase must have at least one item."))
-            .FlatMap(async req =>
+            .Map(r => r.Project())
+            .FlatMap(async purchase =>
             {
                 // The code is resolved before any stock movement: a rejected code
                 // must not leave the inventory half-updated.
-                var code = await ResolveCodeForCreateAsync(req.Code, companyId, ct);
-
-                var purchase = new Purchase
-                {
-                    CompanyId = companyId,
-                    Code = code,
-                    SupplierId = req.SupplierId,
-                    SupplierName = req.SupplierName,
-                    Status = req.Status,
-                    Total = req.Total,
-                    Notes = req.Notes,
-                    CreatedAt = DateTime.UtcNow
-                };
+                var code = await ResolveCodeForCreateAsync(purchase.Code, companyId, ct);
+                purchase.CompanyId = companyId;
+                purchase.CreatedAt = DateTime.UtcNow;
+                purchase.Code = code;
 
                 if (userId.HasValue) purchase.SetCreatedBy(userId.Value);
-
-                foreach (var item in req.Items)
-                {
-                    purchase.Items.Add(new PurchaseItem
-                    {
-                        ProductId = item.ProductId,
-                        ProductName = item.ProductName,
-                        ProductCode = item.ProductCode,
-                        Quantity = item.Quantity,
-                        UnitPrice = item.UnitPrice,
-                        Subtotal = item.Subtotal
-                    });
-                }
 
                 // Batch query: single SELECT for all products (avoids N+1)
                 var productIds = purchase.Items
@@ -128,15 +107,7 @@ public class PurchaseService(IUnitOfWork unitOfWork) : IPurchaseService
                         product.IncrementStock(item.Quantity);
                 }
 
-                var newItems = request.Items.Select(p => new PurchaseItem
-                {
-                    ProductId = p.ProductId,
-                    ProductName = p.ProductName,
-                    ProductCode = p.ProductCode,
-                    Quantity = p.Quantity,
-                    UnitPrice = p.UnitPrice,
-                    Subtotal = p.Subtotal
-                }).ToList();
+                var newItems = request.Items.Map(i => i.Project());
 
                 purchase.Apply(p =>
                 {

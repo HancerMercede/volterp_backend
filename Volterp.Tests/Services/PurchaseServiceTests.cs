@@ -1,7 +1,7 @@
 ﻿using EitherWay;
 using FluentAssertions;
 using Moq;
-using Volterp.Application.DTOs;
+using Volterp.Application.DTOs.PurchaseDtos;
 using Volterp.Application.Exceptions.AppErrors;
 using Volterp.Application.Helpers;
 using Volterp.Application.Interfaces;
@@ -61,6 +61,65 @@ public class PurchaseServiceTests
 
         // ASSERT - EF change tracker handles persistence; verify stock was incremented
         product.Stock.Should().Be(15);
+    }
+
+    [Fact]
+    public async Task CreatePurchaseAsync_PersistsTheRequestFieldsAndItems()
+    {
+        // ARRANGE
+        var mockUnitOfWork = new Mock<IUnitOfWork>();
+        var mockPurchasesRepo = new Mock<IPurchaseRepository>();
+        var mockProductsRepo = new Mock<IProductRepository>();
+
+        Purchase? persisted = null;
+        mockPurchasesRepo.Setup(r => r.AddPurchaseAsync(It.IsAny<Purchase>(), It.IsAny<CancellationToken>()))
+            .Callback<Purchase, CancellationToken>((p, _) => persisted = p)
+            .ReturnsAsync((Purchase p, CancellationToken ct) => p);
+
+        mockProductsRepo.Setup(r => r.GetProductsByIdsAsync(It.IsAny<IEnumerable<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<Product>());
+
+        mockUnitOfWork.Setup(u => u.Purchases).Returns(mockPurchasesRepo.Object);
+        mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
+        mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var service = new PurchaseService(mockUnitOfWork.Object);
+        SetupCodes(mockUnitOfWork);
+        var request = new PurchaseDto
+        {
+            SupplierId = Guid7TestValues.SupplierA,
+            SupplierName = "Test Supplier",
+            Status = EntityStatus.Pending,
+            Total = 500,
+            Notes = "Test",
+            Items = new List<PurchaseItemDto>
+            {
+                new() { ProductId = Guid7TestValues.ProductA, ProductName = "Test Product", ProductCode = "CODE123", Quantity = 5, UnitPrice = 100, Subtotal = 500 }
+            }
+        };
+
+        // ACT
+        await service.CreatePurchaseAsync(request, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+
+        // ASSERT
+        persisted.Should().NotBeNull();
+        persisted!.CompanyId.Should().Be(Guid7TestValues.CompanyA);
+        persisted.SupplierId.Should().Be(Guid7TestValues.SupplierA);
+        persisted.SupplierName.Should().Be("Test Supplier");
+        persisted.Status.Should().Be(EntityStatus.Pending);
+        persisted.Total.Should().Be(500);
+        persisted.Notes.Should().Be("Test");
+        persisted.CreatedBy.Should().Be(Guid7TestValues.UserA);
+        persisted.Code.Should().NotBeEmpty();
+
+        persisted.Items.Should().ContainSingle();
+        var item = persisted.Items.Single();
+        item.ProductId.Should().Be(Guid7TestValues.ProductA);
+        item.ProductName.Should().Be("Test Product");
+        item.ProductCode.Should().Be("CODE123");
+        item.Quantity.Should().Be(5);
+        item.UnitPrice.Should().Be(100);
+        item.Subtotal.Should().Be(500);
     }
 
     [Fact]

@@ -1,9 +1,9 @@
 using Volterp.Domain.Entities;
 using Volterp.Domain.Enums;
 
-namespace Volterp.Application.DTOs;
+namespace Volterp.Application.DTOs.PurchaseDtos;
 
-public record PurchaseDto : IMapFrom<Purchase>
+public record PurchaseDto : IMapFrom<Purchase>, IMapTo<Purchase>
 {
     public Guid Id { get; set; }
     // This DTO plays both roles: it is the create/update request body AND the
@@ -41,4 +41,17 @@ public record PurchaseDto : IMapFrom<Purchase>
             return dto;
         }).ToList();
     }
+
+    // The tenant and the audit fields belong to the service. The code is carried
+    // here, but the service owns the final value: an empty code asks the generator.
+    public Purchase MapTo() => new Purchase
+    {
+        Code = Code,
+        SupplierId = SupplierId,
+        SupplierName = SupplierName,
+        Status = Status,
+        Total = Total,
+        Notes = Notes,
+        Items = Items.Select(i => i.Project()).ToList()
+    };
 }

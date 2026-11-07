@@ -1,5 +1,5 @@
 using EitherWay;
-using Volterp.Application.DTOs;
+using Volterp.Application.DTOs.PurchaseDtos;
 using Volterp.Application.Exceptions.AppErrors;
 using Volterp.Application.Helpers;
 
