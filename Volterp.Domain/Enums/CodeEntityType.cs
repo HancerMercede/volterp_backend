@@ -10,5 +10,6 @@ public enum CodeEntityType
     Purchase = 6,
     Employee = 7,
     AccountingTransaction = 8,
-    User = 9
+    User = 9,
+    JournalEntry = 10
 }

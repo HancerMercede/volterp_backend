@@ -14,7 +14,8 @@ public static class CodeFormat
         [CodeEntityType.Purchase] = "Comp",
         [CodeEntityType.Employee] = "Empl",
         [CodeEntityType.AccountingTransaction] = "Asi",
-        [CodeEntityType.User] = "Usu"
+        [CodeEntityType.User] = "Usu",
+        [CodeEntityType.JournalEntry] = "Ast"
     };
 
     public static string Build(CodeEntityType entityType, int value)
