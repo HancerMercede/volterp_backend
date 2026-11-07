@@ -104,6 +104,7 @@ public class SalesController(IServiceManager serviceManager) : BaseController
     }
 
     [HttpDelete("{id}")]
+    [Authorize(Roles = "Admin,SuperAdmin")]
     public async Task<ActionResult> DeleteSale(Guid id, CancellationToken ct = default)
     {
         var companyId = GetCurrentUserCompanyId();

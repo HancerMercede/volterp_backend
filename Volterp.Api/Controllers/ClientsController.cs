@@ -62,12 +62,9 @@ public class ClientsController(IServiceManager serviceManager) : BaseController
     }
 
     [HttpDelete("{id}")]
-    [Authorize(Roles = "SuperAdmin")]
+    [Authorize(Roles = "Admin,SuperAdmin")]
     public async Task<ActionResult> DeleteClient(Guid id, CancellationToken ct = default)
     {
-        if (!IsAdmin())
-            return Forbid();
-
         var companyId = GetCurrentUserCompanyId();
         var result = await serviceManager.Clients.DeleteClientAsync(id, companyId, ct);
 

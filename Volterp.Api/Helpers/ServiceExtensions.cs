@@ -11,6 +11,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using Volterp.Api.Configuration;
+using Volterp.Api.Extensions;
 using Volterp.Api.Http;
 using Volterp.Application.Abstractions;
 using Volterp.Application.Diagnostics;
@@ -54,6 +55,17 @@ public static class ServiceExtensions
                     ValidIssuer = jwtSettings.Issuer,
                     ValidAudience = jwtSettings.Audience,
                     IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSettings.Key))
+                };
+
+                // A rejected request answers with the error shape the client already reads.
+                options.Events = new JwtBearerEvents
+                {
+                    OnForbidden = context => AuthorizationErrorMessages.WriteForbiddenAsync(context.HttpContext),
+                    OnChallenge = async context =>
+                    {
+                        context.HandleResponse();
+                        await AuthorizationErrorMessages.WriteChallengeAsync(context.HttpContext);
+                    }
                 };
             });
 

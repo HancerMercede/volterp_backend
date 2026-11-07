@@ -63,7 +63,7 @@ public class AccountsControllerTests
     }
 
     [Fact]
-    public void AccountsController_DeleteAction_RequiresSuperAdmin()
+    public void AccountsController_DeleteAction_RequiresAdminOrSuperAdmin()
     {
         // ASSERT
         var deleteActions = Actions()
@@ -78,7 +78,7 @@ public class AccountsControllerTests
 
             authorizeAttribute.Should().NotBeNull(
                 $"'{action.Name}' deletes an account and must be authorized.");
-            authorizeAttribute!.Roles.Should().Be("SuperAdmin");
+            authorizeAttribute!.Roles.Should().Be("Admin,SuperAdmin");
         }
     }
 }

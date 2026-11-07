@@ -62,7 +62,7 @@ public class AccountsController(IServiceManager serviceManager) : BaseController
     }
 
     [HttpDelete("{id}")]
-    [Authorize(Roles = "SuperAdmin")]
+    [Authorize(Roles = "Admin,SuperAdmin")]
     public async Task<ActionResult> DeleteAccount(Guid id, CancellationToken ct = default)
     {
         var companyId = GetCurrentUserCompanyId();
