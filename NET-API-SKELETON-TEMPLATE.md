@@ -1140,6 +1140,8 @@ public class InMemoryExceptionLogStore : IExceptionLogStore
 - Primary ctor con `MyAppDbContext`.
 - `Set()` helper que devuelve `context.Set<T>()`.
 - `GetAllAsync` aplica `AsNoTracking()` y llama a `ToPagedResultAsync`.
+- **Un método de repositorio nunca repite el nombre de un miembro de `RepositoryBase<T>`.** Con la misma firma el derivado **oculta** al base (el compilador avisa y pide `new`) y el dispatch depende del tipo estático del call site; con otra firma el mismo nombre significa dos cosas distintas. Si el comportamiento es el del base, se `override`a; si no, el método lleva el nombre de la entidad (`GetAllTransactionsAsync`, `GetTransactionByIdAsync`).
+- **Un repositorio que no es CRUD sobre una entidad no extiende el base.** Un dashboard o un reporte lee datos calculados sobre varias tablas: heredar el base le regalaría un CRUD sobre un tipo que el modelo de EF no tiene, y `context.Set<T>()` fallaría en runtime, no en compilación.
 
 **Snippet:**
 
@@ -1199,6 +1201,7 @@ public abstract class RepositoryBase<T>(MyAppDbContext context) : IRepositoryBas
 **Reglas**:
 - Hereda de `RepositoryBase<T>` e implementa `I{Name}Repository`.
 - Métodos específicos de la entidad usan internamente los métodos del base.
+- Si el repositorio es un **read model** (dashboard, reportes contables), **no** extiende `RepositoryBase<T>`: se queda con el `DbContext` y expone solo sus consultas, como `DashboardRepository`.
 
 **Snippet (CategoryRepository):**
 
