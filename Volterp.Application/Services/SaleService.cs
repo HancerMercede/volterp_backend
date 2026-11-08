@@ -72,7 +72,11 @@ public class SaleService(IUnitOfWork unitOfWork, IJournalEntryService journalEnt
             .FlatMap(async sale => await ApplyUpdateAsync(sale!, request, companyId, userId, ct),
                 ex => new Error(ex.Message))
             .FlatMap(async sale => await CompleteWhenRequestedAsync(sale, request.Status, companyId, userId, ct))
-            .FlatMap(async sale => { await unitOfWork.CommitAsync(ct); return sale; }, ex => new Error(ex.Message))
+            .FlatMap(async sale =>
+            {
+                await unitOfWork.CommitAsync(ct); 
+                return sale;
+            }, ex => new Error(ex.Message))
             .Map(sale => sale.MapTo<Sale, SaleDto>())
             .Run();
     }
@@ -187,7 +191,8 @@ public class SaleService(IUnitOfWork unitOfWork, IJournalEntryService journalEnt
     private async Task<Either<Error, Sale>> CompleteAsync(Sale sale, Guid companyId, Guid? userId,
         CancellationToken ct)
     {
-        var products = await LoadProductsAsync(sale.Items.Select(item => item.ProductId), ct);
+        var ids = sale.Items.Select(item => item.ProductId);
+        var products = await LoadProductsAsync(ids, ct);
 
         return await EitherAsync<Error, Sale>
             .FromRight(sale)
@@ -200,7 +205,8 @@ public class SaleService(IUnitOfWork unitOfWork, IJournalEntryService journalEnt
                 DeductStock(s, products);
                 s.Complete();
                 s.UpdatedAt = DateTime.UtcNow;
-                if (userId.HasValue) s.SetUpdatedBy(userId.Value);
+                if (userId.HasValue) 
+                    s.SetUpdatedBy(userId.Value);
                 return s;
             }, ex => new Error(ex.Message))
             .Run();
