@@ -18,6 +18,7 @@ public interface IUnitOfWork
     ICompanyCertificateRepository CompanyCertificates { get; }
     ICodeGenerator Codes { get; }
     IDashboardRepository Dashboard { get; }
+    IAccountingReportRepository Reports { get; }
 
     /// <summary>The chart is staged with the company so the tenant and its chart land in the same commit.</summary>
     Task AddDefaultChartAsync(Guid companyId, Guid? createdBy, CancellationToken ct = default);

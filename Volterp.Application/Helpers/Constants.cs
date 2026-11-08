@@ -38,4 +38,6 @@ public static class Constants
     public const string SaleCompletedCannotBeDeletedMessage = "A completed sale cannot be deleted because it has a posted journal entry.";
     public const string SaleCancelledCannotBeChangedMessage = "A cancelled sale cannot be edited or deleted.";
     public const string SalePostingAccountNotFoundMessage = "The account {0} does not exist in this company.";
+    public const string AccountingReportPeriodRequiredMessage = "The report needs the period it covers: from and to are required.";
+    public const string AccountingReportPeriodInvertedMessage = "The period must start before it ends.";
 }

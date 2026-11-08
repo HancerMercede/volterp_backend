@@ -45,4 +45,7 @@ public class ServiceManager(IUnitOfWork unitOfWork, IPasswordHasher passwordHash
 
     private IDashboardService? _dashboard;
     public IDashboardService Dashboard => _dashboard ??= new DashboardService(unitOfWork);
+
+    private IAccountingReportService? _accountingReports;
+    public IAccountingReportService AccountingReports => _accountingReports ??= new AccountingReportService(unitOfWork);
 }

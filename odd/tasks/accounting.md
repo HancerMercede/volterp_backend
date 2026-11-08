@@ -158,11 +158,14 @@ A closed period accepts no new entries; the closing entry moves the result into 
 | T1r | S1, S7 | delegated | Review remediation for T1: the 7 readability findings on `1c0651f` — one source for the chart, expected outcomes as errors instead of bare `System.Exception`, one field-mapping path, self-parent guard, seed drift guard, no hidden `GetByIdAsync`, no unexplained `_ => true` | done — `d88d996` + `deb4641` |
 | T2 | S2, S7 | delegated | Double-entry journal: `JournalEntry` + `JournalLine`, repository, service enforcing the five invariants, DTOs, controller, EF configuration, migration, concurrency token, tests | done — `915ca04` (tables + entities) + `93fa5f0` (service) + `aaaea3c` (API) + `cacc1d1` (docs) + `eec3044` (negative-amount fix) + `6e09514` (declined review record); 49 journal tests, 630/630 suite, Postgres verified; independent verifier blocker closed |
 | T3 | S3 | delegated | Automatic entries from sales: posting service, hook inside `CompleteSaleAsync` (same commit), idempotency, fail-closed behaviour, diagnostics record, tests | done — `3708749`. The posting is a **private helper** of `SaleService` (`PostEntryAsync` + `ResolveAccount(s)Async` + `ResolveTaxAccountAsync` + `BuildEntryRequest`), not a public service: the entity never leaves the service and the pipeline carries no tuple. The entry is **staged before** the stock moves and before the status flips, so a sale whose entry cannot post stays `Pending` with the stock intact (fail-closed). Idempotency on `(CompanyId, Source, SourceId)`; the manual endpoint refuses a non-`Manual` source. `FullyQualifiedName~Sale` → 115/115; suite 655/655. The orphaned public `SalePostingService` and its interface/tests were deleted (never wired in DI) |
-| T4 | S4, S5 | delegated | Balance (trial balance) + estado de resultados reads over posted entries, per period, tenant-scoped, tests | pending |
-| T5 | S6 | delegated | Cierres: closed periods, closing entry to equity, reopen by admin, tests | pending |
-| T6 | S7 | delegated | Commercial pass: concurrency, money rounding rule, indexes, README/API docs, full suite + Postgres verification | pending |
-| T7 | S7 | pending | Centros de costo (`CostCenterId` on journal lines) | pending |
-| T8 | — | pending | Retire the legacy `AccountingTransaction` once the journal is in place — it is not double entry | pending |
+| T4a | S4 | inline (parent) | Balance (trial balance): `AccountingReportService` + `AccountingReportRepository` + `GET api/accounting-reports/balance` — per account over a required period, posted entries only, tenant-scoped, tests | pending — RED first, then GREEN; the whole wiring lands here |
+| T4b | S5 | inline (parent) | Estado de resultados: `GET api/accounting-reports/income-statement` — income and expense accounts of the same period, net result, tenant-scoped, tests | pending — after T4a; it reuses the repository of T4a |
+| T5 | S6 | inline (parent) | Cierres: closed periods, closing entry to equity, reopen by admin, tests | pending — needs the income statement of T4b to close a period |
+| T6 | S7 | inline (parent) | Commercial pass: concurrency, money rounding rule, indexes, README/API docs, full suite + Postgres verification | pending — concurrency, rounding and the three indexes of S7 are already done; only the README/API docs remain |
+| T7 | S7 | inline (parent) | Centros de costo (`CostCenterId` on journal lines) | pending |
+| T8 | — | to be decided | Retire the legacy `AccountingTransaction` once the journal is in place — it is not double entry | pending — it breaks the front and needs its own go-ahead |
+
+Route evidence for T4a–T7: **inline (parent)**. The Writer trigger needs two independent units launched together or the ~150k context backstop; neither holds here. T4a and T4b are sequential (T4b reads through the repository of T4a), T5 depends on the income statement of T4b, and T6's remaining work is the README. T8 is left open on purpose: it is a breaking change for the front, not a mechanical unit.
 
 Route evidence: T1–T6 are delegated to bounded writers — the owner's directive `"toda investigacion delegala"` (L4), each unit's size (several files, ~150–300 authored lines) and the context cost of owning ~25 files inline. T1 and T2 are **sequenced, not parallel**: both extend the same wiring files (`VolterpDbContext`, `IUnitOfWork`/`UnitOfWork`, `IServiceManager`/`ServiceManager`), and the second writer needs the first one's wiring to compile. After every delegated unit the parent runs the native risk assessment and, because the work names Risk item 3, one independent verifier.
 
@@ -457,6 +460,70 @@ Nothing else. A file outside this list is not touched; a need for one is reporte
 
 The counter `Products.Stock` was mutated by four business paths and by the product form, and it carries no history. The nine pending sales in the local database reserved stock under the old rule and the thirty-six completed ones were deducted twice; the new rule leaves that drift where it is, because there is no kardex to recompute it from. T3 does not touch stored data: a data migration that rewrites the counter is Risk item 1 and belongs to its own unit with the owner's authorization.
 
+## T4 brief — the balance and the income statement
+
+Read this before touching the report surface. T4 implements S4 and S5. It **reads** the journal; it never writes it.
+
+### The two units
+
+| Unit | Spec | Delivers |
+|---|---|---|
+| T4a | S4 | `GET api/accounting-reports/balance` — the trial balance |
+| T4b | S5 | `GET api/accounting-reports/income-statement` — the income statement |
+
+T4a lands first and carries the whole wiring: repository, service, controller, DTOs, `IUnitOfWork`, `IServiceManager`. T4b adds one method to each of those and reuses the query of T4a. They are sequential by dependency, not by preference.
+
+### The period is required, and it is the trial balance of that period
+
+S4 says "per account and **per period**". The period is part of the spec, so `from` and `to` are both required and the service rejects a missing or inverted one with a clear message. **There is no default**: a default would silently answer a different question than the one asked, and the whole point of a report is that the reader knows which window it covers. The response always carries `From` and `To`.
+
+What the report answers is the **movement of the period** (the trial balance), not the cumulative balance of the account since the beginning of time. A cumulative account balance is a different report and is not in S4 — if the owner wants it, it is another endpoint, not a flag on this one.
+
+### What it reads
+
+- **Posted entries only.** A `Draft` entry is not in the ledger yet. A `Reversed` entry was already mirrored by its reversal, so it does not count either: the mirror is `Posted` and counts, the original is `Reversed` and does not. The ledger nets out on its own.
+- The window is `BusinessDate`, never `CreatedAt`: an entry written today for last month belongs to last month.
+- The tenant comes from the token. The repository filters by company **and** the EF tenant filter applies on top of it — belt and braces, because a summed aggregate is the worst place for a leak.
+
+### The shape
+
+- `BalanceDto` — `From`, `To`, `TotalDebit`, `TotalCredit`, `Difference`, `Accounts[]`.
+- `AccountBalanceDto` — `AccountId`, `Code`, `Name`, `AccountType`, `Debit`, `Credit`, `Balance`.
+- `Difference` is `TotalDebit - TotalCredit` and it must be zero: every entry balances, so the ledger balances. It is **reported, not thrown** — the value *is* the report; failing closed would hide the only signal that matters.
+- `Balance` is signed on the natural side of the account: debit-positive for `Asset` and `Expense`, credit-positive for `Liability`, `Equity` and `Income`. That is the accountant's convention and it is what makes a row readable without a manual sign flip.
+- An account with no movement in the period does not appear. A period with no entries returns an empty list and zero totals — never null.
+
+### Rules for the service
+
+- Public method takes a DTO in and a DTO out. It returns `Either<Error, BalanceDto>`: the only failure is a malformed period.
+- House pipeline: `EitherAsync<Error, …>` → `Ensure` → `FlatMap` → `Map` → `Run`, using the **two-argument extension** `FlatMap` with the catch-all handler. No hand-built `ToLeft`/`ToRight` in the pipeline body, no tuples, one thing in the pipe.
+- The account metadata travels **with** the aggregate: the repository projects the code, the name and the type next to the sums. The service never re-reads an account per row.
+- The messages live in `Constants.cs`.
+
+### Rules for the repository
+
+- A dedicated read-model repository, like `DashboardRepository`: `IAccountingReportRepository` in the Application layer, `AccountingReportRepository` in Infrastructure. The journal repository stays the CRUD surface of the entries.
+- **Two queries, not one group-by over four columns**: group the lines by `AccountId` (a scalar key EF translates without trouble), then read the accounts of those ids and join in memory. Grouping by an anonymous type carrying the code and the name is the kind of translation that breaks silently between providers, and this report has to run on SQLite in the suite and on Postgres in production.
+- `IUnitOfWork` exposes it as `Reports`; `IServiceManager` exposes the service as `AccountingReports`.
+
+### Tests
+
+`AccountingReportServiceTests` (unit, mocked repository): the totals and the difference; the empty period; the signed balance on the natural side; the missing period; the inverted period.
+
+`AccountingReportEndpointIsolationTests` (integration, real database over HTTP): the balance of a company equals its own entries; a draft entry does not count; **another tenant's entries never appear**; a period without entries returns an empty balance with zero totals; a missing period is a 400.
+
+`AccountingReportsControllerTests` (reflection, like `JournalEntriesControllerTests`): the class requires authentication, no action opts out, the route is `api/accounting-reports`, the balance is a GET with `from` and `to`.
+
+The endpoint is a **read**: `[Authorize]` at the class level, like every other read in the repo. The per-endpoint permissions belong to the roles feature (`odd/tasks/roles-permissions.md`, T5), which is not implemented yet.
+
+### Risk
+
+**Risk item 3** — the endpoint is a public contract that others consume. The mitigation is the own checks of the unit (focused suite + full suite + the isolation test) plus the independent verifier, since the item is named.
+
+### Forward compatibility with T5
+
+When T5 closes a period it writes a closing entry that moves the result into `3001 Utilidades retenidas`. If that entry were dated inside the closed period, the income statement of that period would report zero income — the closing entry debits the income accounts. The closing entry must therefore carry its own source (`JournalSource.Closing`) and the income statement must exclude it. T4a leaves the query open for that exclusion; T4b owns it and T5 depends on it.
+
 ## Pending for the next session
 
 - **T3 (automatic sale entry + stock event) — implemented, NOT committed, and NOT accepted by the owner (2026-11-07).** The implementation is in the **working tree** on top of `aef5477`: 10 modified files plus 3 new files (`SalePostingService.cs`, `ISalePostingService.cs`, `SalePostingServiceTests.cs`). It builds (`Build succeeded, 0 Error(s)`) and the focused suite is green (`FullyQualifiedName~Sale` → `Failed: 0, Passed: 115`; full suite `Failed: 0, Passed: 655`) — **verified again on 2026-11-08 after the correction below**. **It is deliberately not committed**: the owner rejected the pipeline style and the correction was not finished. What it already does: the stock moves only at the completion (the double deduction is gone), the status is a request the service owns, a completed sale is frozen, the entry posts in the same commit as the completion through `IJournalEntryService.CreateUncommittedAsync`, the posting fails closed when the chart lacks `1102`/`4011`/`2102`, and the manual journal endpoint refuses a non-`Manual` source so it cannot squat the `(CompanyId, Source, SourceId)` slot the automatic posting needs. **What is still owed, in the owner's words:** (1) no hand-rolled `Match`/`ToLeft`/`ToRight` inside a service — `EitherAsync<L,R>` has the instance method `FlatMap<T>(Func<R, Task<Either<L,T>>>)` for chaining a step that already returns an `Either`, and that is the shape the owner wants; (2) no tuples in the pipeline — it carries one thing, the entity, as `EmployeeService`, `CompanyService`, `UserService` and `ProductService` do (`ProductService.CreateAsync:42-65` is the reference: the entity travels the pipeline and the final `.Map(entity => entity.MapTo<Entity, EntityDto>())` builds the DTO); (3) **a public service method takes a DTO and returns a DTO** — `ISalePostingService.PostAsync` currently returns the domain entity `Sale` and is the only public service method in the whole Application layer that does; a **private** helper may return the entity, which is the precedent (`AccountService.EnsureParentIsValidAsync` → `Either<Error, Account>`, `JournalEntryService.StageEntryAsync` → `Either<Error, JournalEntry>`). The owner also asked for a `TryGetValue` instead of the products dictionary the helpers carry around, and **the correction must be surgical**: the owner explicitly rejected a rewrite of the whole `SaleService` ("no fue lo que te pedi").
@@ -707,4 +774,20 @@ Decisions taken on 2026-11-08 (the session that closed the tree and audited the 
 - **The tree was closed surgically**: 24 compile errors fixed, the orphaned public posting service deleted, one real fail-closed defect corrected (the entry is staged before the stock moves, as the T3 brief already required), and one corrupted character in a test fixed. The 29 hand-built `ToLeft`/`ToRight` sites were deliberately left alone — they are a separate unit.
 - **The style rules moved into the repo-wide contract.** `NET-API-SKELETON-TEMPLATE.md` §2.2 and §4.8 now carry the two `FlatMap` overloads, the three hard pipeline rules and the DTO rules, each with its reason. The convention no longer lives only inside this feature's plan.
 - **A PDF control document was produced** for the owner to study: `docs/volterp-decisiones-y-reglas-duras.pdf` (14 pages), with the editable HTML source next to it.
+
+L27 (2026-11-08, verbatim): "ya tenemos cxc notas de credito y debito?"
+
+L28 (2026-11-08, verbatim): "del plan que tenemos que nos falta"
+
+L29 (2026-11-08, verbatim): "vamos a enfocarnos en el backend a terminar cada tarea al dedillo"
+
+L30 (2026-11-08, verbatim): "antes de avanzar pregunta resolvimos lo de la doble deduccion del stock en sales?"
+
+L31 (2026-11-08, verbatim): "Ok vamos con A sigamos"
+
+Decisions taken on 2026-11-08 (the session that continued the backend):
+
+- **The stock drift stays (option A).** The double deduction of the stock in the sales is fixed **in the code**: the sale deducts once, at the completion, the deduction persists because the products are loaded tracked, and the sale, the stock and the entry land in the same commit. But the stored counter still carries the drift of the 36 completed sales that were deducted twice and the 9 pending sales that reserved stock under the old rule. It is **not recomputed**: `Product.Stock` is a counter without an initial baseline and without a movement history, so any recomputation would fabricate a figure. The drift is left for the kardex (F2). Risk item 1 avoided: no stored data is touched.
+- **The accounting work continues on the backend, one task at a time.** T4 splits into **T4a** (S4, the balance) and **T4b** (S5, the income statement) so each lands as a reviewable slice with its own tests; the route is inline (parent) for both.
+- **The report's period is required and it is the trial balance of that period.** S4 says "per period", so `from` and `to` are required and there is no default: a default would silently answer a different question than the one asked. The cumulative balance of an account since the beginning of time is a different report and is not in S4.
 

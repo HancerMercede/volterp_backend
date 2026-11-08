@@ -16,4 +16,5 @@ public interface IServiceManager
     IClientService Clients { get; }
     ICompanyCertificateService CompanyCertificates { get; }
     IDashboardService Dashboard { get; }
+    IAccountingReportService AccountingReports { get; }
 }
