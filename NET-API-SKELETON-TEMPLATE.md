@@ -804,6 +804,8 @@ public class ServiceManager(IUnitOfWork unitOfWork, IPasswordHasher passwordHash
   - `{Entity}Dto` — response, implementa `IMapFrom<{Entity}>` con `MapFrom(source)`.
   - `Create{Name}Request` — input de creación, implementa `IMapTo<{Entity}>` con `MapTo()`.
   - `Update{Name}Request` — input de update, implementa `IMapTo<{Entity}>`.
+- **Todo tipo de transferencia lleva el sufijo `Dto` (salida) o `Request` (entrada).** Un tipo sin esos sufijos no es un DTO: o es una entidad del dominio, o es un read model con otro nombre, o el nombre está mal.
+- **Un read model que viaja entre la capa Infrastructure y la capa Application también es un tipo de transferencia**, así que lleva el sufijo `Dto` y vive en `Application/DTOs/` — nunca en la capa Infrastructure (eso invierte la regla de dependencias) ni en el Domain (una proyección de reporte no es un concepto del dominio).
 - Records posicionales con primary ctor.
 - DTOs especializados (ej. `UserWithPasswordHashDto`) van en archivos separados, NO mezclados.
 - El repo arrastra variantes legacy (`Create{Name}Dto`, `SupplierCreateDto`) que un proyecto nuevo no debe reproducir: la forma del template es `Create{Name}Request`.
@@ -1142,6 +1144,7 @@ public class InMemoryExceptionLogStore : IExceptionLogStore
 - `GetAllAsync` aplica `AsNoTracking()` y llama a `ToPagedResultAsync`.
 - **Un método de repositorio nunca repite el nombre de un miembro de `RepositoryBase<T>`.** Con la misma firma el derivado **oculta** al base (el compilador avisa y pide `new`) y el dispatch depende del tipo estático del call site; con otra firma el mismo nombre significa dos cosas distintas. Si el comportamiento es el del base, se `override`a; si no, el método lleva el nombre de la entidad (`GetAllTransactionsAsync`, `GetTransactionByIdAsync`).
 - **Un repositorio que no es CRUD sobre una entidad no extiende el base.** Un dashboard o un reporte lee datos calculados sobre varias tablas: heredar el base le regalaría un CRUD sobre un tipo que el modelo de EF no tiene, y `context.Set<T>()` fallaría en runtime, no en compilación.
+- **Si expone una sola operación que no es CRUD de la entidad, no es un repositorio: es un servicio de infraestructura.** El contrato va en `Application/Interfaces/I{Name}Service` y la implementación en `Infrastructure/Services/{Name}Service`. Ejemplo: el asignador de códigos expone `NextValueAsync` y nunca expone la entidad `CodeSequence`.
 
 **Snippet:**
 
