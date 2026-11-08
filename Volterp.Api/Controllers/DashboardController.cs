@@ -1,5 +1,7 @@
 using Volterp.Domain.Enums;
 
+using Volterp.Application.DTOs.DashboardDtos;
+
 namespace Volterp.Api.Controllers;
 
 [ApiController]
@@ -8,7 +10,7 @@ namespace Volterp.Api.Controllers;
 public class DashboardController(IServiceManager serviceManager) : BaseController
 {
     [HttpGet]
-    public async Task<ActionResult<DashboardResponse>> GetDashboard(
+    public async Task<ActionResult<DashboardResponseDto>> GetDashboard(
         [FromQuery] string? period = null,
         [FromQuery] string? chartPeriod = null,
         CancellationToken ct = default)
@@ -25,7 +27,7 @@ public class DashboardController(IServiceManager serviceManager) : BaseControlle
 
         var result = await serviceManager.Dashboard.GetDashboardDataAsync(scope, chartWindow, ct);
 
-        return result.Match<ActionResult<DashboardResponse>>(
+        return result.Match<ActionResult<DashboardResponseDto>>(
             error => BadRequest(new ErrorResponse(error.Message)),
             data => Ok(data)
         );

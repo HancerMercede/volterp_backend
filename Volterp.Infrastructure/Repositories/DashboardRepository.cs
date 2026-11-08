@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Volterp.Application.DTOs;
+using Volterp.Application.DTOs.DashboardDtos;
 using Volterp.Application.Interfaces;
 using Volterp.Domain.Enums;
 using Volterp.Domain.Time;
@@ -15,7 +16,7 @@ public class DashboardRepository(VolterpDbContext context) : IDashboardRepositor
     private static readonly string[] CategoryColors = ["#FACC15", "#6366F1", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6", "#EC4899", "#14B8A6"];
     private static readonly string[] RankColors = ["#FACC15", "#6366F1", "#10B981", "#F59E0B", "#EF4444"];
 
-    public async Task<DashboardResponse> GetDashboardDataAsync(
+    public async Task<DashboardResponseDto> GetDashboardDataAsync(
         DashboardScope scope,
         ChartWindow chartWindow,
         CancellationToken ct = default)
@@ -41,7 +42,7 @@ public class DashboardRepository(VolterpDbContext context) : IDashboardRepositor
         var statsTask = await GetDashboardStatsAsync(range, ct);
 
 
-        return new DashboardResponse(
+        return new DashboardResponseDto(
             Data: new DashboardDataDto(
                 Ventas: ventas,
                 Compras: compras,

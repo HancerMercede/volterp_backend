@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text.Json;
 using FluentAssertions;
 using Volterp.Application.DTOs;
+using Volterp.Application.DTOs.DashboardDtos;
 using Volterp.Application.DTOs.CategoryDtos;
 using Volterp.Application.DTOs.CompanyCertificateDtos;
 using Volterp.Application.DTOs.ProductDtos;
@@ -258,7 +259,7 @@ public class WireContractTests
     public void DashboardResponse_SerializesTheWholeDashboardResponse()
     {
         // ARRANGE
-        var response = new DashboardResponse(
+        var response = new DashboardResponseDto(
             Data: new DashboardDataDto(100m, 40m, 3, 60m, 10m, -5m, null, null),
             SalesChart: [new SalesChartDto("Ene", 10m, 5m)],
             Categories: [new CategoryDataDto("Bebidas", 100, "#FACC15", 145660m)],

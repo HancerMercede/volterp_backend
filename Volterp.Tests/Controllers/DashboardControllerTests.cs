@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Volterp.Application.Abstractions;
 using Volterp.Application.DTOs;
+using Volterp.Application.DTOs.DashboardDtos;
 using Volterp.Domain.Entities;
 using Volterp.Domain.Enums;
 using Volterp.Domain.Time;
@@ -94,7 +95,7 @@ public class DashboardControllerTests : IClassFixture<ApiFactory>
 
         // ASSERT
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        var body = await response.Content.ReadFromJsonAsync<DashboardResponse>();
+        var body = await response.Content.ReadFromJsonAsync<DashboardResponseDto>();
 
         body.Should().NotBeNull();
         body!.Data.Ventas.Should().Be(100m,
@@ -121,7 +122,7 @@ public class DashboardControllerTests : IClassFixture<ApiFactory>
 
         // ASSERT
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        var body = await response.Content.ReadFromJsonAsync<DashboardResponse>();
+        var body = await response.Content.ReadFromJsonAsync<DashboardResponseDto>();
 
         body.Should().NotBeNull();
         body!.Data.Ventas.Should().Be(100m,
@@ -149,8 +150,8 @@ public class DashboardControllerTests : IClassFixture<ApiFactory>
         week.StatusCode.Should().Be(HttpStatusCode.OK);
         year.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        var weekBody = await week.Content.ReadFromJsonAsync<DashboardResponse>();
-        var yearBody = await year.Content.ReadFromJsonAsync<DashboardResponse>();
+        var weekBody = await week.Content.ReadFromJsonAsync<DashboardResponseDto>();
+        var yearBody = await year.Content.ReadFromJsonAsync<DashboardResponseDto>();
 
         yearBody!.Data.Ventas.Should().Be(weekBody!.Data.Ventas,
             "the chart window applies to the chart only; the KPIs keep the global scope.");
@@ -184,7 +185,7 @@ public class DashboardControllerTests : IClassFixture<ApiFactory>
         // ASSERT
         response.StatusCode.Should().Be(HttpStatusCode.OK,
             "the accepted values are matched case-insensitively.");
-        var body = await response.Content.ReadFromJsonAsync<DashboardResponse>();
+        var body = await response.Content.ReadFromJsonAsync<DashboardResponseDto>();
 
         body.Should().NotBeNull();
         body!.Data.Ventas.Should().Be(100m, "'TODAY' means the same as 'today'.");
@@ -204,7 +205,7 @@ public class DashboardControllerTests : IClassFixture<ApiFactory>
         // ASSERT
         response.StatusCode.Should().Be(HttpStatusCode.OK,
             "GET /api/dashboard with no query parameters must keep working.");
-        var body = await response.Content.ReadFromJsonAsync<DashboardResponse>();
+        var body = await response.Content.ReadFromJsonAsync<DashboardResponseDto>();
 
         body.Should().NotBeNull();
         body!.Data.Should().NotBeNull();
