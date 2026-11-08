@@ -2394,6 +2394,8 @@ Workflow de 7 pasos para cualquier nueva entidad (ej. `Supplier`):
 | Paged result | `PagedResult<T>` (incluye RowCount, PageNumber, PageCount, PageSize, Items) | — |
 | Primary ctor | `(param Type)` — sin field privado | `RepositoryBase<T>(DbContext context)` |
 
+**Idioma**: los identificadores, los nombres de las propiedades de los DTO y el contrato de la API van en **inglés**. El front se acopla a las reglas: si su dominio usa español, la adaptación es del lado del front, no una razón para que el backend quede en español. El texto visible de la UI sí puede estar en español, vía i18n.
+
 ## 4.2 Multi-tenancy
 
 - Toda entidad (salvo las que son inherently globales) lleva `Guid CompanyId` y navegación a `Company`.
