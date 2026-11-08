@@ -21,7 +21,7 @@ public class AccountingTransactionService(IUnitOfWork unitOfWork) : IAccountingT
     {
         var transactions = await unitOfWork
             .AccountingTransactions
-            .GetAllAsync(pageNumber, pageSize, ct);
+            .GetAllTransactionsAsync(pageNumber, pageSize, ct);
 
         return transactions.Map(MapToDto);
     }
@@ -31,7 +31,7 @@ public class AccountingTransactionService(IUnitOfWork unitOfWork) : IAccountingT
         return await EitherAsync<Error, Guid>
             .FromRight(id)
             .Ensure(x => x != Guid.Empty, new Error("id must not be empty."))
-            .FlatMap(async transactionId => await unitOfWork.AccountingTransactions.GetByIdAsync(transactionId, ct),
+            .FlatMap(async transactionId => await unitOfWork.AccountingTransactions.GetTransactionByIdAsync(transactionId, ct),
                 ex => new Error(ex.Message))
             .Map(transaction => transaction is null ? null : MapToDto(transaction))
             .Run();
@@ -77,7 +77,7 @@ public class AccountingTransactionService(IUnitOfWork unitOfWork) : IAccountingT
         return await EitherAsync<Error, Guid>
             .FromRight(id)
             .Ensure(x => x != Guid.Empty, new Error("id must not be empty."))
-            .FlatMap(async transactionId => await unitOfWork.AccountingTransactions.GetByIdAsync(transactionId, ct),
+            .FlatMap(async transactionId => await unitOfWork.AccountingTransactions.GetTransactionByIdAsync(transactionId, ct),
                 ex => new Error(ex.Message))
             .Ensure(transaction => transaction is not null, new Error("Accounting transaction not found."))
             .FlatMap(async transaction =>
@@ -117,7 +117,7 @@ public class AccountingTransactionService(IUnitOfWork unitOfWork) : IAccountingT
         return await EitherAsync<Error, Guid>
             .FromRight(id)
             .Ensure(x => x != Guid.Empty, new Error("id must not be empty."))
-            .FlatMap(async transactionId => await unitOfWork.AccountingTransactions.GetByIdAsync(transactionId, ct),
+            .FlatMap(async transactionId => await unitOfWork.AccountingTransactions.GetTransactionByIdAsync(transactionId, ct),
                 ex => new Error(ex.Message))
             .Ensure(transaction => transaction is not null, new Error("Accounting transaction not found."))
             .FlatMap(async transaction =>

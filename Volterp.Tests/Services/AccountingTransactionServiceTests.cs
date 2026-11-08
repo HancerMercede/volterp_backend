@@ -145,7 +145,7 @@ public class AccountingTransactionServiceTests
 
         var transaction = ExistingTransaction("Asi-007");
 
-        mockTransactions.Setup(r => r.GetByIdAsync(TransactionId, It.IsAny<CancellationToken>()))
+        mockTransactions.Setup(r => r.GetTransactionByIdAsync(TransactionId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(transaction);
         mockTransactions.Setup(r => r.UpdateTransactionAsync(It.IsAny<AccountingTransaction>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
@@ -175,7 +175,7 @@ public class AccountingTransactionServiceTests
 
         var transaction = ExistingTransaction("Asi-007");
 
-        mockTransactions.Setup(r => r.GetByIdAsync(TransactionId, It.IsAny<CancellationToken>()))
+        mockTransactions.Setup(r => r.GetTransactionByIdAsync(TransactionId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(transaction);
         mockTransactions.Setup(r => r.ExistsCodeAsync(Guid7TestValues.CompanyA, "ASI-99", TransactionId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
@@ -207,7 +207,7 @@ public class AccountingTransactionServiceTests
 
         var transaction = ExistingTransaction("Asi-007");
 
-        mockTransactions.Setup(r => r.GetByIdAsync(TransactionId, It.IsAny<CancellationToken>()))
+        mockTransactions.Setup(r => r.GetTransactionByIdAsync(TransactionId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(transaction);
         mockTransactions.Setup(r => r.ExistsCodeAsync(Guid7TestValues.CompanyA, "ASI-42", TransactionId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
@@ -291,7 +291,7 @@ public class AccountingTransactionServiceTests
         var mockUnitOfWork = new Mock<IUnitOfWork>();
         var mockTransactions = new Mock<IAccountingTransactionRepository>();
 
-        mockTransactions.Setup(r => r.GetByIdAsync(TransactionId, It.IsAny<CancellationToken>()))
+        mockTransactions.Setup(r => r.GetTransactionByIdAsync(TransactionId, It.IsAny<CancellationToken>()))
             .ReturnsAsync((AccountingTransaction?)null);
         mockUnitOfWork.Setup(u => u.AccountingTransactions).Returns(mockTransactions.Object);
 
