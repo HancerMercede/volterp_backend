@@ -10,7 +10,7 @@ using Volterp.Domain.ValueObjects;
 
 namespace Volterp.Application.Services;
 
-public class ClientService(IUnitOfWork unitOfWork) : IClientService
+public class ClientService(IUnitOfWork unitOfWork, ICodeGeneratorService codes) : IClientService
 {
     private const string CodeAlreadyInUseMessage = "The code is already in use.";
 
@@ -133,7 +133,7 @@ public class ClientService(IUnitOfWork unitOfWork) : IClientService
     {
         var trimmed = requestedCode?.Trim();
         if (string.IsNullOrEmpty(trimmed))
-            return await unitOfWork.Codes.NextAsync(companyId, CodeEntityType.Client, ct);
+            return await codes.NextAsync(companyId, CodeEntityType.Client, ct);
 
         if (await unitOfWork.Clients.ExistsCodeAsync(companyId, trimmed, null, ct))
             throw new Exception(CodeAlreadyInUseMessage);

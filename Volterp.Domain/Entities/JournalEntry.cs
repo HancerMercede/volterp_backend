@@ -1,6 +1,7 @@
 using MapFlow;
 using Volterp.Domain.Abstractions;
 using Volterp.Domain.Enums;
+using Volterp.Domain.Time;
 
 namespace Volterp.Domain.Entities;
 
@@ -27,6 +28,14 @@ public class JournalEntry : AuditEntity, ITenantScoped, IMapFrom<JournalEntry>
 
     public JournalEntry? ReversesEntry { get; set; }
     public ICollection<JournalLine> Lines { get; set; } = new List<JournalLine>();
+
+    public decimal TotalDebit => Lines.Sum(line => line.Debit);
+
+    public decimal TotalCredit => Lines.Sum(line => line.Credit);
+
+    /// <summary>An entry without a business date belongs to the business day it was written on.</summary>
+    public static DateOnly BusinessDateOf(DateOnly requested)
+        => requested == default ? BusinessCalendar.Today(DateTime.UtcNow) : requested;
 
     /// <summary>An update touches the editable fields of an entry; the identity, the code and the audit stay.</summary>
     public void MapFrom(JournalEntry source)

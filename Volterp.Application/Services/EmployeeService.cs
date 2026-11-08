@@ -8,7 +8,7 @@ using Volterp.Domain.Enums;
 
 namespace Volterp.Application.Services;
 
-public class EmployeeService(IUnitOfWork unitOfWork) : IEmployeeService
+public class EmployeeService(IUnitOfWork unitOfWork, ICodeGeneratorService codes) : IEmployeeService
 {
     private const string CodeAlreadyInUseMessage = "The code is already in use.";
 
@@ -126,7 +126,7 @@ public class EmployeeService(IUnitOfWork unitOfWork) : IEmployeeService
     {
         var trimmed = requestedCode?.Trim();
         if (string.IsNullOrEmpty(trimmed))
-            return await unitOfWork.Codes.NextAsync(companyId, CodeEntityType.Employee, ct);
+            return await codes.NextAsync(companyId, CodeEntityType.Employee, ct);
 
         if (await unitOfWork.Employees.ExistsCodeAsync(companyId, trimmed, null, ct))
             throw new Exception(CodeAlreadyInUseMessage);

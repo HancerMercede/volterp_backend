@@ -8,7 +8,7 @@ using Volterp.Domain.Enums;
 
 namespace Volterp.Application.Services;
 
-public class AccountingTransactionService(IUnitOfWork unitOfWork) : IAccountingTransactionService
+public class AccountingTransactionService(IUnitOfWork unitOfWork, ICodeGeneratorService codes) : IAccountingTransactionService
 {
     private const string CodeAlreadyInUseMessage = "The code is already in use.";
 
@@ -137,7 +137,7 @@ public class AccountingTransactionService(IUnitOfWork unitOfWork) : IAccountingT
     {
         var trimmed = requestedCode?.Trim();
         if (string.IsNullOrEmpty(trimmed))
-            return await unitOfWork.Codes.NextAsync(companyId, CodeEntityType.AccountingTransaction, ct);
+            return await codes.NextAsync(companyId, CodeEntityType.AccountingTransaction, ct);
 
         if (await unitOfWork.AccountingTransactions.ExistsCodeAsync(companyId, trimmed, null, ct))
             throw new Exception(CodeAlreadyInUseMessage);

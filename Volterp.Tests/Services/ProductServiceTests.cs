@@ -1,4 +1,4 @@
-using EitherWay;
+﻿using EitherWay;
 using FluentAssertions;
 using Moq;
 using Volterp.Application.DTOs;
@@ -34,7 +34,7 @@ public class ProductServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.Categories).Returns(mockCategoriesRepo.Object);
 
-        var service = new ProductService(mockUnitOfWork.Object);
+        var service = new ProductService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
 
         var result = await service.GetByIdAsync(Guid.NewGuid());
 
@@ -67,7 +67,7 @@ public class ProductServiceTests
             .ReturnsAsync(products);
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
 
-        var service = new ProductService(mockUnitOfWork.Object);
+        var service = new ProductService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         var result = await service.GetAllAsync(1, 10);
@@ -100,7 +100,7 @@ public class ProductServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.Categories).Returns(mockCategoriesRepo.Object);
 
-        var service = new ProductService(mockUnitOfWork.Object);
+        var service = new ProductService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         var result = await service.GetByIdAsync(Guid7TestValues.ProductA);
@@ -124,7 +124,7 @@ public class ProductServiceTests
             .ReturnsAsync((Product?)null);
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
 
-        var service = new ProductService(mockUnitOfWork.Object);
+        var service = new ProductService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         var result = await service.GetByIdAsync(Guid.NewGuid());
@@ -142,15 +142,14 @@ public class ProductServiceTests
         var mockUnitOfWork = new Mock<IUnitOfWork>();
         var mockProductsRepo = new Mock<IProductRepository>();
         var mockCategoriesRepo = new Mock<ICategoryRepository>();
-        var mockCodes = new Mock<ICodeGeneratorRepository>();
+        var mockCodes = new Mock<ICodeGeneratorService>();
 
         mockCategoriesRepo.Setup(r => r.ExistsCategoryAsync(Guid.NewGuid(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.Categories).Returns(mockCategoriesRepo.Object);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(mockCodes.Object);
 
-        var service = new ProductService(mockUnitOfWork.Object);
+        var service = new ProductService(mockUnitOfWork.Object, mockCodes.Object);
         var request = new CreateProductDto(
             Name: "Test", Category: "Category", Description: "Desc",
             Price: 100, Stock: 10, CategoryId: Guid.NewGuid(), ImageUrl: null
@@ -172,7 +171,7 @@ public class ProductServiceTests
         var mockUnitOfWork = new Mock<IUnitOfWork>();
         var mockProductsRepo = new Mock<IProductRepository>();
         var mockCategoriesRepo = new Mock<ICategoryRepository>();
-        var mockCodes = new Mock<ICodeGeneratorRepository>();
+        var mockCodes = new Mock<ICodeGeneratorService>();
 
         mockCategoriesRepo.Setup(r => r.ExistsCategoryAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
@@ -180,12 +179,11 @@ public class ProductServiceTests
             .ReturnsAsync((Product p, CancellationToken ct) => p);
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.Categories).Returns(mockCategoriesRepo.Object);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(mockCodes.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
         mockCodes.Setup(c => c.NextAsync(Guid7TestValues.CompanyA, CodeEntityType.Product, It.IsAny<CancellationToken>()))
             .ReturnsAsync("Prod-001");
 
-        var service = new ProductService(mockUnitOfWork.Object);
+        var service = new ProductService(mockUnitOfWork.Object, mockCodes.Object);
         var request = new CreateProductDto(
             Name: "New Product", Category: "Category", Description: "Description",
             Price: 150, Stock: 25, CategoryId: null, ImageUrl: null
@@ -214,7 +212,7 @@ public class ProductServiceTests
             .ReturnsAsync((Product?)null);
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
 
-        var service = new ProductService(mockUnitOfWork.Object);
+        var service = new ProductService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
         var request = new UpdateProductDto(
             Name: "Updated", Category: "Category", Description: "Desc",
             Price: 100, Stock: 10, CategoryId: null, IsActive: true, ImageUrl: null
@@ -246,7 +244,7 @@ public class ProductServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.Categories).Returns(mockCategoriesRepo.Object);
 
-        var service = new ProductService(mockUnitOfWork.Object);
+        var service = new ProductService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
         var request = new UpdateProductDto(
             Name: "Updated", Category: "Category", Description: "Desc",
             Price: 100, Stock: 10, CategoryId: Guid.NewGuid(), IsActive: true, ImageUrl: null
@@ -281,7 +279,7 @@ public class ProductServiceTests
         mockUnitOfWork.Setup(u => u.Categories).Returns(mockCategoriesRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new ProductService(mockUnitOfWork.Object);
+        var service = new ProductService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
         var request = new UpdateProductDto(
             Name: "New Name", Category: "New Category", Description: "New Desc",
             Price: 200, Stock: 30, CategoryId: null, IsActive: true, ImageUrl: null
@@ -304,7 +302,7 @@ public class ProductServiceTests
         var mockUnitOfWork = new Mock<IUnitOfWork>();
         var mockProductsRepo = new Mock<IProductRepository>();
         var mockCategoriesRepo = new Mock<ICategoryRepository>();
-        var mockCodes = new Mock<ICodeGeneratorRepository>();
+        var mockCodes = new Mock<ICodeGeneratorService>();
 
         mockCategoriesRepo.Setup(r => r.ExistsCategoryAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
@@ -312,12 +310,11 @@ public class ProductServiceTests
             .ReturnsAsync((Product p, CancellationToken ct) => p);
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.Categories).Returns(mockCategoriesRepo.Object);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(mockCodes.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
         mockCodes.Setup(c => c.NextAsync(Guid7TestValues.CompanyA, CodeEntityType.Product, It.IsAny<CancellationToken>()))
             .ReturnsAsync("Prod-001");
 
-        var service = new ProductService(mockUnitOfWork.Object);
+        var service = new ProductService(mockUnitOfWork.Object, mockCodes.Object);
         var request = new CreateProductDto(
             Name: "New Product", Category: "Category", Description: "Description",
             Price: 150, Stock: 25, CategoryId: null, ImageUrl: null, TaxCode: TaxCode.Exento
@@ -352,7 +349,7 @@ public class ProductServiceTests
         mockUnitOfWork.Setup(u => u.Categories).Returns(mockCategoriesRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new ProductService(mockUnitOfWork.Object);
+        var service = new ProductService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
         var request = new UpdateProductDto(
             Name: "New Name", Category: "New Category", Description: "New Desc",
             Price: 200, Stock: 30, CategoryId: null, IsActive: true, ImageUrl: null, TaxCode: TaxCode.Exento
@@ -376,7 +373,7 @@ public class ProductServiceTests
             .ReturnsAsync((Product?)null);
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
 
-        var service = new ProductService(mockUnitOfWork.Object);
+        var service = new ProductService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         var result = await service.DeleteAsync(Guid.NewGuid(), Guid7TestValues.CompanyA);
@@ -403,7 +400,7 @@ public class ProductServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new ProductService(mockUnitOfWork.Object);
+        var service = new ProductService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         await service.DeleteAsync(Guid7TestValues.ProductA, Guid7TestValues.CompanyA);
@@ -421,7 +418,7 @@ public class ProductServiceTests
         var mockUnitOfWork = new Mock<IUnitOfWork>();
         var mockProductsRepo = new Mock<IProductRepository>();
         var mockCategoriesRepo = new Mock<ICategoryRepository>();
-        var mockCodes = new Mock<ICodeGeneratorRepository>();
+        var mockCodes = new Mock<ICodeGeneratorService>();
 
         mockCategoriesRepo.Setup(r => r.ExistsCategoryAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
@@ -431,10 +428,9 @@ public class ProductServiceTests
             .ReturnsAsync("Prod-001");
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.Categories).Returns(mockCategoriesRepo.Object);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(mockCodes.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new ProductService(mockUnitOfWork.Object);
+        var service = new ProductService(mockUnitOfWork.Object, mockCodes.Object);
         var request = new CreateProductDto(
             Name: "New Product", Category: "Category", Description: "Description",
             Price: 150, Stock: 25, CategoryId: null, ImageUrl: null
@@ -457,7 +453,7 @@ public class ProductServiceTests
         var mockUnitOfWork = new Mock<IUnitOfWork>();
         var mockProductsRepo = new Mock<IProductRepository>();
         var mockCategoriesRepo = new Mock<ICategoryRepository>();
-        var mockCodes = new Mock<ICodeGeneratorRepository>();
+        var mockCodes = new Mock<ICodeGeneratorService>();
 
         Product? persisted = null;
         mockCategoriesRepo.Setup(r => r.ExistsCategoryAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
@@ -469,10 +465,9 @@ public class ProductServiceTests
             .ReturnsAsync((Product p, CancellationToken ct) => p);
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.Categories).Returns(mockCategoriesRepo.Object);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(mockCodes.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new ProductService(mockUnitOfWork.Object);
+        var service = new ProductService(mockUnitOfWork.Object, mockCodes.Object);
         var request = new CreateProductDto(
             Name: "New Product", Category: "Category", Description: "Description",
             Price: 150, Stock: 25, CategoryId: null, ImageUrl: null, Code: " 12345 "
@@ -497,7 +492,7 @@ public class ProductServiceTests
         var mockUnitOfWork = new Mock<IUnitOfWork>();
         var mockProductsRepo = new Mock<IProductRepository>();
         var mockCategoriesRepo = new Mock<ICategoryRepository>();
-        var mockCodes = new Mock<ICodeGeneratorRepository>();
+        var mockCodes = new Mock<ICodeGeneratorService>();
 
         mockCategoriesRepo.Setup(r => r.ExistsCategoryAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
@@ -505,9 +500,8 @@ public class ProductServiceTests
             .ReturnsAsync(true);
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.Categories).Returns(mockCategoriesRepo.Object);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(mockCodes.Object);
 
-        var service = new ProductService(mockUnitOfWork.Object);
+        var service = new ProductService(mockUnitOfWork.Object, mockCodes.Object);
         var request = new CreateProductDto(
             Name: "New Product", Category: "Category", Description: "Description",
             Price: 150, Stock: 25, CategoryId: null, ImageUrl: null, Code: "12345"
@@ -548,7 +542,7 @@ public class ProductServiceTests
         mockUnitOfWork.Setup(u => u.Categories).Returns(mockCategoriesRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new ProductService(mockUnitOfWork.Object);
+        var service = new ProductService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
         var request = new UpdateProductDto(
             Name: "New Name", Category: "New Category", Description: "New Desc",
             Price: 200, Stock: 30, CategoryId: null, IsActive: true, ImageUrl: null
@@ -591,7 +585,7 @@ public class ProductServiceTests
         mockUnitOfWork.Setup(u => u.Categories).Returns(mockCategoriesRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new ProductService(mockUnitOfWork.Object);
+        var service = new ProductService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
         var request = new UpdateProductDto(
             Name: "New Name", Category: "New Category", Description: "New Desc",
             Price: 200, Stock: 30, CategoryId: null, IsActive: true, ImageUrl: null, Code: " 12345 "
@@ -632,7 +626,7 @@ public class ProductServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.Categories).Returns(mockCategoriesRepo.Object);
 
-        var service = new ProductService(mockUnitOfWork.Object);
+        var service = new ProductService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
         var request = new UpdateProductDto(
             Name: "New Name", Category: "New Category", Description: "New Desc",
             Price: 200, Stock: 30, CategoryId: null, IsActive: true, ImageUrl: null, Code: "12345"

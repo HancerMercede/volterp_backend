@@ -68,16 +68,15 @@ public class JournalEntryServiceTests
     }
 
     private static (Mock<IUnitOfWork> UnitOfWork, Mock<IJournalEntryRepository> JournalEntries,
-        Mock<IAccountRepository> Accounts, Mock<ICodeGeneratorRepository> Codes) BuildUnitOfWork()
+        Mock<IAccountRepository> Accounts, Mock<ICodeGeneratorService> Codes) BuildUnitOfWork()
     {
         var mockUnitOfWork = new Mock<IUnitOfWork>();
         var mockJournalEntries = new Mock<IJournalEntryRepository>();
         var mockAccounts = new Mock<IAccountRepository>();
-        var mockCodes = new Mock<ICodeGeneratorRepository>();
+        var mockCodes = new Mock<ICodeGeneratorService>();
 
         mockUnitOfWork.Setup(u => u.JournalEntries).Returns(mockJournalEntries.Object);
         mockUnitOfWork.Setup(u => u.Accounts).Returns(mockAccounts.Object);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(mockCodes.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
         mockCodes
@@ -113,6 +112,9 @@ public class JournalEntryServiceTests
         return (mockUnitOfWork, mockJournalEntries, mockAccounts, mockCodes);
     }
 
+    private static JournalEntryService BuildService(Mock<IUnitOfWork> mockUnitOfWork, ICodeGeneratorService codes)
+        => new(mockUnitOfWork.Object, new JournalEntryStagerService(mockUnitOfWork.Object, codes), codes);
+
     // ─────── A balanced two-line entry is accepted ───────
 
     [Fact]
@@ -126,8 +128,8 @@ public class JournalEntryServiceTests
     public async Task CreateAsync_WithABalancedTwoLineEntry_CreatesTheEntry()
     {
         // ARRANGE
-        var (mockUnitOfWork, mockJournalEntries, _, _) = BuildUnitOfWork();
-        var service = new JournalEntryService(mockUnitOfWork.Object);
+        var (mockUnitOfWork, mockJournalEntries, _, mockCodes) = BuildUnitOfWork();
+        var service = BuildService(mockUnitOfWork, mockCodes.Object);
 
         // ACT
         var result = await service.CreateAsync(CreateRequest(), Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -150,7 +152,7 @@ public class JournalEntryServiceTests
     {
         // ARRANGE
         var (mockUnitOfWork, _, _, mockCodes) = BuildUnitOfWork();
-        var service = new JournalEntryService(mockUnitOfWork.Object);
+        var service = BuildService(mockUnitOfWork, mockCodes.Object);
 
         // ACT
         await service.CreateAsync(CreateRequest(), Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -167,8 +169,8 @@ public class JournalEntryServiceTests
     public async Task CreateAsync_WithOneLine_ReturnsTheTwoLinesError()
     {
         // ARRANGE
-        var (mockUnitOfWork, mockJournalEntries, _, _) = BuildUnitOfWork();
-        var service = new JournalEntryService(mockUnitOfWork.Object);
+        var (mockUnitOfWork, mockJournalEntries, _, mockCodes) = BuildUnitOfWork();
+        var service = BuildService(mockUnitOfWork, mockCodes.Object);
 
         // ACT
         var result = await service.CreateAsync(
@@ -187,8 +189,8 @@ public class JournalEntryServiceTests
     public async Task CreateAsync_WithALineThatCarriesBothSides_ReturnsTheBothSidesError()
     {
         // ARRANGE
-        var (mockUnitOfWork, mockJournalEntries, _, _) = BuildUnitOfWork();
-        var service = new JournalEntryService(mockUnitOfWork.Object);
+        var (mockUnitOfWork, mockJournalEntries, _, mockCodes) = BuildUnitOfWork();
+        var service = BuildService(mockUnitOfWork, mockCodes.Object);
 
         // ACT
         var result = await service.CreateAsync(
@@ -209,8 +211,8 @@ public class JournalEntryServiceTests
     public async Task CreateAsync_WithALineWithoutAnAmount_ReturnsTheOneSideError()
     {
         // ARRANGE
-        var (mockUnitOfWork, mockJournalEntries, _, _) = BuildUnitOfWork();
-        var service = new JournalEntryService(mockUnitOfWork.Object);
+        var (mockUnitOfWork, mockJournalEntries, _, mockCodes) = BuildUnitOfWork();
+        var service = BuildService(mockUnitOfWork, mockCodes.Object);
 
         // ACT
         var result = await service.CreateAsync(
@@ -232,8 +234,8 @@ public class JournalEntryServiceTests
     public async Task CreateAsync_WithANegativeAmountOnALine_ReturnsTheNegativeAmountError(decimal debit, decimal credit)
     {
         // ARRANGE
-        var (mockUnitOfWork, mockJournalEntries, _, _) = BuildUnitOfWork();
-        var service = new JournalEntryService(mockUnitOfWork.Object);
+        var (mockUnitOfWork, mockJournalEntries, _, mockCodes) = BuildUnitOfWork();
+        var service = BuildService(mockUnitOfWork, mockCodes.Object);
 
         // ACT
         var result = await service.CreateAsync(
@@ -254,8 +256,8 @@ public class JournalEntryServiceTests
     public async Task CreateAsync_WithAnUnbalancedEntry_ReturnsTheBalanceError()
     {
         // ARRANGE
-        var (mockUnitOfWork, mockJournalEntries, _, _) = BuildUnitOfWork();
-        var service = new JournalEntryService(mockUnitOfWork.Object);
+        var (mockUnitOfWork, mockJournalEntries, _, mockCodes) = BuildUnitOfWork();
+        var service = BuildService(mockUnitOfWork, mockCodes.Object);
 
         // ACT
         var result = await service.CreateAsync(
@@ -275,7 +277,7 @@ public class JournalEntryServiceTests
     public async Task CreateAsync_WithAnAccountThatIsNotInTheCompany_ReturnsTheAccountNotFoundError()
     {
         // ARRANGE
-        var (mockUnitOfWork, mockJournalEntries, mockAccounts, _) = BuildUnitOfWork();
+        var (mockUnitOfWork, mockJournalEntries, mockAccounts, mockCodes) = BuildUnitOfWork();
         mockAccounts
             .Setup(a => a.GetByIdAsync(IncomeAccountId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Account
@@ -287,7 +289,7 @@ public class JournalEntryServiceTests
                 IsActive = true
             });
 
-        var service = new JournalEntryService(mockUnitOfWork.Object);
+        var service = BuildService(mockUnitOfWork, mockCodes.Object);
 
         // ACT
         var result = await service.CreateAsync(CreateRequest(), Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -305,7 +307,7 @@ public class JournalEntryServiceTests
     public async Task CreateAsync_WithANonPostableAccount_ReturnsTheNotPostableError()
     {
         // ARRANGE
-        var (mockUnitOfWork, mockJournalEntries, mockAccounts, _) = BuildUnitOfWork();
+        var (mockUnitOfWork, mockJournalEntries, mockAccounts, mockCodes) = BuildUnitOfWork();
         mockAccounts
             .Setup(a => a.GetByIdAsync(IncomeAccountId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Account
@@ -317,7 +319,7 @@ public class JournalEntryServiceTests
                 IsActive = true
             });
 
-        var service = new JournalEntryService(mockUnitOfWork.Object);
+        var service = BuildService(mockUnitOfWork, mockCodes.Object);
 
         // ACT
         var result = await service.CreateAsync(CreateRequest(), Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -335,7 +337,7 @@ public class JournalEntryServiceTests
     public async Task CreateAsync_WithAnInactiveAccount_ReturnsTheNotActiveError()
     {
         // ARRANGE
-        var (mockUnitOfWork, mockJournalEntries, mockAccounts, _) = BuildUnitOfWork();
+        var (mockUnitOfWork, mockJournalEntries, mockAccounts, mockCodes) = BuildUnitOfWork();
         mockAccounts
             .Setup(a => a.GetByIdAsync(IncomeAccountId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Account
@@ -347,7 +349,7 @@ public class JournalEntryServiceTests
                 IsActive = false
             });
 
-        var service = new JournalEntryService(mockUnitOfWork.Object);
+        var service = BuildService(mockUnitOfWork, mockCodes.Object);
 
         // ACT
         var result = await service.CreateAsync(CreateRequest(), Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -365,8 +367,8 @@ public class JournalEntryServiceTests
     public async Task CreateAsync_WithoutABusinessDate_StampsTheEntryWithTheBusinessDateOfToday()
     {
         // ARRANGE
-        var (mockUnitOfWork, _, _, _) = BuildUnitOfWork();
-        var service = new JournalEntryService(mockUnitOfWork.Object);
+        var (mockUnitOfWork, _, _, mockCodes) = BuildUnitOfWork();
+        var service = BuildService(mockUnitOfWork, mockCodes.Object);
 
         // ACT
         var result = await service.CreateAsync(CreateRequest(), Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -380,8 +382,8 @@ public class JournalEntryServiceTests
     public async Task CreateAsync_WithABusinessDate_KeepsIt()
     {
         // ARRANGE
-        var (mockUnitOfWork, _, _, _) = BuildUnitOfWork();
-        var service = new JournalEntryService(mockUnitOfWork.Object);
+        var (mockUnitOfWork, _, _, mockCodes) = BuildUnitOfWork();
+        var service = BuildService(mockUnitOfWork, mockCodes.Object);
         var businessDate = new DateOnly(2026, 11, 7);
 
         // ACT
@@ -399,8 +401,8 @@ public class JournalEntryServiceTests
     public async Task CreateAsync_WithMoreThanTwoDecimals_RoundsTheLineAmountOnce()
     {
         // ARRANGE
-        var (mockUnitOfWork, _, _, _) = BuildUnitOfWork();
-        var service = new JournalEntryService(mockUnitOfWork.Object);
+        var (mockUnitOfWork, _, _, mockCodes) = BuildUnitOfWork();
+        var service = BuildService(mockUnitOfWork, mockCodes.Object);
 
         // ACT
         var result = await service.CreateAsync(
@@ -419,13 +421,13 @@ public class JournalEntryServiceTests
     public async Task CreateUncommittedAsync_WithASourceThatAlreadyHasAnEntry_ReturnsTheIdempotencyError()
     {
         // ARRANGE
-        var (mockUnitOfWork, mockJournalEntries, _, _) = BuildUnitOfWork();
+        var (mockUnitOfWork, mockJournalEntries, _, mockCodes) = BuildUnitOfWork();
         mockJournalEntries
             .Setup(j => j.ExistsSourceAsync(Guid7TestValues.CompanyA, JournalSource.Sale, SourceId,
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
-        var service = new JournalEntryService(mockUnitOfWork.Object);
+        var service = BuildService(mockUnitOfWork, mockCodes.Object);
 
         // ACT
         var result = await service.CreateUncommittedAsync(
@@ -445,8 +447,8 @@ public class JournalEntryServiceTests
     public async Task CreateAsync_OfAManualEntry_DoesNotLookForAnotherEntryOfTheSource()
     {
         // ARRANGE
-        var (mockUnitOfWork, mockJournalEntries, _, _) = BuildUnitOfWork();
-        var service = new JournalEntryService(mockUnitOfWork.Object);
+        var (mockUnitOfWork, mockJournalEntries, _, mockCodes) = BuildUnitOfWork();
+        var service = BuildService(mockUnitOfWork, mockCodes.Object);
 
         // ACT
         await service.CreateAsync(CreateRequest(), Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -464,8 +466,8 @@ public class JournalEntryServiceTests
     public async Task CreateAsync_WithANonManualSource_ReturnsTheManualSourceError()
     {
         // ARRANGE
-        var (mockUnitOfWork, mockJournalEntries, _, _) = BuildUnitOfWork();
-        var service = new JournalEntryService(mockUnitOfWork.Object);
+        var (mockUnitOfWork, mockJournalEntries, _, mockCodes) = BuildUnitOfWork();
+        var service = BuildService(mockUnitOfWork, mockCodes.Object);
 
         // ACT
         var result = await service.CreateAsync(
@@ -484,11 +486,11 @@ public class JournalEntryServiceTests
     public async Task CreateAsync_WhenTheCommitFails_ReturnsTheError()
     {
         // ARRANGE
-        var (mockUnitOfWork, mockJournalEntries, _, _) = BuildUnitOfWork();
+        var (mockUnitOfWork, mockJournalEntries, _, mockCodes) = BuildUnitOfWork();
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("Database connection failed"));
 
-        var service = new JournalEntryService(mockUnitOfWork.Object);
+        var service = BuildService(mockUnitOfWork, mockCodes.Object);
 
         // ACT
         var result = await service.CreateAsync(CreateRequest(), Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -503,8 +505,8 @@ public class JournalEntryServiceTests
     public async Task CreateUncommittedAsync_StagesTheEntryWithoutCommittingIt()
     {
         // ARRANGE
-        var (mockUnitOfWork, mockJournalEntries, _, _) = BuildUnitOfWork();
-        var service = new JournalEntryService(mockUnitOfWork.Object);
+        var (mockUnitOfWork, mockJournalEntries, _, mockCodes) = BuildUnitOfWork();
+        var service = BuildService(mockUnitOfWork, mockCodes.Object);
 
         // ACT
         var result = await service.CreateUncommittedAsync(CreateRequest(), Guid7TestValues.CompanyA,
@@ -521,7 +523,7 @@ public class JournalEntryServiceTests
     public async Task ReverseAsync_OfAnEntryThatComesFromASale_IsNotBlockedByTheManualSourceGuard()
     {
         // ARRANGE
-        var (mockUnitOfWork, mockJournalEntries, _, _) = BuildUnitOfWork();
+        var (mockUnitOfWork, mockJournalEntries, _, mockCodes) = BuildUnitOfWork();
         var entry = ExistingEntry(JournalEntryStatus.Posted);
         entry.Source = JournalSource.Sale;
         entry.SourceId = SourceId;
@@ -529,7 +531,7 @@ public class JournalEntryServiceTests
             .Setup(j => j.GetByIdAsync(EntryId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(entry);
 
-        var service = new JournalEntryService(mockUnitOfWork.Object);
+        var service = BuildService(mockUnitOfWork, mockCodes.Object);
 
         // ACT
         var result = await service.ReverseAsync(EntryId, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -545,12 +547,12 @@ public class JournalEntryServiceTests
     public async Task UpdateAsync_OfAPostedEntry_ReturnsTheCannotBeEditedError()
     {
         // ARRANGE
-        var (mockUnitOfWork, mockJournalEntries, _, _) = BuildUnitOfWork();
+        var (mockUnitOfWork, mockJournalEntries, _, mockCodes) = BuildUnitOfWork();
         mockJournalEntries
             .Setup(j => j.GetByIdAsync(EntryId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(ExistingEntry(JournalEntryStatus.Posted));
 
-        var service = new JournalEntryService(mockUnitOfWork.Object);
+        var service = BuildService(mockUnitOfWork, mockCodes.Object);
 
         // ACT
         var result = await service.UpdateAsync(EntryId, UpdateRequest(), Guid7TestValues.CompanyA,
@@ -569,12 +571,12 @@ public class JournalEntryServiceTests
     public async Task DeleteAsync_OfAPostedEntry_ReturnsTheCannotBeDeletedError()
     {
         // ARRANGE
-        var (mockUnitOfWork, mockJournalEntries, _, _) = BuildUnitOfWork();
+        var (mockUnitOfWork, mockJournalEntries, _, mockCodes) = BuildUnitOfWork();
         mockJournalEntries
             .Setup(j => j.GetByIdAsync(EntryId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(ExistingEntry(JournalEntryStatus.Posted));
 
-        var service = new JournalEntryService(mockUnitOfWork.Object);
+        var service = BuildService(mockUnitOfWork, mockCodes.Object);
 
         // ACT
         var result = await service.DeleteAsync(EntryId, Guid7TestValues.CompanyA);
@@ -594,13 +596,13 @@ public class JournalEntryServiceTests
     public async Task UpdateAsync_WithAStaleConcurrencyToken_ReturnsTheModifiedError()
     {
         // ARRANGE
-        var (mockUnitOfWork, mockJournalEntries, _, _) = BuildUnitOfWork();
+        var (mockUnitOfWork, mockJournalEntries, _, mockCodes) = BuildUnitOfWork();
         var entry = ExistingEntry();
         mockJournalEntries
             .Setup(j => j.GetByIdAsync(EntryId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(entry);
 
-        var service = new JournalEntryService(mockUnitOfWork.Object);
+        var service = BuildService(mockUnitOfWork, mockCodes.Object);
 
         // ACT
         var result = await service.UpdateAsync(EntryId, UpdateRequest(concurrencyToken: StaleConcurrencyToken),
@@ -620,13 +622,13 @@ public class JournalEntryServiceTests
     public async Task UpdateAsync_OfADraftEntry_ReplacesTheLinesAndRegeneratesTheToken()
     {
         // ARRANGE
-        var (mockUnitOfWork, mockJournalEntries, _, _) = BuildUnitOfWork();
+        var (mockUnitOfWork, mockJournalEntries, _, mockCodes) = BuildUnitOfWork();
         var entry = ExistingEntry();
         mockJournalEntries
             .Setup(j => j.GetByIdAsync(EntryId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(entry);
 
-        var service = new JournalEntryService(mockUnitOfWork.Object);
+        var service = BuildService(mockUnitOfWork, mockCodes.Object);
 
         // ACT
         var result = await service.UpdateAsync(EntryId, UpdateRequest(), Guid7TestValues.CompanyA,
@@ -649,13 +651,13 @@ public class JournalEntryServiceTests
     public async Task UpdateAsync_WithANegativeAmountOnALine_ReturnsTheNegativeAmountError(decimal debit, decimal credit)
     {
         // ARRANGE
-        var (mockUnitOfWork, mockJournalEntries, _, _) = BuildUnitOfWork();
+        var (mockUnitOfWork, mockJournalEntries, _, mockCodes) = BuildUnitOfWork();
         var entry = ExistingEntry();
         mockJournalEntries
             .Setup(j => j.GetByIdAsync(EntryId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(entry);
 
-        var service = new JournalEntryService(mockUnitOfWork.Object);
+        var service = BuildService(mockUnitOfWork, mockCodes.Object);
         var request = new UpdateJournalEntryRequest("Venta corregida",
             [new CreateJournalLineRequest(AssetAccountId, Debit: debit, Credit: credit),
                 new CreateJournalLineRequest(IncomeAccountId, Debit: 200m)],
@@ -673,13 +675,146 @@ public class JournalEntryServiceTests
         mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Fact]
+    public async Task UpdateAsync_WithANonPostableAccount_ReturnsTheNotPostableError()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, mockJournalEntries, mockAccounts, mockCodes) = BuildUnitOfWork();
+        var entry = ExistingEntry();
+        mockJournalEntries
+            .Setup(j => j.GetByIdAsync(EntryId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(entry);
+        mockAccounts
+            .Setup(a => a.GetByIdAsync(IncomeAccountId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Account
+            {
+                Id = IncomeAccountId,
+                CompanyId = Guid7TestValues.CompanyA,
+                Code = "4011",
+                IsPostable = false,
+                IsActive = true
+            });
+
+        var service = BuildService(mockUnitOfWork, mockCodes.Object);
+
+        // ACT
+        var result = await service.UpdateAsync(EntryId, UpdateRequest(), Guid7TestValues.CompanyA,
+            Guid7TestValues.UserA);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, JournalEntryDto>.Left>();
+        var error = ((Either<Error, JournalEntryDto>.Left)result).Value;
+        error.Message.Should().Be("The account 4011 is not postable.");
+        mockJournalEntries.Verify(
+            j => j.UpdateEntryAsync(It.IsAny<JournalEntry>(), It.IsAny<CancellationToken>()), Times.Never);
+        mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_WithAnInactiveAccount_ReturnsTheNotActiveError()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, mockJournalEntries, mockAccounts, mockCodes) = BuildUnitOfWork();
+        var entry = ExistingEntry();
+        mockJournalEntries
+            .Setup(j => j.GetByIdAsync(EntryId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(entry);
+        mockAccounts
+            .Setup(a => a.GetByIdAsync(IncomeAccountId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Account
+            {
+                Id = IncomeAccountId,
+                CompanyId = Guid7TestValues.CompanyA,
+                Code = "4011",
+                IsPostable = true,
+                IsActive = false
+            });
+
+        var service = BuildService(mockUnitOfWork, mockCodes.Object);
+
+        // ACT
+        var result = await service.UpdateAsync(EntryId, UpdateRequest(), Guid7TestValues.CompanyA,
+            Guid7TestValues.UserA);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, JournalEntryDto>.Left>();
+        var error = ((Either<Error, JournalEntryDto>.Left)result).Value;
+        error.Message.Should().Be("The account 4011 is not active.");
+        mockJournalEntries.Verify(
+            j => j.UpdateEntryAsync(It.IsAny<JournalEntry>(), It.IsAny<CancellationToken>()), Times.Never);
+        mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_WithAnUnbalancedEntry_ReturnsTheBalanceError()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, mockJournalEntries, _, mockCodes) = BuildUnitOfWork();
+        var entry = ExistingEntry();
+        mockJournalEntries
+            .Setup(j => j.GetByIdAsync(EntryId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(entry);
+
+        var service = BuildService(mockUnitOfWork, mockCodes.Object);
+        var request = new UpdateJournalEntryRequest("Venta corregida",
+            [new CreateJournalLineRequest(AssetAccountId, Debit: 200m),
+                new CreateJournalLineRequest(IncomeAccountId, Credit: 100m)],
+            ConcurrencyToken);
+
+        // ACT
+        var result = await service.UpdateAsync(EntryId, request, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, JournalEntryDto>.Left>();
+        var error = ((Either<Error, JournalEntryDto>.Left)result).Value;
+        error.Message.Should().Be("The total debit must equal the total credit.");
+        mockJournalEntries.Verify(
+            j => j.UpdateEntryAsync(It.IsAny<JournalEntry>(), It.IsAny<CancellationToken>()), Times.Never);
+        mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_WithAnUnbalancedEntryAndANonPostableAccount_ReturnsTheBalanceError()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, mockJournalEntries, mockAccounts, mockCodes) = BuildUnitOfWork();
+        var entry = ExistingEntry();
+        mockJournalEntries
+            .Setup(j => j.GetByIdAsync(EntryId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(entry);
+        mockAccounts
+            .Setup(a => a.GetByIdAsync(IncomeAccountId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Account
+            {
+                Id = IncomeAccountId,
+                CompanyId = Guid7TestValues.CompanyA,
+                Code = "4011",
+                IsPostable = false,
+                IsActive = true
+            });
+
+        var service = BuildService(mockUnitOfWork, mockCodes.Object);
+        var request = new UpdateJournalEntryRequest("Venta corregida",
+            [new CreateJournalLineRequest(AssetAccountId, Debit: 200m),
+                new CreateJournalLineRequest(IncomeAccountId, Credit: 100m)],
+            ConcurrencyToken);
+
+        // ACT
+        var result = await service.UpdateAsync(EntryId, request, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+
+        // ASSERT - the rules of the entry are checked before the accounts
+        result.Should().BeOfType<Either<Error, JournalEntryDto>.Left>();
+        var error = ((Either<Error, JournalEntryDto>.Left)result).Value;
+        error.Message.Should().Be("The total debit must equal the total credit.");
+    }
+
     // ─────── A reversal is a mirrored entry ───────
 
     [Fact]
     public async Task ReverseAsync_OfAPostedEntry_CreatesTheMirrorAndMarksTheOriginal()
     {
         // ARRANGE
-        var (mockUnitOfWork, mockJournalEntries, _, _) = BuildUnitOfWork();
+        var (mockUnitOfWork, mockJournalEntries, _, mockCodes) = BuildUnitOfWork();
         var entry = ExistingEntry(JournalEntryStatus.Posted);
         mockJournalEntries
             .Setup(j => j.GetByIdAsync(EntryId, It.IsAny<CancellationToken>()))
@@ -691,7 +826,7 @@ public class JournalEntryServiceTests
             .Callback<JournalEntry, CancellationToken>((added, _) => mirror = added)
             .ReturnsAsync((JournalEntry added, CancellationToken _) => added);
 
-        var service = new JournalEntryService(mockUnitOfWork.Object);
+        var service = BuildService(mockUnitOfWork, mockCodes.Object);
 
         // ACT
         var result = await service.ReverseAsync(EntryId, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -716,12 +851,12 @@ public class JournalEntryServiceTests
     public async Task ReverseAsync_OfAnEntryThatIsAlreadyReversed_ReturnsTheAlreadyReversedError()
     {
         // ARRANGE
-        var (mockUnitOfWork, mockJournalEntries, _, _) = BuildUnitOfWork();
+        var (mockUnitOfWork, mockJournalEntries, _, mockCodes) = BuildUnitOfWork();
         mockJournalEntries
             .Setup(j => j.GetByIdAsync(EntryId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(ExistingEntry(JournalEntryStatus.Reversed));
 
-        var service = new JournalEntryService(mockUnitOfWork.Object);
+        var service = BuildService(mockUnitOfWork, mockCodes.Object);
 
         // ACT
         var result = await service.ReverseAsync(EntryId, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -739,7 +874,7 @@ public class JournalEntryServiceTests
     public async Task ReverseAsync_Twice_ReturnsTheAlreadyReversedError()
     {
         // ARRANGE
-        var (mockUnitOfWork, mockJournalEntries, _, _) = BuildUnitOfWork();
+        var (mockUnitOfWork, mockJournalEntries, _, mockCodes) = BuildUnitOfWork();
         var entry = ExistingEntry(JournalEntryStatus.Posted);
         mockJournalEntries
             .Setup(j => j.GetByIdAsync(EntryId, It.IsAny<CancellationToken>()))
@@ -749,7 +884,7 @@ public class JournalEntryServiceTests
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
-        var service = new JournalEntryService(mockUnitOfWork.Object);
+        var service = BuildService(mockUnitOfWork, mockCodes.Object);
 
         // ACT
         var result = await service.ReverseAsync(EntryId, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -767,12 +902,12 @@ public class JournalEntryServiceTests
     public async Task ReverseAsync_OfADraftEntry_ReturnsTheOnlyPostedEntriesError()
     {
         // ARRANGE
-        var (mockUnitOfWork, mockJournalEntries, _, _) = BuildUnitOfWork();
+        var (mockUnitOfWork, mockJournalEntries, _, mockCodes) = BuildUnitOfWork();
         mockJournalEntries
             .Setup(j => j.GetByIdAsync(EntryId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(ExistingEntry(JournalEntryStatus.Draft));
 
-        var service = new JournalEntryService(mockUnitOfWork.Object);
+        var service = BuildService(mockUnitOfWork, mockCodes.Object);
 
         // ACT
         var result = await service.ReverseAsync(EntryId, Guid7TestValues.CompanyA, Guid7TestValues.UserA);

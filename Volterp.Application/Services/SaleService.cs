@@ -11,7 +11,7 @@ using Volterp.ElectronicInvoicing;
 
 namespace Volterp.Application.Services;
 
-public class SaleService(IUnitOfWork unitOfWork, IJournalEntryService journalEntries) : ISaleService
+public class SaleService(IUnitOfWork unitOfWork, IJournalEntryStagerService stager, ICodeGeneratorService codes) : ISaleService
 {
     private const string CodeAlreadyInUseMessage = "The code is already in use.";
     private const string ReceivableAccountCode = "1102";
@@ -220,7 +220,7 @@ public class SaleService(IUnitOfWork unitOfWork, IJournalEntryService journalEnt
             .FromRight(sale)
             .FlatMap(async s => await ResolveAccountsAsync(s, companyId, ct))
             .Map(accounts => BuildEntryRequest(sale, accounts))
-            .FlatMap(async request => await journalEntries.CreateUncommittedAsync(request, companyId, userId, ct))
+            .FlatMap(async request => await stager.StageAsync(request, companyId, userId, ct))
             .Map(_ => sale)
             .Run();
     }
@@ -350,7 +350,7 @@ public class SaleService(IUnitOfWork unitOfWork, IJournalEntryService journalEnt
     {
         var trimmed = requestedCode?.Trim();
         if (string.IsNullOrEmpty(trimmed))
-            return await unitOfWork.Codes.NextAsync(companyId, CodeEntityType.Sale, ct);
+            return await codes.NextAsync(companyId, CodeEntityType.Sale, ct);
 
         if (await unitOfWork.Sales.ExistsCodeAsync(companyId, trimmed, null, ct))
             throw new Exception(CodeAlreadyInUseMessage);

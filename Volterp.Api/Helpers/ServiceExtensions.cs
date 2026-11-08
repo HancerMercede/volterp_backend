@@ -35,6 +35,12 @@ public static class ServiceExtensions
     public static void ConfigureUnitOfWork(IServiceCollection services)
         => services.AddScoped<IUnitOfWork, UnitOfWork>();
 
+    public static void ConfigureCodeGenerator(IServiceCollection services)
+        => services.AddScoped<ICodeGeneratorService, CodeGeneratorService>();
+
+    public static void ConfigureJournalEntryStager(IServiceCollection services)
+        => services.AddScoped<IJournalEntryStagerService, JournalEntryStagerService>();
+
     public static void ConfigureServiceManager(IServiceCollection services)
         => services.AddScoped<IServiceManager, ServiceManager>();
     

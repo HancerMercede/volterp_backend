@@ -4,11 +4,11 @@ using Volterp.Domain.Enums;
 
 namespace Volterp.Application.Services;
 
-public class CodeGeneratorRepository(ICodeSequenceRepository sequences) : ICodeGeneratorRepository
+public class CodeGeneratorService(IUnitOfWork unitOfWork) : ICodeGeneratorService
 {
     public async Task<string> NextAsync(Guid companyId, CodeEntityType entityType, CancellationToken ct = default)
     {
-        var value = await sequences.NextValueAsync(companyId, entityType, ct);
+        var value = await unitOfWork.CodeSequences.NextValueAsync(companyId, entityType, ct);
 
         return CodeFormat.Build(entityType, value);
     }

@@ -8,7 +8,7 @@ using Volterp.Domain.Enums;
 
 namespace Volterp.Application.Services;
 
-public class PurchaseService(IUnitOfWork unitOfWork) : IPurchaseService
+public class PurchaseService(IUnitOfWork unitOfWork, ICodeGeneratorService codes) : IPurchaseService
 {
     private const string CodeAlreadyInUseMessage = "The code is already in use.";
 
@@ -172,7 +172,7 @@ public class PurchaseService(IUnitOfWork unitOfWork) : IPurchaseService
     {
         var trimmed = requestedCode?.Trim();
         if (string.IsNullOrEmpty(trimmed))
-            return await unitOfWork.Codes.NextAsync(companyId, CodeEntityType.Purchase, ct);
+            return await codes.NextAsync(companyId, CodeEntityType.Purchase, ct);
 
         if (await unitOfWork.Purchases.ExistsCodeAsync(companyId, trimmed, null, ct))
             throw new Exception(CodeAlreadyInUseMessage);

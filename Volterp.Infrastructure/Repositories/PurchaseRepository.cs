@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using Microsoft.EntityFrameworkCore;
 using Volterp.Application.Interfaces;
 using Volterp.Domain.Entities;
 using Volterp.Infrastructure.Data;
@@ -9,7 +10,7 @@ public class PurchaseRepository(VolterpDbContext context) : RepositoryBase<Purch
 {
     public async Task<PagedResult<Purchase>> GetAllPurchasesAsync(int pageNumber, int pageSize,
         CancellationToken ct = default)
-        => await GetAllAsync(_ => true, pageNumber, pageSize, ct);
+        => await GetAllAsync(_ => true, pageNumber, pageSize, ct, p=>p.Include(i=>i.Items));
 
     public async Task<Purchase?> GetPurchaseByIdAsync(Guid id, CancellationToken ct = default)
         => await GetByCondictionsAsync(p => p.Id == id, ct);

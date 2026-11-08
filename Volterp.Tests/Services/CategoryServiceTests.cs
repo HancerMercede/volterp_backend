@@ -38,7 +38,7 @@ public class CategoryServiceTests
             .ReturnsAsync(categories);
         mockUnitOfWork.Setup(u => u.Categories).Returns(mockCategoriesRepo.Object);
 
-        var service = new CategoryService(mockUnitOfWork.Object);
+        var service = new CategoryService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         var result = await service.GetAllAsync(1, 10);
@@ -55,7 +55,7 @@ public class CategoryServiceTests
         // ARRANGE
         var mockUnitOfWork = new Mock<IUnitOfWork>();
         var mockCategoriesRepo = new Mock<ICategoryRepository>();
-        var mockCodes = new Mock<ICodeGeneratorRepository>();
+        var mockCodes = new Mock<ICodeGeneratorService>();
 
         Category? persisted = null;
         mockCategoriesRepo.Setup(r => r.AddCategoryAsync(It.IsAny<Category>(), It.IsAny<CancellationToken>()))
@@ -64,10 +64,9 @@ public class CategoryServiceTests
         mockCodes.Setup(c => c.NextAsync(Guid7TestValues.CompanyA, CodeEntityType.Category, It.IsAny<CancellationToken>()))
             .ReturnsAsync("Cat-001");
         mockUnitOfWork.Setup(u => u.Categories).Returns(mockCategoriesRepo.Object);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(mockCodes.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new CategoryService(mockUnitOfWork.Object);
+        var service = new CategoryService(mockUnitOfWork.Object, mockCodes.Object);
         var request = new CreateCategoryRequest(Name: "New Category", Description: "Description");
 
         // ACT
@@ -102,7 +101,7 @@ public class CategoryServiceTests
         mockUnitOfWork.Setup(u => u.Categories).Returns(mockCategoriesRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new CategoryService(mockUnitOfWork.Object);
+        var service = new CategoryService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
         var request = new UpdateCategoryRequest(Name: "New Name", Description: "New Description", IsActive: false);
 
         // ACT
@@ -124,17 +123,16 @@ public class CategoryServiceTests
         // ARRANGE
         var mockUnitOfWork = new Mock<IUnitOfWork>();
         var mockCategoriesRepo = new Mock<ICategoryRepository>();
-        var mockCodes = new Mock<ICodeGeneratorRepository>();
+        var mockCodes = new Mock<ICodeGeneratorService>();
 
         mockCategoriesRepo.Setup(r => r.AddCategoryAsync(It.IsAny<Category>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((Category c, CancellationToken ct) => c);
         mockCodes.Setup(c => c.NextAsync(Guid7TestValues.CompanyA, CodeEntityType.Category, It.IsAny<CancellationToken>()))
             .ReturnsAsync("Cat-001");
         mockUnitOfWork.Setup(u => u.Categories).Returns(mockCategoriesRepo.Object);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(mockCodes.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new CategoryService(mockUnitOfWork.Object);
+        var service = new CategoryService(mockUnitOfWork.Object, mockCodes.Object);
         var request = new CreateCategoryRequest(Name: "New Category", Description: "Description");
 
         // ACT
@@ -153,7 +151,7 @@ public class CategoryServiceTests
         // ARRANGE
         var mockUnitOfWork = new Mock<IUnitOfWork>();
         var mockCategoriesRepo = new Mock<ICategoryRepository>();
-        var mockCodes = new Mock<ICodeGeneratorRepository>();
+        var mockCodes = new Mock<ICodeGeneratorService>();
 
         Category? persisted = null;
         mockCategoriesRepo.Setup(r => r.ExistsCodeAsync(Guid7TestValues.CompanyA, "CAT-77", It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
@@ -162,10 +160,9 @@ public class CategoryServiceTests
             .Callback<Category, CancellationToken>((c, _) => persisted = c)
             .ReturnsAsync((Category c, CancellationToken ct) => c);
         mockUnitOfWork.Setup(u => u.Categories).Returns(mockCategoriesRepo.Object);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(mockCodes.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new CategoryService(mockUnitOfWork.Object);
+        var service = new CategoryService(mockUnitOfWork.Object, mockCodes.Object);
         var request = new CreateCategoryRequest(Name: "New Category", Description: "Description", Code: " CAT-77 ");
 
         // ACT
@@ -186,14 +183,13 @@ public class CategoryServiceTests
         // ARRANGE
         var mockUnitOfWork = new Mock<IUnitOfWork>();
         var mockCategoriesRepo = new Mock<ICategoryRepository>();
-        var mockCodes = new Mock<ICodeGeneratorRepository>();
+        var mockCodes = new Mock<ICodeGeneratorService>();
 
         mockCategoriesRepo.Setup(r => r.ExistsCodeAsync(Guid7TestValues.CompanyA, "CAT-77", It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
         mockUnitOfWork.Setup(u => u.Categories).Returns(mockCategoriesRepo.Object);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(mockCodes.Object);
 
-        var service = new CategoryService(mockUnitOfWork.Object);
+        var service = new CategoryService(mockUnitOfWork.Object, mockCodes.Object);
         var request = new CreateCategoryRequest(Name: "New Category", Description: "Description", Code: "CAT-77");
 
         // ACT
@@ -226,7 +222,7 @@ public class CategoryServiceTests
         mockUnitOfWork.Setup(u => u.Categories).Returns(mockCategoriesRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new CategoryService(mockUnitOfWork.Object);
+        var service = new CategoryService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
         var request = new UpdateCategoryRequest(Name: "New Name", Description: "New Description", IsActive: true);
 
         // ACT
@@ -261,7 +257,7 @@ public class CategoryServiceTests
         mockUnitOfWork.Setup(u => u.Categories).Returns(mockCategoriesRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new CategoryService(mockUnitOfWork.Object);
+        var service = new CategoryService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
         var request = new UpdateCategoryRequest(Name: "New Name", Description: "New Description", IsActive: true, Code: " CAT-77 ");
 
         // ACT
@@ -294,7 +290,7 @@ public class CategoryServiceTests
             .ReturnsAsync(true);
         mockUnitOfWork.Setup(u => u.Categories).Returns(mockCategoriesRepo.Object);
 
-        var service = new CategoryService(mockUnitOfWork.Object);
+        var service = new CategoryService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
         var request = new UpdateCategoryRequest(Name: "New Name", Description: "New Description", IsActive: true, Code: "CAT-77");
 
         // ACT

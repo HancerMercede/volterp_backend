@@ -879,4 +879,43 @@ Decisions taken on 2026-11-08 (the session that closed T4b):
 - **The `Codes` chain is now uniformly repositories** (L49, L50): `ICodeSequenceService`/`CodeSequenceService` are back to **`ICodeSequenceRepository`/`CodeSequenceRepository`** (Infrastructure/Repositories, with the EF Core implementation kept), and **`ICodeGenerator` is now `ICodeGeneratorRepository`** with its implementation `CodeGeneratorRepository`. The UnitOfWork's surface is `...Repository` everywhere: `Codes` (an `ICodeGeneratorRepository`), `CodeSequences`… and the ten services keep reading `unitOfWork.Codes`, so **no service changed**. The rule that replaces the earlier one: **where it lives decides the name** — a collaborator the UnitOfWork exposes is a repository; one injected into a service is a service.
 - **The remaining piece of the ownership question**: `IUnitOfWork.Codes` exposes `ICodeGeneratorRepository`, an Application-layer class that formats the code (`"Ast-001"`) on top of the sequence repository. It is the only non-CRUD collaborator left in the UnitOfWork. Moving it out (the ServiceManager builds it and injects it into the ten services, like `IPasswordHasher`) is the architecturally clean version, and it is **blocked on one thing**: `SaleService.cs` has the owner's uncommitted work in it, and that service is one of the ten. The decision is the owner's.
 
+L51 (2026-11-08, verbatim): "champ mira estamos tratando de mitigar una burrada que hicimos necesitamos sacar el CodeGeneratorService de la inyeccion servicio a servicio para ser pasado por el unitOfWork ya hay parte del trabajo hecho continua y dime si entiendes, tambien tenemos el mismo problema con el JournalisService validalo por favor"
+
+L52 (2026-11-08, verbatim): "Por lo que veo vamos a tener que inyectarlo via el contructor de cada servicio que lo necesite porque no creo que se use fuera de los servicios valida eso"
+
+L53 (2026-11-08, verbatim): "y una pregunta en los controladores no usamos los codes?"
+
+L54 (2026-11-08, verbatim): "tambien otra cosa saque al CodeGenerator del serviceManager como propiedad y lo deje solo como dependencia ya que no se expone mas alla de los servicios al exterior"
+
+L55 (2026-11-08, verbatim): "en base al punto 2 el journalist tiene su repositorio valida eso"
+
+L56 (2026-11-08, verbatim): "haz una auditoria del por que se hizo asi porque si se expone a los controladores debe hacerse por el serviceManager"
+
+L57 (2026-11-08, verbatim): "luego que valides ahi verifica porque ahora cuando lo puse como dependencia del serviceManager me pide que haga la clase abstracta"
+
+L58 (2026-11-08, verbatim): "sacale el ia slop"
+
+L59 (2026-11-08, verbatim): "ahora hay que adaptar el saleservice y terminamos por hoy"
+
+L60 (2026-11-08, verbatim): "el codigo y el plan / hagamos los characterization test"
+
+L61 (2026-11-08, verbatim): "y que quede todo documentado"
+
+L62 (2026-11-08, verbatim): "si vamos con el seam / eso nos libera"
+
+L63 (2026-11-08, verbatim): "y porqu en contrato nuevo no es mejor adaptar lo que ya tenemos?"
+
+L64 (2026-11-08, verbatim): "si documento cierra la sesion y comitea"
+
+Decisions taken on 2026-11-08 (the session that closed the composition unit):
+
+- **The code generator is an internal service: not a repository, and not a property of the facade** (L51, L52, L53, L54). `ICodeGeneratorService` (`Application/Interfaces`) + `CodeGeneratorService` (`Application/Services`) reach the ten services that mint codes (Product, JournalEntry, Category, User, Sale, Supplier, Purchase, Employee, AccountingTransaction, Client) **by constructor**. The premise was audited: `Volterp.Api/Controllers` has **zero** matches for `Codes`/`Code` (the only "Codes" in the API are `StatusCodes`) and `Volterp.Infrastructure` has **zero** references to `ICodeGenerator*`. A service the API does not reach is not part of `IServiceManager`: it is a dependency of the `ServiceManager` that the container resolves.
+- **The generator was not registered in the container** — the defect the integration suite found (41 tests, HTTP 500): `InvalidOperationException: Unable to resolve service for type 'Volterp.Application.Interfaces.ICodeGeneratorService' while attempting to activate 'Volterp.Application.Services.ServiceManager'`. The build compiles: the failure is at runtime. Fixed with `ServiceExtensions.ConfigureCodeGenerator` and `ConfigureJournalEntryStager` plus their calls in `Program.cs`.
+- **"Make the class abstract" was CS9113**, not a design signal: a primary-constructor parameter that is not read. It appeared in the moment the property was removed and the ten services had not been wired yet. With the parameter read by the ten services, a clean rebuild of the Application layer reports **0 CS9113** (the 34 remaining warnings are pre-existing CS8601/CS8602 nullability warnings).
+- **The journal service stays the public face of the journal** (L56). `JournalEntriesController` injects `IServiceManager` only and reaches `serviceManager.JournalEntries`: a service exposed to the controllers is always reached through the ServiceManager. The history explains why it was built that way: `93fa5f0` created the service to hold the double-entry rules, `aaaea3c` exposed the journal over `api/journal-entries`, and `3708749` (T3) made the sale post through `IJournalEntryService.CreateUncommittedAsync` to reuse the journal's pipeline and to land the entry in the same commit as the sale. The same service serves two callers and `JournalSource` is what separates them: the manual endpoint refuses a non-`Manual` source so it cannot squat the `(CompanyId, Source, SourceId)` slot of the automatic posting.
+- **The sale no longer holds a service** (L55, L61, L62). The shared write pipeline moved to a seam, `IJournalEntryStagerService` (`Application/Interfaces`) + `JournalEntryStagerService` (`Application/Services`), and both the journal service and the sale service take it by constructor. The rules live in **one** place: the five invariants, the accounts (they must exist, be postable and be active), the source idempotency, the friendly code, the concurrency token and the author. The entity owns its totals and its business date (`JournalEntry.TotalDebit`, `TotalCredit`, `BusinessDateOf`).
+- **The journal's repository was validated and it was not the answer** (L55). `IJournalEntryRepository` is CRUD over the entity and `JournalEntry` carried no rules, so moving the staging there would have put business rules in the data layer. The repository is what the seam writes through (`unitOfWork.JournalEntries.AddEntryAsync`).
+- **Five characterization tests were written before the seam** (L60): the update path's account checks (not postable, not active), the unbalanced entry, the order of the errors (the rules of the entry before the accounts) and the sale with the real staging (a non-postable account leaves the sale Pending, writes no entry and does not commit). They pass on the unmodified code and they pass after the extraction: **96/96** on the journal + sale suites and **765/765** on the whole solution.
+- **What is still open:** the stager has no test file of its own — its behaviour is covered through the two public faces (the journal service and the sale). The `IUnitOfWork` still exposes `ICodeSequenceRepository CodeSequences`, and the accounting-report and dashboard consumers still answer with DTOs from "repositories" (the ownership question deferred at L48).
+
 

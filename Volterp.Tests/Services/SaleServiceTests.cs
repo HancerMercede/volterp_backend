@@ -39,8 +39,8 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
-        SetupCodes(mockUnitOfWork);
+        var mockCodes = BuildCodeGenerator();
+        var (service, _, _) = BuildService(mockUnitOfWork, mockCodes.Object);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test Client",
             Status: SaleStatus.Pending, Total: 500, Notes: null,
@@ -75,8 +75,8 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
-        SetupCodes(mockUnitOfWork);
+        var mockCodes = BuildCodeGenerator();
+        var (service, _, _) = BuildService(mockUnitOfWork, mockCodes.Object);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test",
             Status: SaleStatus.Pending, Total: 1500, Notes: null,
@@ -115,8 +115,8 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
-        SetupCodes(mockUnitOfWork);
+        var mockCodes = BuildCodeGenerator();
+        var (service, _, _) = BuildService(mockUnitOfWork, mockCodes.Object);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test Client",
             Status: SaleStatus.Pending, Total: 500, Notes: null,
@@ -169,8 +169,8 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Clients).Returns(mockClientsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
-        SetupCodes(mockUnitOfWork);
+        var mockCodes = BuildCodeGenerator();
+        var (service, _, _) = BuildService(mockUnitOfWork, mockCodes.Object);
         var request = new CreateSaleRequest(
             ClienteId: Guid7TestValues.ClientA, ClienteName: "Test Client",
             Status: SaleStatus.Pending, Total: 100, Notes: null,
@@ -220,7 +220,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
+        var (service, _, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         var result = await service.CompleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -260,7 +260,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
+        var (service, _, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
         var updateRequest = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
             Total: 800, Notes: null,
@@ -301,7 +301,7 @@ public class  SaleServiceTests
             .ReturnsAsync(sales);
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
+        var (service, _, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         var result = await service.GetAllSalesAsync(1, 10);
@@ -334,7 +334,7 @@ public class  SaleServiceTests
             .ReturnsAsync(sales);
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
+        var (service, _, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         var result = await service.GetSalesByStatusAsync(SaleStatus.Pending, 1, 10);
@@ -365,7 +365,7 @@ public class  SaleServiceTests
             .ReturnsAsync(sale);
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
+        var (service, _, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         var result = await service.GetSaleByIdAsync(Guid7TestValues.SaleA);
@@ -389,7 +389,7 @@ public class  SaleServiceTests
             .ReturnsAsync((Sale?)null);
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
+        var (service, _, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         var result = await service.GetSaleByIdAsync(Guid.NewGuid());
@@ -417,8 +417,8 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
-        SetupCodes(mockUnitOfWork);
+        var mockCodes = BuildCodeGenerator();
+        var (service, _, _) = BuildService(mockUnitOfWork, mockCodes.Object);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test",
             Status: SaleStatus.Pending, Total: 500, Notes: null,
@@ -447,7 +447,7 @@ public class  SaleServiceTests
             .ReturnsAsync((Sale?)null);
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
+        var (service, _, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
         var updateRequest = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
             Total: 800, Notes: null,
@@ -477,7 +477,7 @@ public class  SaleServiceTests
             .ReturnsAsync((Sale?)null);
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
+        var (service, _, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         var result = await service.CompleteSaleAsync(Guid.NewGuid(), Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -499,7 +499,7 @@ public class  SaleServiceTests
             .ReturnsAsync((Sale?)null);
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
+        var (service, _, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         var result = await service.DeleteSaleAsync(Guid.NewGuid(), Guid7TestValues.CompanyA);
@@ -534,7 +534,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
+        var (service, _, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         await service.DeleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA);
@@ -558,8 +558,8 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
-        SetupCodes(mockUnitOfWork);
+        var mockCodes = BuildCodeGenerator();
+        var (service, _, _) = BuildService(mockUnitOfWork, mockCodes.Object);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test",
             Status: SaleStatus.Pending, Total: 1000, Notes: null,
@@ -602,7 +602,7 @@ public class  SaleServiceTests
             .ReturnsAsync(sales);
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
+        var (service, _, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         var result = await service.GetAllSalesAsync(0, 10);
@@ -631,8 +631,8 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("Database connection failed"));
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
-        SetupCodes(mockUnitOfWork);
+        var mockCodes = BuildCodeGenerator();
+        var (service, _, _) = BuildService(mockUnitOfWork, mockCodes.Object);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test",
             Status: SaleStatus.Pending, Total: 500, Notes: null,
@@ -678,8 +678,8 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
-        SetupCodes(mockUnitOfWork);
+        var mockCodes = BuildCodeGenerator();
+        var (service, _, _) = BuildService(mockUnitOfWork, mockCodes.Object);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Bulk Client",
             Status: SaleStatus.Pending, Total: 3000, Notes: null,
@@ -728,7 +728,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("Commit failed"));
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
+        var (service, _, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
         var updateRequest = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
             Total: 800, Notes: null,
@@ -777,7 +777,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
+        var (service, _, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
         var updateRequest = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
             Total: 1000, Notes: null,
@@ -823,7 +823,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
+        var (service, _, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
         var updateRequest = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
             Total: 300, Notes: null,
@@ -870,7 +870,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
+        var (service, _, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
         var updateRequest = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
             Total: 800, Notes: null,
@@ -919,7 +919,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
+        var (service, _, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         await service.CompleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -943,8 +943,8 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
-        SetupCodes(mockUnitOfWork);
+        var mockCodes = BuildCodeGenerator();
+        var (service, _, _) = BuildService(mockUnitOfWork, mockCodes.Object);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test",
             Status: SaleStatus.Pending, Total: 100, Notes: null,
@@ -984,7 +984,7 @@ public class  SaleServiceTests
             .ReturnsAsync(emptyResult);
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
+        var (service, _, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         var result = await service.GetSalesByStatusAsync(SaleStatus.Completed, 1, 10);
@@ -1023,7 +1023,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, journalEntries, _) = BuildService(mockUnitOfWork);
+        var (service, stager, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         var result = await service.CompleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -1032,7 +1032,7 @@ public class  SaleServiceTests
         result.Should().BeOfType<Either<Error, SaleDto>.Left>();
         var error = ((Either<Error, SaleDto>.Left)result).Value;
         error.Message.Should().Be("Invalid sale state transition: 'Completed' → 'Completed'");
-        journalEntries.Verify(j => j.CreateUncommittedAsync(It.IsAny<CreateJournalEntryRequest>(),
+        stager.Verify(s => s.StageAsync(It.IsAny<CreateJournalEntryRequest>(),
             It.IsAny<Guid>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -1065,7 +1065,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
+        var (service, _, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         await service.DeleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA);
@@ -1101,7 +1101,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
+        var (service, _, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         var result = await service.CompleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -1145,7 +1145,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
+        var (service, _, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         var result = await service.CompleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -1186,7 +1186,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
+        var (service, _, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
 
         // ACT - should not throw, just skip gracefully
         var act = () => service.DeleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA);
@@ -1226,7 +1226,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("Database connection failed"));
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
+        var (service, _, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         var result = await service.DeleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA);
@@ -1259,8 +1259,8 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
-        SetupCodes(mockUnitOfWork);
+        var mockCodes = BuildCodeGenerator();
+        var (service, _, _) = BuildService(mockUnitOfWork, mockCodes.Object);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test Client",
             Status: SaleStatus.Pending, Total: 100, Notes: null,
@@ -1317,7 +1317,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
+        var (service, _, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
         var updateRequest = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
             Total: 100, Notes: null,
@@ -1361,8 +1361,8 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
-        SetupCodes(mockUnitOfWork);
+        var mockCodes = BuildCodeGenerator();
+        var (service, _, _) = BuildService(mockUnitOfWork, mockCodes.Object);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test Client",
             Status: SaleStatus.Pending, Total: 500, Notes: null,
@@ -1399,8 +1399,8 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
-        SetupCodes(mockUnitOfWork);
+        var mockCodes = BuildCodeGenerator();
+        var (service, _, _) = BuildService(mockUnitOfWork, mockCodes.Object);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test Client",
             Status: SaleStatus.Pending, Total: 500, Notes: null,
@@ -1443,8 +1443,8 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
-        SetupCodes(mockUnitOfWork);
+        var mockCodes = BuildCodeGenerator();
+        var (service, _, _) = BuildService(mockUnitOfWork, mockCodes.Object);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test Client",
             Status: SaleStatus.Pending, Total: 500, Notes: null,
@@ -1496,7 +1496,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
+        var (service, _, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
         var updateRequest = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
             Total: 800, Notes: null,
@@ -1549,7 +1549,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
+        var (service, _, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
         var updateRequest = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
             Total: 800, Notes: null,
@@ -1606,7 +1606,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
+        var (service, _, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
         var updateRequest = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
             Total: 800, Notes: null,
@@ -1656,8 +1656,8 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
-        SetupCodes(mockUnitOfWork);
+        var mockCodes = BuildCodeGenerator();
+        var (service, _, _) = BuildService(mockUnitOfWork, mockCodes.Object);
 
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test Client",
@@ -1704,8 +1704,8 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
-        SetupCodes(mockUnitOfWork);
+        var mockCodes = BuildCodeGenerator();
+        var (service, _, _) = BuildService(mockUnitOfWork, mockCodes.Object);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test Client",
             Status: SaleStatus.Pending, Total: 500, Notes: null,
@@ -1740,8 +1740,8 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
-        SetupCodes(mockUnitOfWork);
+        var mockCodes = BuildCodeGenerator();
+        var (service, _, _) = BuildService(mockUnitOfWork, mockCodes.Object);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test Client",
             Status: SaleStatus.Cancelled, Total: 500, Notes: null,
@@ -1791,7 +1791,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
+        var (service, _, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
         var updateRequest = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
             Total: 800, Notes: null,
@@ -1829,7 +1829,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
         mockUnitOfWork.Setup(u => u.Products).Returns(new Mock<IProductRepository>().Object);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
+        var (service, _, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
         var updateRequest = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
             Total: 800, Notes: null,
@@ -1879,7 +1879,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
+        var (service, _, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         await service.DeleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA);
@@ -1910,7 +1910,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
         mockUnitOfWork.Setup(u => u.Products).Returns(new Mock<IProductRepository>().Object);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
+        var (service, _, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         var result = await service.DeleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA);
@@ -1949,7 +1949,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
+        var (service, _, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         var result = await service.CompleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -1986,8 +1986,8 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
-        SetupCodes(mockUnitOfWork);
+        var mockCodes = BuildCodeGenerator();
+        var (service, _, _) = BuildService(mockUnitOfWork, mockCodes.Object);
 
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test Client",
@@ -2035,13 +2035,13 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, journalEntries, _) = BuildService(mockUnitOfWork);
+        var (service, stager, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         await service.CompleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
 
         // ASSERT - the completion posts the entry of the sale
-        journalEntries.Verify(j => j.CreateUncommittedAsync(
+        stager.Verify(s => s.StageAsync(
             It.Is<CreateJournalEntryRequest>(r => r.SourceId == Guid7TestValues.SaleA),
             Guid7TestValues.CompanyA, Guid7TestValues.UserA, It.IsAny<CancellationToken>()), Times.Once);
         mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Once);
@@ -2065,8 +2065,8 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, journalEntries, _) = BuildService(mockUnitOfWork);
-        SetupCodes(mockUnitOfWork);
+        var mockCodes = BuildCodeGenerator();
+        var (service, stager, _) = BuildService(mockUnitOfWork, mockCodes.Object);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test Client",
             Status: SaleStatus.Completed, Total: 500, Notes: null,
@@ -2084,7 +2084,7 @@ public class  SaleServiceTests
         var dto = ((Either<Error, SaleDto>.Right)result).Value;
         dto.Status.Should().Be(SaleStatus.Completed);
         product.Stock.Should().Be(15);
-        journalEntries.Verify(j => j.CreateUncommittedAsync(It.IsAny<CreateJournalEntryRequest>(),
+        stager.Verify(s => s.StageAsync(It.IsAny<CreateJournalEntryRequest>(),
             Guid7TestValues.CompanyA, Guid7TestValues.UserA, It.IsAny<CancellationToken>()), Times.Once);
         mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -2118,7 +2118,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, journalEntries, _) = BuildService(mockUnitOfWork);
+        var (service, stager, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
         var updateRequest = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Completed,
             Total: 800, Notes: null,
@@ -2137,7 +2137,7 @@ public class  SaleServiceTests
         var dto = ((Either<Error, SaleDto>.Right)result).Value;
         dto.Status.Should().Be(SaleStatus.Completed);
         product.Stock.Should().Be(12);
-        journalEntries.Verify(j => j.CreateUncommittedAsync(
+        stager.Verify(s => s.StageAsync(
             It.Is<CreateJournalEntryRequest>(r => r.SourceId == Guid7TestValues.SaleA),
             Guid7TestValues.CompanyA, Guid7TestValues.UserA, It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -2171,7 +2171,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, journalEntries, _) = BuildService(mockUnitOfWork);
+        var (service, stager, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         await service.CompleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -2179,7 +2179,7 @@ public class  SaleServiceTests
 
         // ASSERT
         second.Should().BeOfType<Either<Error, SaleDto>.Left>();
-        journalEntries.Verify(j => j.CreateUncommittedAsync(It.IsAny<CreateJournalEntryRequest>(),
+        stager.Verify(s => s.StageAsync(It.IsAny<CreateJournalEntryRequest>(),
             It.IsAny<Guid>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -2210,7 +2210,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var (service, _, accounts) = BuildService(mockUnitOfWork);
+        var (service, _, accounts) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
         // The chart of this company lacks the receivable account: the entry cannot be staged.
         accounts.Setup(a => a.GetByCodeAsync(Guid7TestValues.CompanyA, "1102", It.IsAny<CancellationToken>()))
             .ReturnsAsync((Account?)null);
@@ -2248,7 +2248,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
         mockUnitOfWork.Setup(u => u.Products).Returns(new Mock<IProductRepository>().Object);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
+        var (service, _, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
         var updateRequest = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
             Total: 800, Notes: null,
@@ -2290,7 +2290,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
         mockUnitOfWork.Setup(u => u.Products).Returns(new Mock<IProductRepository>().Object);
 
-        var (service, _, _) = BuildService(mockUnitOfWork);
+        var (service, _, _) = BuildService(mockUnitOfWork, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         var result = await service.DeleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA);
@@ -2303,26 +2303,91 @@ public class  SaleServiceTests
         mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    // The sale service asks the generator for the code when the request does not
-    // bring one.
-    private static void SetupCodes(Mock<IUnitOfWork> mockUnitOfWork, string code = "Vent-001")
+    [Fact]
+    public async Task CompleteSaleAsync_WithANonPostableAccount_LeavesTheSalePendingAndWritesNoEntry()
     {
-        var mockCodes = new Mock<ICodeGeneratorRepository>();
-        mockCodes.Setup(c => c.NextAsync(It.IsAny<Guid>(), It.IsAny<CodeEntityType>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(code);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(mockCodes.Object);
+        // ARRANGE
+        var mockUnitOfWork = new Mock<IUnitOfWork>();
+        var mockSalesRepo = new Mock<ISaleRepository>();
+        var mockProductsRepo = new Mock<IProductRepository>();
+        var mockAccounts = new Mock<IAccountRepository>();
+        var mockJournalEntries = new Mock<IJournalEntryRepository>();
+
+        var product = new Product { Id = Guid7TestValues.ProductA, Stock = 20, CompanyId = Guid7TestValues.CompanyA, Name = "Test Product" };
+
+        var sale = new Sale
+        {
+            Id = Guid7TestValues.SaleA, CompanyId = Guid7TestValues.CompanyA, Status = SaleStatus.Pending,
+            Total = 500, Subtotal = 500,
+            Items = new List<SaleItem>
+            {
+                new() { ProductId = Guid7TestValues.ProductA, ProductName = "Test Product", Quantity = 5, UnitPrice = 100, Subtotal = 500 }
+            }
+        };
+
+        mockSalesRepo.Setup(r => r.GetSaleByIdAsync(Guid7TestValues.SaleA, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(sale);
+        mockSalesRepo.Setup(r => r.UpdateSaleAsync(It.IsAny<Sale>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        mockProductsRepo.Setup(r => r.GetProductsByIdsAsync(It.IsAny<IEnumerable<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<Product> { product });
+        mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
+        mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
+        mockUnitOfWork.Setup(u => u.Accounts).Returns(mockAccounts.Object);
+        mockUnitOfWork.Setup(u => u.JournalEntries).Returns(mockJournalEntries.Object);
+        mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        // The receivable account exists but does not accept postings.
+        var receivable = new Account
+        {
+            Id = ReceivableAccountId, CompanyId = Guid7TestValues.CompanyA, Code = "1102", IsPostable = false, IsActive = true
+        };
+        mockAccounts.Setup(a => a.GetByCodeAsync(Guid7TestValues.CompanyA, "1102", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(receivable);
+        mockAccounts.Setup(a => a.GetByCodeAsync(Guid7TestValues.CompanyA, "4011", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Account("4011", SalesAccountId));
+        mockAccounts.Setup(a => a.GetByIdAsync(ReceivableAccountId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(receivable);
+        mockAccounts.Setup(a => a.GetByIdAsync(SalesAccountId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Account("4011", SalesAccountId));
+
+        var mockCodes = BuildCodeGenerator();
+        var service = new SaleService(mockUnitOfWork.Object,
+            new JournalEntryStagerService(mockUnitOfWork.Object, mockCodes.Object), mockCodes.Object);
+
+        // ACT
+        var result = await service.CompleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+
+        // ASSERT - an entry that cannot be posted leaves the sale pending
+        result.Should().BeOfType<Either<Error, SaleDto>.Left>();
+        var error = ((Either<Error, SaleDto>.Left)result).Value;
+        error.Message.Should().Be("The account 1102 is not postable.");
+        sale.Status.Should().Be(SaleStatus.Pending);
+        product.Stock.Should().Be(20);
+        mockJournalEntries.Verify(j => j.AddEntryAsync(It.IsAny<JournalEntry>(), It.IsAny<CancellationToken>()), Times.Never);
+        mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    // The sale service posts the entry of a completed sale through the journal service.
-    private static (SaleService Service, Mock<IJournalEntryService> JournalEntries,
-        Mock<IAccountRepository> Accounts) BuildService(Mock<IUnitOfWork> mockUnitOfWork)
+    // The sale service asks the generator for the code when the request does not
+    // bring one.
+    private static Mock<ICodeGeneratorService> BuildCodeGenerator(string code = "Vent-001")
     {
-        var mockJournalEntries = new Mock<IJournalEntryService>();
-        mockJournalEntries
-            .Setup(j => j.CreateUncommittedAsync(It.IsAny<CreateJournalEntryRequest>(), It.IsAny<Guid>(),
+        var mockCodes = new Mock<ICodeGeneratorService>();
+        mockCodes.Setup(c => c.NextAsync(It.IsAny<Guid>(), It.IsAny<CodeEntityType>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(code);
+        return mockCodes;
+    }
+
+    // The sale service posts the entry of a completed sale through the journal staging.
+    private static (SaleService Service, Mock<IJournalEntryStagerService> Stager,
+        Mock<IAccountRepository> Accounts) BuildService(Mock<IUnitOfWork> mockUnitOfWork, ICodeGeneratorService codes)
+    {
+        var mockStager = new Mock<IJournalEntryStagerService>();
+        mockStager
+            .Setup(s => s.StageAsync(It.IsAny<CreateJournalEntryRequest>(), It.IsAny<Guid>(),
                 It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((CreateJournalEntryRequest request, Guid companyId, Guid? userId, CancellationToken ct) =>
-                Either<Error, JournalEntryDto>.ToRight(new JournalEntryDto
+                Either<Error, JournalEntry>.ToRight(new JournalEntry
                 {
                     Id = Guid.NewGuid(),
                     Source = JournalSource.Sale,
@@ -2338,7 +2403,7 @@ public class  SaleServiceTests
             .ReturnsAsync(Account("2102", TaxPayableAccountId));
         mockUnitOfWork.Setup(u => u.Accounts).Returns(mockAccounts.Object);
 
-        return (new SaleService(mockUnitOfWork.Object, mockJournalEntries.Object), mockJournalEntries, mockAccounts);
+        return (new SaleService(mockUnitOfWork.Object, mockStager.Object, codes), mockStager, mockAccounts);
     }
 
     private static Account Account(string code, Guid id) => new()

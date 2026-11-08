@@ -757,6 +757,8 @@ public async Task<Either<Error, UserDto>> UpdateAsync(
 **Reglas**:
 - Una propiedad por servicio.
 - Lazy init con `??=` (o `Lazy<T>` para Infrastructure si querés).
+- **Una propiedad por servicio sólo si la API alcanza ese servicio.** Un servicio que ningún controller pide (el generador de códigos) **no** es una propiedad del `IServiceManager`: es una dependencia del `ServiceManager` — la resuelve el contenedor — y el `ServiceManager` la inyecta por constructor en los servicios que la necesitan.
+- **Un servicio que la API alcanza no se inyecta dentro de otro servicio.** La capa API entra siempre por `IServiceManager`; si un servicio necesita las reglas de otro, esa arista se rompe con un **seam**: las reglas compartidas se extraen a un colaborador interno (`{Name}Service`) que el `ServiceManager` inyecta por constructor en los dos servicios. Ejemplo: `IJournalEntryStagerService` — el diario y la venta escriben el asiento con las mismas reglas sin que ninguno sostenga al otro.
 
 **Snippet interface:**
 
@@ -1144,8 +1146,8 @@ public class InMemoryExceptionLogStore : IExceptionLogStore
 - `GetAllAsync` aplica `AsNoTracking()` y llama a `ToPagedResultAsync`.
 - **Un método de repositorio nunca repite el nombre de un miembro de `RepositoryBase<T>`.** Con la misma firma el derivado **oculta** al base (el compilador avisa y pide `new`) y el dispatch depende del tipo estático del call site; con otra firma el mismo nombre significa dos cosas distintas. Si el comportamiento es el del base, se `override`a; si no, el método lleva el nombre de la entidad (`GetAllTransactionsAsync`, `GetTransactionByIdAsync`).
 - **Un repositorio que no es CRUD sobre una entidad no extiende el base.** Un dashboard o un reporte lee datos calculados sobre varias tablas: heredar el base le regalaría un CRUD sobre un tipo que el modelo de EF no tiene, y `context.Set<T>()` fallaría en runtime, no en compilación.
-- **Si expone una sola operación que no es CRUD de la entidad, no es un repositorio: es un servicio de infraestructura.** El contrato va en `Application/Interfaces/I{Name}Service` y la implementación en `Infrastructure/Services/{Name}Service`. Ejemplo: el asignador de códigos expone `NextValueAsync` y nunca expone la entidad `CodeSequence`.
-- **Lo que decide el nombre es dónde vive.** Un colaborador que expone el `IUnitOfWork` es un `{Name}Repository`; uno que se inyecta dentro de un servicio (lo construye el `ServiceManager`) es un `{Name}Service`. **La UnitOfWork expone repositorios y el ServiceManager expone los servicios**: un repositorio que expone una sola operación y ninguna entidad sigue siendo un repositorio — no un servicio que vive dentro de la UnitOfWork. El sufijo va en el contrato: `ICodeGeneratorRepository`, `ICodeSequenceRepository`.
+- **Un colaborador que no es CRUD sobre una entidad no es un repositorio.** La secuencia de códigos vive en `Infrastructure/Repositories/CodeSequenceRepository` porque sólo asigna el número; el formato del código (`"Ast-001"`) es de la capa Application y vive en `Application/Services/CodeGeneratorService` con su contrato `Application/Interfaces/ICodeGeneratorService`.
+- **Lo que decide el nombre es dónde vive.** Un colaborador que expone el `IUnitOfWork` es un `{Name}Repository`; uno que se inyecta dentro de un servicio (lo construye el `ServiceManager`) es un `{Name}Service`. **La UnitOfWork expone repositorios y el ServiceManager expone los servicios**: un repositorio que expone una sola operación y ninguna entidad sigue siendo un repositorio — no un servicio que vive dentro de la UnitOfWork. El sufijo va en el contrato: `ICodeGeneratorService`, `ICodeSequenceRepository`.
 
 **Snippet:**
 
