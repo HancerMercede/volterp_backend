@@ -37,7 +37,7 @@ public class AccountingReportService(IUnitOfWork unitOfWork) : IAccountingReport
 
     private async Task<BalanceDto> BuildBalanceAsync(Period period, Guid companyId, CancellationToken ct)
     {
-        var movements = await unitOfWork.Reports.GetAccountMovementsAsync(companyId, period.From, period.To, ct);
+        var movements = await unitOfWork.Reports.GetAccountMovementDtosAsync(companyId, period.From, period.To, ct);
         var accounts = movements.Select(ToBalance).ToList();
 
         var totalDebit = accounts.Sum(account => account.Debit);
@@ -72,7 +72,7 @@ public class AccountingReportService(IUnitOfWork unitOfWork) : IAccountingReport
             lines);
     }
 
-    private static AccountBalanceDto ToBalance(AccountMovement movement)
+    private static AccountBalanceDto ToBalance(AccountMovementDto movement)
         => new(
             movement.AccountId,
             movement.Code,
@@ -82,7 +82,7 @@ public class AccountingReportService(IUnitOfWork unitOfWork) : IAccountingReport
             movement.Credit,
             SignedBalance(movement));
 
-    private static IncomeStatementLineDto ToIncomeLine(AccountMovement movement)
+    private static IncomeStatementLineDto ToIncomeLine(AccountMovementDto movement)
         => new(
             movement.AccountId,
             movement.Code,
@@ -93,7 +93,7 @@ public class AccountingReportService(IUnitOfWork unitOfWork) : IAccountingReport
                 : movement.Credit - movement.Debit);
 
     // An asset and an expense carry their balance on the debit side; the rest on the credit side.
-    private static decimal SignedBalance(AccountMovement movement)
+    private static decimal SignedBalance(AccountMovementDto movement)
         => movement.AccountType is AccountType.Asset or AccountType.Expense
             ? movement.Debit - movement.Credit
             : movement.Credit - movement.Debit;

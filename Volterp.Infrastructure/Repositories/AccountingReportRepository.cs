@@ -9,7 +9,7 @@ namespace Volterp.Infrastructure.Repositories;
 public class AccountingReportRepository(VolterpDbContext context) : 
     IAccountingReportRepository
 {
-    public async Task<IReadOnlyList<AccountMovement>> GetAccountMovementsAsync(Guid companyId, DateOnly from,
+    public async Task<IReadOnlyList<AccountMovementDto>> GetAccountMovementDtosAsync(Guid companyId, DateOnly from,
         DateOnly to, CancellationToken ct = default)
     {
         // The lines are grouped by account first: a scalar key translates on every provider.
@@ -37,7 +37,7 @@ public class AccountingReportRepository(VolterpDbContext context) :
 
         return totals
             .Where(total => accounts.ContainsKey(total.AccountId))
-            .Select(total => new AccountMovement(
+            .Select(total => new AccountMovementDto(
                 total.AccountId,
                 accounts[total.AccountId].Code,
                 accounts[total.AccountId].Name,
@@ -47,7 +47,7 @@ public class AccountingReportRepository(VolterpDbContext context) :
             .ToList();
     }
 
-    public async Task<IReadOnlyList<AccountMovement>> GetIncomeMovementsAsync(Guid companyId, DateOnly from,
+    public async Task<IReadOnlyList<AccountMovementDto>> GetIncomeMovementsAsync(Guid companyId, DateOnly from,
         DateOnly to, CancellationToken ct = default)
     {
         // The closing entry debits the income accounts: the income statement must not report it.
@@ -77,7 +77,7 @@ public class AccountingReportRepository(VolterpDbContext context) :
 
         return totals
             .Where(total => accounts.ContainsKey(total.AccountId))
-            .Select(total => new AccountMovement(
+            .Select(total => new AccountMovementDto(
                 total.AccountId,
                 accounts[total.AccountId].Code,
                 accounts[total.AccountId].Name,

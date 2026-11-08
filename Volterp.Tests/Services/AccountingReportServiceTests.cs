@@ -23,34 +23,34 @@ public class AccountingReportServiceTests
     private static readonly DateOnly To = new(2026, 11, 30);
 
     private static (Mock<IUnitOfWork> UnitOfWork, Mock<IAccountingReportRepository> Reports) BuildUnitOfWork(
-        params AccountMovement[] movements)
+        params AccountMovementDto[] movements)
     {
         var mockUnitOfWork = new Mock<IUnitOfWork>();
         var mockReports = new Mock<IAccountingReportRepository>();
 
         mockUnitOfWork.Setup(u => u.Reports).Returns(mockReports.Object);
         mockReports
-            .Setup(r => r.GetAccountMovementsAsync(
+            .Setup(r => r.GetAccountMovementDtosAsync(
                 It.IsAny<Guid>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((IReadOnlyList<AccountMovement>)movements.ToList());
+            .ReturnsAsync((IReadOnlyList<AccountMovementDto>)movements.ToList());
         mockReports
             .Setup(r => r.GetIncomeMovementsAsync(
                 It.IsAny<Guid>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((IReadOnlyList<AccountMovement>)movements.ToList());
+            .ReturnsAsync((IReadOnlyList<AccountMovementDto>)movements.ToList());
 
         return (mockUnitOfWork, mockReports);
     }
 
-    private static AccountMovement AssetMovement(decimal debit, decimal credit = 0m)
+    private static AccountMovementDto AssetMovement(decimal debit, decimal credit = 0m)
         => new(AssetAccountId, "1102", "Cuentas por cobrar", AccountType.Asset, debit, credit);
 
-    private static AccountMovement LiabilityMovement(decimal debit, decimal credit)
+    private static AccountMovementDto LiabilityMovement(decimal debit, decimal credit)
         => new(LiabilityAccountId, "2102", "ITBIS por pagar", AccountType.Liability, debit, credit);
 
-    private static AccountMovement IncomeMovement(decimal debit, decimal credit)
+    private static AccountMovementDto IncomeMovement(decimal debit, decimal credit)
         => new(IncomeAccountId, "4011", "Ventas", AccountType.Income, debit, credit);
 
-    private static AccountMovement ExpenseMovement(decimal debit, decimal credit = 0m)
+    private static AccountMovementDto ExpenseMovement(decimal debit, decimal credit = 0m)
         => new(ExpenseAccountId, "5011", "Costo de ventas", AccountType.Expense, debit, credit);
 
     [Fact]
