@@ -8,4 +8,7 @@ public interface IAccountingReportService
 {
     Task<Either<Error, BalanceDto>> GetBalanceAsync(DateOnly? from, DateOnly? to, Guid companyId,
         CancellationToken ct = default);
+
+    Task<Either<Error, IncomeStatementDto>> GetIncomeStatementAsync(DateOnly? from, DateOnly? to, Guid companyId,
+        CancellationToken ct = default);
 }

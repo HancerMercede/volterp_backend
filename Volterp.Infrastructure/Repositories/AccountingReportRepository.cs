@@ -6,7 +6,8 @@ using Volterp.Infrastructure.Data;
 
 namespace Volterp.Infrastructure.Repositories;
 
-public class AccountingReportRepository(VolterpDbContext context) : IAccountingReportRepository
+public class AccountingReportRepository(VolterpDbContext context) : 
+    IAccountingReportRepository
 {
     public async Task<IReadOnlyList<AccountMovement>> GetAccountMovementsAsync(Guid companyId, DateOnly from,
         DateOnly to, CancellationToken ct = default)
@@ -32,6 +33,46 @@ public class AccountingReportRepository(VolterpDbContext context) : IAccountingR
         var ids = totals.Select(total => total.AccountId).ToList();
         var accounts = await context.Accounts
             .Where(account => ids.Contains(account.Id))
+            .ToDictionaryAsync(account => account.Id, ct);
+
+        return totals
+            .Where(total => accounts.ContainsKey(total.AccountId))
+            .Select(total => new AccountMovement(
+                total.AccountId,
+                accounts[total.AccountId].Code,
+                accounts[total.AccountId].Name,
+                accounts[total.AccountId].AccountType,
+                total.Debit,
+                total.Credit))
+            .ToList();
+    }
+
+    public async Task<IReadOnlyList<AccountMovement>> GetIncomeMovementsAsync(Guid companyId, DateOnly from,
+        DateOnly to, CancellationToken ct = default)
+    {
+        // The closing entry debits the income accounts: the income statement must not report it.
+        var totals = await context.JournalLines
+            .Where(line => line.CompanyId == companyId
+                && line.JournalEntry.Status == JournalEntryStatus.Posted
+                && line.JournalEntry.Source != JournalSource.Closing
+                && line.JournalEntry.BusinessDate >= from
+                && line.JournalEntry.BusinessDate <= to)
+            .GroupBy(line => line.AccountId)
+            .Select(group => new
+            {
+                AccountId = group.Key,
+                Debit = group.Sum(line => line.Debit),
+                Credit = group.Sum(line => line.Credit)
+            })
+            .ToListAsync(ct);
+
+        if (totals.Count == 0)
+            return [];
+
+        var ids = totals.Select(total => total.AccountId).ToList();
+        var accounts = await context.Accounts
+            .Where(account => ids.Contains(account.Id)
+                && (account.AccountType == AccountType.Income || account.AccountType == AccountType.Expense))
             .ToDictionaryAsync(account => account.Id, ct);
 
         return totals

@@ -20,4 +20,18 @@ public class AccountingReportsController(IServiceManager serviceManager) : BaseC
             error => BadRequest(new ErrorResponse(error.Message)),
             balance => Ok(balance));
     }
+
+    [HttpGet("income-statement")]
+    public async Task<ActionResult<IncomeStatementDto>> GetIncomeStatement(
+        [FromQuery] DateOnly? from,
+        [FromQuery] DateOnly? to,
+        CancellationToken ct = default)
+    {
+        var companyId = GetCurrentUserCompanyId();
+        var result = await serviceManager.AccountingReports.GetIncomeStatementAsync(from, to, companyId, ct);
+
+        return result.Match<ActionResult<IncomeStatementDto>>(
+            error => BadRequest(new ErrorResponse(error.Message)),
+            statement => Ok(statement));
+    }
 }

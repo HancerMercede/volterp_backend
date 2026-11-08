@@ -54,6 +54,18 @@ public class AccountingReportsControllerTests
     }
 
     [Fact]
+    public void AccountingReportsController_ExposesTheIncomeStatementAsAReadOverAPeriod()
+    {
+        // ASSERT
+        var incomeStatement = Actions().SingleOrDefault(m => m.Name == nameof(AccountingReportsController.GetIncomeStatement));
+
+        incomeStatement.Should().NotBeNull();
+        incomeStatement!.GetCustomAttribute<HttpGetAttribute>()!.Template.Should().Be("income-statement");
+        incomeStatement.GetParameters().Should().Contain(p => p.Name == "from");
+        incomeStatement.GetParameters().Should().Contain(p => p.Name == "to");
+    }
+
+    [Fact]
     public void AccountingReportsController_ExposesNoWriteAction()
     {
         // ASSERT — a report reads the ledger; it never writes it.
