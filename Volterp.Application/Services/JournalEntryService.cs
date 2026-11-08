@@ -25,12 +25,38 @@ public class JournalEntryService(IUnitOfWork unitOfWork) : IJournalEntryService
             .Ensure(x => x != Guid.Empty, new Error(Constants.IdMustNotBeEmptyMessage))
             .FlatMap(async entryId => Either<Error, JournalEntry?>.ToRight(
                 await unitOfWork.JournalEntries.GetByIdAsync(entryId, ct)))
-            .Map(entry => entry is null ? null : entry.MapTo<JournalEntry, JournalEntryDto>())
+            .Map(entry => entry?.MapTo<JournalEntry, JournalEntryDto>())
             .Run();
     }
 
     public async Task<Either<Error, JournalEntryDto>> CreateAsync(CreateJournalEntryRequest request, Guid companyId,
         Guid? userId, CancellationToken ct = default)
+    {
+        return await EitherAsync<Error, CreateJournalEntryRequest>
+            .FromRight(request)
+            // The manual endpoint cannot declare a source: the idempotency slot belongs to the automatic postings.
+            .Ensure(r => r.Source == JournalSource.Manual,
+                new Error(Constants.JournalEntrySourceMustBeManualMessage))
+            .FlatMap(req => StageEntryAsync(req, companyId, userId, ct))
+            .FlatMap(async entry =>
+            {
+                await unitOfWork.CommitAsync(ct);
+                return entry;
+            }, ex => new Error(ex.Message))
+            .Map(entry => entry.MapTo<JournalEntry, JournalEntryDto>())
+            .Run();
+    }
+
+    public async Task<Either<Error, JournalEntryDto>> CreateUncommittedAsync(CreateJournalEntryRequest request,
+        Guid companyId, Guid? userId, CancellationToken ct = default)
+    {
+        var staged = await StageEntryAsync(request, companyId, userId, ct);
+        return staged.Map(entry => entry.MapTo<JournalEntry, JournalEntryDto>());
+    }
+
+    /// <summary>The entry is written but not committed: the document that owns the transaction closes it.</summary>
+    private async Task<Either<Error, JournalEntry>> StageEntryAsync(CreateJournalEntryRequest request, Guid companyId,
+        Guid? userId, CancellationToken ct)
     {
         return await EitherAsync<Error, CreateJournalEntryRequest>
             .FromRight(request)
@@ -66,10 +92,8 @@ public class JournalEntryService(IUnitOfWork unitOfWork) : IJournalEntryService
                 entry.ConcurrencyToken = Guid.NewGuid();
                 if (userId.HasValue) entry.SetCreatedBy(userId.Value);
                 await unitOfWork.JournalEntries.AddEntryAsync(entry, ct);
-                await unitOfWork.CommitAsync(ct);
                 return Either<Error, JournalEntry>.ToRight(entry);
             })
-            .Map(entry => entry.MapTo<JournalEntry, JournalEntryDto>())
             .Run();
     }
 

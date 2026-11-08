@@ -114,9 +114,8 @@ public class AccountService(IUnitOfWork unitOfWork) : IAccountService
             {
                 await unitOfWork.Accounts.DeleteAccountAsync(account.Id, ct);
                 await unitOfWork.CommitAsync(ct);
-                return Either<Error, Account>.ToRight(account);
-            })
-            .Map(_ => new Unit())
+                return new Unit();
+            }, error => new Error(error.Message))
             .Run();
     }
 

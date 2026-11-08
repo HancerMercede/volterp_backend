@@ -23,7 +23,7 @@ public class ServiceManager(IUnitOfWork unitOfWork, IPasswordHasher passwordHash
     public ICompanyService Companies => _companies  ??= new CompanyService(unitOfWork);
 
     private ISaleService? _sales;
-    public ISaleService Sales => _sales ??= new SaleService(unitOfWork);
+    public ISaleService Sales => _sales ??= new SaleService(unitOfWork, JournalEntries);
 
     private ISupplierService? _suppliers;
     public ISupplierService Suppliers => _suppliers ??= new SupplierService(unitOfWork);

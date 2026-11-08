@@ -10,6 +10,8 @@ public static class Constants
     public const string AccountHasChildrenMessage = "The account cannot be deleted because it has child accounts.";
     public const string AccountCannotBeItsOwnParentMessage = "The account cannot be its own parent.";
     public const string AccountHasJournalLinesMessage = "The account cannot be deleted because it has journal entries.";
+    public const string NameRequiredMessage ="The name is required.";
+    
     public const string IdMustNotBeEmptyMessage = "The id must not be empty.";
 
     public const string JournalEntryNotFoundMessage = "The journal entry was not found.";
@@ -29,4 +31,11 @@ public static class Constants
     public const string JournalOnlyPostedEntriesCanBeReversedMessage = "Only a posted entry can be reversed.";
     public const string JournalEntryAlreadyReversedMessage = "The entry was already reversed.";
     public const string JournalEntryWasModifiedMessage = "The entry was modified by another user. Reload it and try again.";
+    public const string JournalEntrySourceMustBeManualMessage = "A manual entry cannot declare another source.";
+
+    public const string SaleCannotBeCancelledMessage = "A sale cannot be cancelled through this request.";
+    public const string SaleCompletedCannotBeEditedMessage = "A completed sale cannot be edited because it has a posted journal entry.";
+    public const string SaleCompletedCannotBeDeletedMessage = "A completed sale cannot be deleted because it has a posted journal entry.";
+    public const string SaleCancelledCannotBeChangedMessage = "A cancelled sale cannot be edited or deleted.";
+    public const string SalePostingAccountNotFoundMessage = "The account {0} does not exist in this company.";
 }

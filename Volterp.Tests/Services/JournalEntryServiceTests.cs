@@ -416,7 +416,7 @@ public class JournalEntryServiceTests
     // ─────── A source document produces at most one entry ───────
 
     [Fact]
-    public async Task CreateAsync_WithASourceThatAlreadyHasAnEntry_ReturnsTheIdempotencyError()
+    public async Task CreateUncommittedAsync_WithASourceThatAlreadyHasAnEntry_ReturnsTheIdempotencyError()
     {
         // ARRANGE
         var (mockUnitOfWork, mockJournalEntries, _, _) = BuildUnitOfWork();
@@ -428,7 +428,7 @@ public class JournalEntryServiceTests
         var service = new JournalEntryService(mockUnitOfWork.Object);
 
         // ACT
-        var result = await service.CreateAsync(
+        var result = await service.CreateUncommittedAsync(
             CreateRequest(source: JournalSource.Sale, sourceId: SourceId),
             Guid7TestValues.CompanyA, Guid7TestValues.UserA);
 
@@ -459,6 +459,87 @@ public class JournalEntryServiceTests
     }
 
     // ─────── A posted entry is immutable ───────
+
+    [Fact]
+    public async Task CreateAsync_WithANonManualSource_ReturnsTheManualSourceError()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, mockJournalEntries, _, _) = BuildUnitOfWork();
+        var service = new JournalEntryService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.CreateAsync(
+            CreateRequest(source: JournalSource.Sale, sourceId: SourceId), Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+
+        // ASSERT - the manual endpoint cannot squat the slot an automatic posting owns
+        result.Should().BeOfType<Either<Error, JournalEntryDto>.Left>();
+        var error = ((Either<Error, JournalEntryDto>.Left)result).Value;
+        error.Message.Should().Be("A manual entry cannot declare another source.");
+        mockJournalEntries.Verify(
+            j => j.AddEntryAsync(It.IsAny<JournalEntry>(), It.IsAny<CancellationToken>()), Times.Never);
+        mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CreateAsync_WhenTheCommitFails_ReturnsTheError()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, mockJournalEntries, _, _) = BuildUnitOfWork();
+        mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("Database connection failed"));
+
+        var service = new JournalEntryService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.CreateAsync(CreateRequest(), Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+
+        // ASSERT - a database failure is an error value, not a raw exception
+        result.Should().BeOfType<Either<Error, JournalEntryDto>.Left>();
+        var error = ((Either<Error, JournalEntryDto>.Left)result).Value;
+        error.Message.Should().Be("Database connection failed");
+    }
+
+    [Fact]
+    public async Task CreateUncommittedAsync_StagesTheEntryWithoutCommittingIt()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, mockJournalEntries, _, _) = BuildUnitOfWork();
+        var service = new JournalEntryService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.CreateUncommittedAsync(CreateRequest(), Guid7TestValues.CompanyA,
+            Guid7TestValues.UserA);
+
+        // ASSERT - the document that owns the transaction closes it
+        result.Should().BeOfType<Either<Error, JournalEntryDto>.Right>();
+        mockJournalEntries.Verify(
+            j => j.AddEntryAsync(It.IsAny<JournalEntry>(), It.IsAny<CancellationToken>()), Times.Once);
+        mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ReverseAsync_OfAnEntryThatComesFromASale_IsNotBlockedByTheManualSourceGuard()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, mockJournalEntries, _, _) = BuildUnitOfWork();
+        var entry = ExistingEntry(JournalEntryStatus.Posted);
+        entry.Source = JournalSource.Sale;
+        entry.SourceId = SourceId;
+        mockJournalEntries
+            .Setup(j => j.GetByIdAsync(EntryId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(entry);
+
+        var service = new JournalEntryService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.ReverseAsync(EntryId, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+
+        // ASSERT - the mirror keeps the source of the original
+        result.Should().BeOfType<Either<Error, JournalEntryDto>.Right>();
+        var dto = ((Either<Error, JournalEntryDto>.Right)result).Value;
+        dto.Source.Should().Be(JournalSource.Sale);
+        dto.ReversesEntryId.Should().Be(EntryId);
+    }
 
     [Fact]
     public async Task UpdateAsync_OfAPostedEntry_ReturnsTheCannotBeEditedError()

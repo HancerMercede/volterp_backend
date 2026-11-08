@@ -1,10 +1,11 @@
-﻿using EitherWay;
+using EitherWay;
 using FluentAssertions;
 using Moq;
 using Volterp.Application.Exceptions.AppErrors;
 using Volterp.Application.Helpers;
 using Volterp.Application.Interfaces;
 using Volterp.Application.Services;
+using Volterp.Application.DTOs.JournalEntryDtos;
 using Volterp.Domain.Entities;
 using Volterp.Domain.Enums;
 using Xunit;
@@ -16,8 +17,11 @@ namespace Volterp.Tests.Services;
 
 public class  SaleServiceTests
 {
+    private static readonly Guid ReceivableAccountId = Guid.Parse("0192b9c7-b6a3-7def-8c5e-1f2a3b4c5da1");
+    private static readonly Guid SalesAccountId = Guid.Parse("0192b9c7-b6a3-7def-8c5e-1f2a3b4c5da2");
+    private static readonly Guid TaxPayableAccountId = Guid.Parse("0192b9c7-b6a3-7def-8c5e-1f2a3b4c5da3");
     [Fact]
-    public async Task CreateSaleAsync_WithValidInput_DecrementsProductStock()
+    public async Task CreateSaleAsync_WithValidInput_LeavesTheProductStockAlone()
     {
         // ARRANGE
         var mockUnitOfWork = new Mock<IUnitOfWork>();
@@ -35,7 +39,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
         SetupCodes(mockUnitOfWork);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test Client",
@@ -49,12 +53,12 @@ public class  SaleServiceTests
         // ACT
         await service.CreateSaleAsync(request, companyId: Guid7TestValues.CompanyA, userId: Guid7TestValues.UserA);
 
-        // ASSERT - EF change tracker handles persistence; verify stock was decremented
-        product.Stock.Should().Be(5);
+        // ASSERT - a pending sale holds no stock
+        product.Stock.Should().Be(10);
     }
 
     [Fact]
-    public async Task CreateSaleAsync_WithValidInput_DecrementsCorrectQuantity()
+    public async Task CreateSaleAsync_WithSeveralUnits_LeavesTheStockAlone()
     {
         // ARRANGE
         var mockUnitOfWork = new Mock<IUnitOfWork>();
@@ -71,7 +75,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
         SetupCodes(mockUnitOfWork);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test",
@@ -86,7 +90,7 @@ public class  SaleServiceTests
         await service.CreateSaleAsync(request, companyId: Guid7TestValues.CompanyA, userId: Guid7TestValues.UserA);
 
         // ASSERT
-        product.Stock.Should().Be(5);
+        product.Stock.Should().Be(20);
     }
 
     [Fact]
@@ -111,7 +115,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
         SetupCodes(mockUnitOfWork);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test Client",
@@ -165,7 +169,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Clients).Returns(mockClientsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
         SetupCodes(mockUnitOfWork);
         var request = new CreateSaleRequest(
             ClienteId: Guid7TestValues.ClientA, ClienteName: "Test Client",
@@ -216,7 +220,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
 
         // ACT
         var result = await service.CompleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -227,7 +231,7 @@ public class  SaleServiceTests
     }
 
     [Fact]
-    public async Task UpdateSaleAsync_WithValidInput_AdjustsStockOnItemQuantityChange()
+    public async Task UpdateSaleAsync_WithValidInput_LeavesTheStockAlone()
     {
         // ARRANGE
         var mockUnitOfWork = new Mock<IUnitOfWork>();
@@ -256,7 +260,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
         var updateRequest = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
             Total: 800, Notes: null,
@@ -269,9 +273,8 @@ public class  SaleServiceTests
         // ACT
         await service.UpdateSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, updateRequest, Guid7TestValues.UserA);
 
-        // ASSERT - Expected: old qty (5) returned, new qty (8) deducted
-        // So stock should be: 10 + 5 - 8 = 7
-        product.Stock.Should().Be(7);
+        // ASSERT - a pending sale holds no stock, so the edit moves none
+        product.Stock.Should().Be(10);
     }
 
     [Fact]
@@ -298,7 +301,7 @@ public class  SaleServiceTests
             .ReturnsAsync(sales);
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
 
         // ACT
         var result = await service.GetAllSalesAsync(1, 10);
@@ -331,7 +334,7 @@ public class  SaleServiceTests
             .ReturnsAsync(sales);
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
 
         // ACT
         var result = await service.GetSalesByStatusAsync(SaleStatus.Pending, 1, 10);
@@ -362,7 +365,7 @@ public class  SaleServiceTests
             .ReturnsAsync(sale);
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
 
         // ACT
         var result = await service.GetSaleByIdAsync(Guid7TestValues.SaleA);
@@ -386,7 +389,7 @@ public class  SaleServiceTests
             .ReturnsAsync((Sale?)null);
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
 
         // ACT
         var result = await service.GetSaleByIdAsync(Guid.NewGuid());
@@ -414,7 +417,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
         SetupCodes(mockUnitOfWork);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test",
@@ -444,7 +447,7 @@ public class  SaleServiceTests
             .ReturnsAsync((Sale?)null);
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
         var updateRequest = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
             Total: 800, Notes: null,
@@ -474,7 +477,7 @@ public class  SaleServiceTests
             .ReturnsAsync((Sale?)null);
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
 
         // ACT
         var result = await service.CompleteSaleAsync(Guid.NewGuid(), Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -496,7 +499,7 @@ public class  SaleServiceTests
             .ReturnsAsync((Sale?)null);
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
 
         // ACT
         var result = await service.DeleteSaleAsync(Guid.NewGuid(), Guid7TestValues.CompanyA);
@@ -531,7 +534,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
 
         // ACT
         await service.DeleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA);
@@ -541,7 +544,7 @@ public class  SaleServiceTests
     }
 
     [Fact]
-    public async Task CreateSaleAsync_WithInsufficientStock_ThrowsInvalidOperationException()
+    public async Task CreateSaleAsync_WithInsufficientStock_CreatesThePendingSale()
     {
         // ARRANGE - product has only 5 in stock but we try to sell 10
         var mockUnitOfWork = new Mock<IUnitOfWork>();
@@ -555,7 +558,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
         SetupCodes(mockUnitOfWork);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test",
@@ -569,10 +572,10 @@ public class  SaleServiceTests
         // ACT
         var result = await service.CreateSaleAsync(request, companyId: Guid7TestValues.CompanyA, userId: Guid7TestValues.UserA);
 
-        // ASSERT
-        result.Should().BeOfType<Either<Error, SaleDto>.Left>();
-        var error = ((Either<Error, SaleDto>.Left)result).Value;
-        error.Message.Should().Contain("Insufficient stock");
+        // ASSERT - the stock is only checked at the completion
+        result.Should().BeOfType<Either<Error, SaleDto>.Right>();
+        var dto = ((Either<Error, SaleDto>.Right)result).Value;
+        dto.Status.Should().Be(SaleStatus.Pending);
         product.Stock.Should().Be(5); // Stock unchanged
     }
 
@@ -599,7 +602,7 @@ public class  SaleServiceTests
             .ReturnsAsync(sales);
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
 
         // ACT
         var result = await service.GetAllSalesAsync(0, 10);
@@ -628,7 +631,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("Database connection failed"));
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
         SetupCodes(mockUnitOfWork);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test",
@@ -650,11 +653,11 @@ public class  SaleServiceTests
         // commit fails. In a real DB transaction, this would be rolled back.
         // This test documents the current behavior - proper transaction handling
         // requires integration tests with a real database.
-        product.Stock.Should().Be(5); // Stock was decremented before commit failed
+        product.Stock.Should().Be(10); // A pending sale holds no stock
     }
 
     [Fact]
-    public async Task CreateSaleAsync_WithMultipleItems_DecrementsAllCorrectly()
+    public async Task CreateSaleAsync_WithMultipleItems_LeavesEveryStockAlone()
     {
         // ARRANGE
         var mockUnitOfWork = new Mock<IUnitOfWork>();
@@ -675,7 +678,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
         SetupCodes(mockUnitOfWork);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Bulk Client",
@@ -692,13 +695,13 @@ public class  SaleServiceTests
         await service.CreateSaleAsync(request, companyId: Guid7TestValues.CompanyA, userId: Guid7TestValues.UserA);
 
         // ASSERT
-        product1.Stock.Should().Be(90);  // 100 - 10
-        product2.Stock.Should().Be(30);  // 50 - 20
-        product3.Stock.Should().Be(20);  // 25 - 5
+        product1.Stock.Should().Be(100);
+        product2.Stock.Should().Be(50);
+        product3.Stock.Should().Be(25);
     }
 
-[Fact]
-    public async Task UpdateSaleAsync_WhenCommitFails_ThrowsAndRevertsStockChanges()
+    [Fact]
+    public async Task UpdateSaleAsync_WhenCommitFails_ReturnsTheError()
     {
         // ARRANGE
         var mockUnitOfWork = new Mock<IUnitOfWork>();
@@ -725,7 +728,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("Commit failed"));
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
         var updateRequest = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
             Total: 800, Notes: null,
@@ -742,13 +745,12 @@ public class  SaleServiceTests
         result.Should().BeOfType<Either<Error, SaleDto>.Left>();
         var error = ((Either<Error, SaleDto>.Left)result).Value;
         error.Message.Should().Be("Commit failed");
-        // Stock changes applied in memory before commit: 10 + 5 (return old) - 8 (deduct new) = 7
-        // NOTE: This documents current behavior. True rollback requires integration tests.
-        product.Stock.Should().Be(7);
+        // A pending sale holds no stock, so the edit moves none
+        product.Stock.Should().Be(10);
     }
 
-[Fact]
-    public async Task UpdateSaleAsync_WithInsufficientStock_ThrowsInvalidOperationException()
+    [Fact]
+    public async Task UpdateSaleAsync_WithInsufficientStock_UpdatesThePendingSale()
     {
         // ARRANGE - existing sale has product with qty 4, product stock 5, update requests qty 10
         // After returns: 5 + 4 = 9, but new request needs 10, so insufficient
@@ -775,7 +777,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
         var updateRequest = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
             Total: 1000, Notes: null,
@@ -785,20 +787,16 @@ public class  SaleServiceTests
             }
         );
 
-// ACT
+        // ACT
         var result = await service.UpdateSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, updateRequest, Guid7TestValues.UserA);
 
-        // ASSERT
-        result.Should().BeOfType<Either<Error, SaleDto>.Left>();
-        var error = ((Either<Error, SaleDto>.Left)result).Value;
-        error.Message.Should().Contain("Insufficient stock");
-        // Stock was restored by oldReturns (5 + 4 = 9) before validation failed
-        // oldReturns are applied in-memory before the new deduction is validated
-        product.Stock.Should().Be(9);
+        // ASSERT - the stock is only checked at the completion
+        result.Should().BeOfType<Either<Error, SaleDto>.Right>();
+        product.Stock.Should().Be(5);
     }
 
     [Fact]
-    public async Task UpdateSaleAsync_WithNetChangeOnSameProduct_AppliesCorrectStock()
+    public async Task UpdateSaleAsync_WithANewQuantity_LeavesTheStockAlone()
     {
         // ARRANGE: sale.Items has ProductId=1 with qty=5 (stock was 20), request.Items has ProductId=1 with qty=3
         // Net = 3 - 5 = -2, so stock should be 18 (returns 2 more than deducts)
@@ -825,7 +823,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
         var updateRequest = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
             Total: 300, Notes: null,
@@ -838,12 +836,12 @@ public class  SaleServiceTests
         // ACT
         await service.UpdateSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, updateRequest, Guid7TestValues.UserA);
 
-        // ASSERT: 20 + 5 (return old) - 3 (deduct new) = 22
-        product.Stock.Should().Be(22);
+        // ASSERT: a pending sale holds no stock, so the edit moves none
+        product.Stock.Should().Be(20);
     }
 
     [Fact]
-    public async Task UpdateSaleAsync_WithProductNotFoundInMap_SkipsGracefully()
+    public async Task UpdateSaleAsync_WithAProductThatIsNotFound_LeavesTheStockAlone()
     {
         // ARRANGE: request.Items has a product that doesn't exist in DB
         var mockUnitOfWork = new Mock<IUnitOfWork>();
@@ -872,7 +870,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
         var updateRequest = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
             Total: 800, Notes: null,
@@ -886,50 +884,52 @@ public class  SaleServiceTests
         // ACT - should not throw, just skip the non-existent product
         var result = await service.UpdateSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, updateRequest, Guid7TestValues.UserA);
 
-        // ASSERT - stock of existing product should change correctly
-        existingProduct.Stock.Should().Be(22); // 20 + 5 (return) - 3 (deduct)
+        // ASSERT - a pending sale holds no stock, so the edit moves none
+        existingProduct.Stock.Should().Be(20);
     }
 
     [Fact]
-    public async Task CreateSaleAsync_WithDuplicateProductIds_GroupsQuantities()
+    public async Task CompleteSaleAsync_WithDuplicateProductIds_DeductsTheGroupedQuantity()
     {
-        // ARRANGE: request.Items has two items with same ProductId (qty 3 and qty 2)
-        // Should group and decrement 5 total
+        // ARRANGE: the sale has two items with the same ProductId (qty 3 and qty 2)
+        // The stock moves once, with the grouped quantity of 5
         var mockUnitOfWork = new Mock<IUnitOfWork>();
         var mockSalesRepo = new Mock<ISaleRepository>();
         var mockProductsRepo = new Mock<IProductRepository>();
 
         var product = new Product { Id = Guid7TestValues.ProductA, Stock = 20, CompanyId = Guid7TestValues.CompanyA, Name = "Test Product" };
 
+        var sale = new Sale
+        {
+            Id = Guid7TestValues.SaleA, CompanyId = Guid7TestValues.CompanyA, Status = SaleStatus.Pending, Total = 500,
+            Items = new List<SaleItem>
+            {
+                new() { ProductId = Guid7TestValues.ProductA, ProductName = "Test Product", Quantity = 3, UnitPrice = 100, Subtotal = 300 },
+                new() { ProductId = Guid7TestValues.ProductA, ProductName = "Test Product", Quantity = 2, UnitPrice = 100, Subtotal = 200 }
+            }
+        };
+
         mockProductsRepo.Setup(r => r.GetProductsByIdsAsync(It.IsAny<IEnumerable<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<Product> { product });
-        mockSalesRepo.Setup(r => r.AddSaleAsync(It.IsAny<Sale>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((Sale s, CancellationToken ct) => s);
+        mockSalesRepo.Setup(r => r.GetSaleByIdAsync(Guid7TestValues.SaleA, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(sale);
+        mockSalesRepo.Setup(r => r.UpdateSaleAsync(It.IsAny<Sale>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object);
-        SetupCodes(mockUnitOfWork);
-        var request = new CreateSaleRequest(
-            ClienteId: null, ClienteName: "Test",
-            Status: SaleStatus.Pending, Total: 500, Notes: null,
-            Items: new List<CreateSaleItemRequest>
-            {
-                new(Guid7TestValues.ProductA, "Test Product", null, null, null, 3, 100, 300),
-                new(Guid7TestValues.ProductA, "Test Product", null, null, null, 2, 100, 200) // Same ProductId, should group to 5
-            }
-        );
+        var (service, _, _) = BuildService(mockUnitOfWork);
 
         // ACT
-        await service.CreateSaleAsync(request, companyId: Guid7TestValues.CompanyA, userId: Guid7TestValues.UserA);
+        await service.CompleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
 
-        // ASSERT - grouped quantity 3 + 2 = 5 should be decremented
-        product.Stock.Should().Be(15); // 20 - 5
+        // ASSERT - grouped quantity 3 + 2 = 5 leaves the stock
+        product.Stock.Should().Be(15);
     }
 
     [Fact]
-    public async Task CreateSaleAsync_WithStockExactlyZero_ThrowsException()
+    public async Task CreateSaleAsync_WithNoStock_CreatesThePendingSale()
     {
         // ARRANGE: product.Stock = 0, request qty = 1
         var mockUnitOfWork = new Mock<IUnitOfWork>();
@@ -943,7 +943,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
         SetupCodes(mockUnitOfWork);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test",
@@ -957,10 +957,10 @@ public class  SaleServiceTests
         // ACT
         var result = await service.CreateSaleAsync(request, companyId: Guid7TestValues.CompanyA, userId: Guid7TestValues.UserA);
 
-        // ASSERT
-        result.Should().BeOfType<Either<Error, SaleDto>.Left>();
-        var error = ((Either<Error, SaleDto>.Left)result).Value;
-        error.Message.Should().Contain("Insufficient stock");
+        // ASSERT - the stock is only checked at the completion
+        result.Should().BeOfType<Either<Error, SaleDto>.Right>();
+        var dto = ((Either<Error, SaleDto>.Right)result).Value;
+        dto.Status.Should().Be(SaleStatus.Pending);
         product.Stock.Should().Be(0); // Stock unchanged
     }
 
@@ -984,7 +984,7 @@ public class  SaleServiceTests
             .ReturnsAsync(emptyResult);
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
 
         // ACT
         var result = await service.GetSalesByStatusAsync(SaleStatus.Completed, 1, 10);
@@ -1023,7 +1023,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, journalEntries, _) = BuildService(mockUnitOfWork);
 
         // ACT
         var result = await service.CompleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -1032,10 +1032,12 @@ public class  SaleServiceTests
         result.Should().BeOfType<Either<Error, SaleDto>.Left>();
         var error = ((Either<Error, SaleDto>.Left)result).Value;
         error.Message.Should().Be("Invalid sale state transition: 'Completed' → 'Completed'");
+        journalEntries.Verify(j => j.CreateUncommittedAsync(It.IsAny<CreateJournalEntryRequest>(),
+            It.IsAny<Guid>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
-    public async Task DeleteSaleAsync_WhenSaleFound_RestoresProductStock()
+    public async Task DeleteSaleAsync_OfAPendingSale_DoesNotRestoreTheStock()
     {
         // ARRANGE
         var mockUnitOfWork = new Mock<IUnitOfWork>();
@@ -1063,18 +1065,18 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
 
         // ACT
         await service.DeleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA);
 
-        // ASSERT - stock should be restored: 5 + 10 = 15
-        product.Stock.Should().Be(15);
+        // ASSERT - a pending sale holds no stock, so the delete returns none
+        product.Stock.Should().Be(5);
         mockSalesRepo.Verify(r => r.DeleteSaleAsync(Guid7TestValues.SaleA, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
-    public async Task CompleteSaleAsync_WithInsufficientStock_ThrowsInvalidOperationException()
+    public async Task CompleteSaleAsync_WithInsufficientStock_ReturnsTheInsufficientStockError()
     {
         // ARRANGE - product has only 3 in stock but sale item requires 10
         var mockUnitOfWork = new Mock<IUnitOfWork>();
@@ -1099,7 +1101,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
 
         // ACT
         var result = await service.CompleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -1108,6 +1110,10 @@ public class  SaleServiceTests
         result.Should().BeOfType<Either<Error, SaleDto>.Left>();
         var error = ((Either<Error, SaleDto>.Left)result).Value;
         error.Message.Should().Contain("Insufficient stock");
+        // A completion that cannot be satisfied leaves the sale pending and the stock alone
+        sale.Status.Should().Be(SaleStatus.Pending);
+        product.Stock.Should().Be(3);
+        mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -1139,7 +1145,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
 
         // ACT
         var result = await service.CompleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -1180,7 +1186,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
 
         // ACT - should not throw, just skip gracefully
         var act = () => service.DeleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA);
@@ -1191,7 +1197,7 @@ public class  SaleServiceTests
     }
 
     [Fact]
-    public async Task DeleteSaleAsync_WhenCommitFails_ThrowsAndDoesNotRestoreStock()
+    public async Task DeleteSaleAsync_WhenCommitFails_ReturnsTheError()
     {
         // ARRANGE
         var mockUnitOfWork = new Mock<IUnitOfWork>();
@@ -1220,7 +1226,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("Database connection failed"));
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
 
         // ACT
         var result = await service.DeleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA);
@@ -1229,9 +1235,8 @@ public class  SaleServiceTests
         result.Should().BeOfType<Either<Error, Unit>.Left>();
         var error = ((Either<Error, Unit>.Left)result).Value;
         error.Message.Should().Be("Database connection failed");
-        // Stock was modified in memory before commit failed
-        // NOTE: This documents current behavior. True rollback requires integration tests.
-        product.Stock.Should().Be(15); // 5 + 10 restored before commit failed
+        // A pending sale holds no stock, so the delete returns none
+        product.Stock.Should().Be(5);
     }
 
     [Fact]
@@ -1254,7 +1259,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
         SetupCodes(mockUnitOfWork);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test Client",
@@ -1312,7 +1317,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
         var updateRequest = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
             Total: 100, Notes: null,
@@ -1356,7 +1361,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
         SetupCodes(mockUnitOfWork);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test Client",
@@ -1394,7 +1399,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
         SetupCodes(mockUnitOfWork);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test Client",
@@ -1438,7 +1443,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
         SetupCodes(mockUnitOfWork);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test Client",
@@ -1491,7 +1496,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
         var updateRequest = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
             Total: 800, Notes: null,
@@ -1544,7 +1549,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
         var updateRequest = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
             Total: 800, Notes: null,
@@ -1601,7 +1606,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object);
+        var (service, _, _) = BuildService(mockUnitOfWork);
         var updateRequest = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
             Total: 800, Notes: null,
@@ -1623,6 +1628,681 @@ public class  SaleServiceTests
         mockSalesRepo.Verify(r => r.UpdateSaleAsync(It.IsAny<Sale>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Fact]
+    public async Task CreateThenCompleteThenDelete_MovesTheStockOnceAndRefusesTheDelete()
+    {
+        // ARRANGE
+        var mockUnitOfWork = new Mock<IUnitOfWork>();
+        var mockSalesRepo = new Mock<ISaleRepository>();
+        var mockProductsRepo = new Mock<IProductRepository>();
+
+        var product = new Product { Id = Guid7TestValues.ProductA, Stock = 20, CompanyId = Guid7TestValues.CompanyA, Name = "Test Product" };
+
+        mockProductsRepo.Setup(r => r.GetProductsByIdsAsync(It.IsAny<IEnumerable<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<Product> { product });
+
+        Sale? created = null;
+        mockSalesRepo.Setup(r => r.AddSaleAsync(It.IsAny<Sale>(), It.IsAny<CancellationToken>()))
+            .Callback<Sale, CancellationToken>((sale, _) => created = sale)
+            .ReturnsAsync((Sale sale, CancellationToken _) => sale);
+        mockSalesRepo.Setup(r => r.GetSaleByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => created);
+        mockSalesRepo.Setup(r => r.UpdateSaleAsync(It.IsAny<Sale>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        mockSalesRepo.Setup(r => r.DeleteSaleAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
+        mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
+        mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var (service, _, _) = BuildService(mockUnitOfWork);
+        SetupCodes(mockUnitOfWork);
+
+        var request = new CreateSaleRequest(
+            ClienteId: null, ClienteName: "Test Client",
+            Status: SaleStatus.Pending, Total: 500, Notes: null,
+            Items: new List<CreateSaleItemRequest>
+            {
+                new(Guid7TestValues.ProductA, "Test Product", null, null, null, 5, 100, 500)
+            }
+        );
+
+        // ACT
+        await service.CreateSaleAsync(request, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+        var stockAfterCreate = product.Stock;
+
+        await service.CompleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+        var stockAfterComplete = product.Stock;
+
+        var deleted = await service.DeleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA);
+        var stockAfterDelete = product.Stock;
+
+        // ASSERT - the stock leaves once, at the completion, and the completed sale is frozen
+        stockAfterCreate.Should().Be(20);
+        stockAfterComplete.Should().Be(15);
+        stockAfterDelete.Should().Be(15);
+        deleted.Should().BeOfType<Either<Error, Unit>.Left>();
+        mockSalesRepo.Verify(r => r.DeleteSaleAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CreateSaleAsync_WithPendingStatus_LeavesTheStockAlone()
+    {
+        // ARRANGE
+        var mockUnitOfWork = new Mock<IUnitOfWork>();
+        var mockSalesRepo = new Mock<ISaleRepository>();
+        var mockProductsRepo = new Mock<IProductRepository>();
+
+        var product = new Product { Id = Guid7TestValues.ProductA, Stock = 10, CompanyId = Guid7TestValues.CompanyA, Name = "Test Product" };
+
+        mockProductsRepo.Setup(r => r.GetProductsByIdsAsync(It.IsAny<IEnumerable<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<Product> { product });
+        mockSalesRepo.Setup(r => r.AddSaleAsync(It.IsAny<Sale>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Sale s, CancellationToken ct) => s);
+        mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
+        mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
+        mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var (service, _, _) = BuildService(mockUnitOfWork);
+        SetupCodes(mockUnitOfWork);
+        var request = new CreateSaleRequest(
+            ClienteId: null, ClienteName: "Test Client",
+            Status: SaleStatus.Pending, Total: 500, Notes: null,
+            Items: new List<CreateSaleItemRequest>
+            {
+                new(Guid7TestValues.ProductA, "Test Product", null, null, null, 5, 100, 500)
+            }
+        );
+
+        // ACT
+        await service.CreateSaleAsync(request, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+
+        // ASSERT - a pending sale holds no stock
+        product.Stock.Should().Be(10);
+    }
+
+    [Fact]
+    public async Task CreateSaleAsync_WithCancelledStatus_ReturnsTheCancelledError()
+    {
+        // ARRANGE
+        var mockUnitOfWork = new Mock<IUnitOfWork>();
+        var mockSalesRepo = new Mock<ISaleRepository>();
+        var mockProductsRepo = new Mock<IProductRepository>();
+
+        var product = new Product { Id = Guid7TestValues.ProductA, Stock = 10, CompanyId = Guid7TestValues.CompanyA, Name = "Test Product" };
+
+        mockProductsRepo.Setup(r => r.GetProductsByIdsAsync(It.IsAny<IEnumerable<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<Product> { product });
+        mockSalesRepo.Setup(r => r.AddSaleAsync(It.IsAny<Sale>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Sale s, CancellationToken ct) => s);
+        mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
+        mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
+        mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var (service, _, _) = BuildService(mockUnitOfWork);
+        SetupCodes(mockUnitOfWork);
+        var request = new CreateSaleRequest(
+            ClienteId: null, ClienteName: "Test Client",
+            Status: SaleStatus.Cancelled, Total: 500, Notes: null,
+            Items: new List<CreateSaleItemRequest>
+            {
+                new(Guid7TestValues.ProductA, "Test Product", null, null, null, 5, 100, 500)
+            }
+        );
+
+        // ACT
+        var result = await service.CreateSaleAsync(request, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, SaleDto>.Left>();
+        var error = ((Either<Error, SaleDto>.Left)result).Value;
+        error.Message.Should().Be("A sale cannot be cancelled through this request.");
+        mockSalesRepo.Verify(r => r.AddSaleAsync(It.IsAny<Sale>(), It.IsAny<CancellationToken>()), Times.Never);
+        mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateSaleAsync_WithPendingStatus_LeavesTheStockAlone()
+    {
+        // ARRANGE
+        var mockUnitOfWork = new Mock<IUnitOfWork>();
+        var mockSalesRepo = new Mock<ISaleRepository>();
+        var mockProductsRepo = new Mock<IProductRepository>();
+
+        var product = new Product { Id = Guid7TestValues.ProductA, Stock = 10, CompanyId = Guid7TestValues.CompanyA, Name = "Test" };
+
+        var existingSale = new Sale
+        {
+            Id = Guid7TestValues.SaleA, CompanyId = Guid7TestValues.CompanyA, Status = SaleStatus.Pending, Total = 500,
+            Items = new List<SaleItem>
+            {
+                new() { Id = Guid7TestValues.SaleA, ProductId = Guid7TestValues.ProductA, ProductName = "Test", Quantity = 5, UnitPrice = 100, Subtotal = 500 }
+            }
+        };
+
+        mockSalesRepo.Setup(r => r.GetSaleByIdAsync(Guid7TestValues.SaleA, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existingSale);
+        mockSalesRepo.Setup(r => r.UpdateSaleAsync(It.IsAny<Sale>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        mockProductsRepo.Setup(r => r.GetProductsByIdsAsync(It.IsAny<IEnumerable<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<Product> { product });
+        mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
+        mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
+        mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var (service, _, _) = BuildService(mockUnitOfWork);
+        var updateRequest = new UpdateSaleRequest(
+            ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
+            Total: 800, Notes: null,
+            Items: new List<CreateSaleItemRequest>
+            {
+                new(Guid7TestValues.ProductA, "Test", null, null, null, 8, 100, 800)
+            }
+        );
+
+        // ACT
+        await service.UpdateSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, updateRequest, Guid7TestValues.UserA);
+
+        // ASSERT - a pending sale holds no stock, so the edit moves none
+        product.Stock.Should().Be(10);
+    }
+
+    [Fact]
+    public async Task UpdateSaleAsync_OfACompletedSale_ReturnsTheFrozenError()
+    {
+        // ARRANGE
+        var mockUnitOfWork = new Mock<IUnitOfWork>();
+        var mockSalesRepo = new Mock<ISaleRepository>();
+
+        var completedSale = new Sale
+        {
+            Id = Guid7TestValues.SaleA, CompanyId = Guid7TestValues.CompanyA, Status = SaleStatus.Completed, Total = 500,
+            Items = new List<SaleItem>
+            {
+                new() { Id = Guid7TestValues.SaleA, ProductId = Guid7TestValues.ProductA, ProductName = "Test", Quantity = 5, UnitPrice = 100, Subtotal = 500 }
+            }
+        };
+
+        mockSalesRepo.Setup(r => r.GetSaleByIdAsync(Guid7TestValues.SaleA, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(completedSale);
+        mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
+        mockUnitOfWork.Setup(u => u.Products).Returns(new Mock<IProductRepository>().Object);
+
+        var (service, _, _) = BuildService(mockUnitOfWork);
+        var updateRequest = new UpdateSaleRequest(
+            ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
+            Total: 800, Notes: null,
+            Items: new List<CreateSaleItemRequest>
+            {
+                new(Guid7TestValues.ProductA, "Test", null, null, null, 8, 100, 800)
+            }
+        );
+
+        // ACT
+        var result = await service.UpdateSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, updateRequest, Guid7TestValues.UserA);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, SaleDto>.Left>();
+        var error = ((Either<Error, SaleDto>.Left)result).Value;
+        error.Message.Should().Be("A completed sale cannot be edited because it has a posted journal entry.");
+        mockSalesRepo.Verify(r => r.UpdateSaleAsync(It.IsAny<Sale>(), It.IsAny<CancellationToken>()), Times.Never);
+        mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DeleteSaleAsync_OfAPendingSale_DoesNotTouchTheStock()
+    {
+        // ARRANGE
+        var mockUnitOfWork = new Mock<IUnitOfWork>();
+        var mockSalesRepo = new Mock<ISaleRepository>();
+        var mockProductsRepo = new Mock<IProductRepository>();
+
+        var product = new Product { Id = Guid7TestValues.ProductA, Stock = 5, CompanyId = Guid7TestValues.CompanyA, Name = "Test Product" };
+
+        var sale = new Sale
+        {
+            Id = Guid7TestValues.SaleA, CompanyId = Guid7TestValues.CompanyA, Status = SaleStatus.Pending, Total = 500,
+            Items = new List<SaleItem>
+            {
+                new() { ProductId = Guid7TestValues.ProductA, ProductName = "Test Product", Quantity = 10, UnitPrice = 50, Subtotal = 500 }
+            }
+        };
+
+        mockSalesRepo.Setup(r => r.GetSaleByIdAsync(Guid7TestValues.SaleA, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(sale);
+        mockSalesRepo.Setup(r => r.DeleteSaleAsync(Guid7TestValues.SaleA, It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        mockProductsRepo.Setup(r => r.GetProductsByIdsAsync(It.IsAny<IEnumerable<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<Product> { product });
+        mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
+        mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
+        mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var (service, _, _) = BuildService(mockUnitOfWork);
+
+        // ACT
+        await service.DeleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA);
+
+        // ASSERT - a pending sale holds no stock, so the delete returns none
+        product.Stock.Should().Be(5);
+        mockSalesRepo.Verify(r => r.DeleteSaleAsync(Guid7TestValues.SaleA, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task DeleteSaleAsync_OfACompletedSale_ReturnsTheFrozenError()
+    {
+        // ARRANGE
+        var mockUnitOfWork = new Mock<IUnitOfWork>();
+        var mockSalesRepo = new Mock<ISaleRepository>();
+
+        var completedSale = new Sale
+        {
+            Id = Guid7TestValues.SaleA, CompanyId = Guid7TestValues.CompanyA, Status = SaleStatus.Completed, Total = 500,
+            Items = new List<SaleItem>
+            {
+                new() { ProductId = Guid7TestValues.ProductA, ProductName = "Test Product", Quantity = 10, UnitPrice = 50, Subtotal = 500 }
+            }
+        };
+
+        mockSalesRepo.Setup(r => r.GetSaleByIdAsync(Guid7TestValues.SaleA, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(completedSale);
+        mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
+        mockUnitOfWork.Setup(u => u.Products).Returns(new Mock<IProductRepository>().Object);
+
+        var (service, _, _) = BuildService(mockUnitOfWork);
+
+        // ACT
+        var result = await service.DeleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, Unit>.Left>();
+        var error = ((Either<Error, Unit>.Left)result).Value;
+        error.Message.Should().Be("A completed sale cannot be deleted because it has a posted journal entry.");
+        mockSalesRepo.Verify(r => r.DeleteSaleAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+        mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CompleteSaleAsync_WithInsufficientStock_LeavesTheSalePending()
+    {
+        // ARRANGE
+        var mockUnitOfWork = new Mock<IUnitOfWork>();
+        var mockSalesRepo = new Mock<ISaleRepository>();
+        var mockProductsRepo = new Mock<IProductRepository>();
+
+        var product = new Product { Id = Guid7TestValues.ProductA, Stock = 3, CompanyId = Guid7TestValues.CompanyA, Name = "Test Product" };
+
+        var sale = new Sale
+        {
+            Id = Guid7TestValues.SaleA, CompanyId = Guid7TestValues.CompanyA, Status = SaleStatus.Pending, Total = 1000,
+            Items = new List<SaleItem>
+            {
+                new() { ProductId = Guid7TestValues.ProductA, ProductName = "Test Product", Quantity = 10, UnitPrice = 100, Subtotal = 1000 }
+            }
+        };
+
+        mockSalesRepo.Setup(r => r.GetSaleByIdAsync(Guid7TestValues.SaleA, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(sale);
+        mockProductsRepo.Setup(r => r.GetProductsByIdsAsync(It.IsAny<IEnumerable<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<Product> { product });
+        mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
+        mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
+
+        var (service, _, _) = BuildService(mockUnitOfWork);
+
+        // ACT
+        var result = await service.CompleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+
+        // ASSERT - a completion that cannot be satisfied leaves the sale pending
+        result.Should().BeOfType<Either<Error, SaleDto>.Left>();
+        sale.Status.Should().Be(SaleStatus.Pending);
+        product.Stock.Should().Be(3);
+    }
+
+    [Fact]
+    public async Task CreateThenComplete_MovesTheStockOnce()
+    {
+        // ARRANGE
+        var mockUnitOfWork = new Mock<IUnitOfWork>();
+        var mockSalesRepo = new Mock<ISaleRepository>();
+        var mockProductsRepo = new Mock<IProductRepository>();
+
+        var product = new Product { Id = Guid7TestValues.ProductA, Stock = 20, CompanyId = Guid7TestValues.CompanyA, Name = "Test Product" };
+
+        mockProductsRepo.Setup(r => r.GetProductsByIdsAsync(It.IsAny<IEnumerable<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<Product> { product });
+
+        Sale? created = null;
+        mockSalesRepo.Setup(r => r.AddSaleAsync(It.IsAny<Sale>(), It.IsAny<CancellationToken>()))
+            .Callback<Sale, CancellationToken>((sale, _) => created = sale)
+            .ReturnsAsync((Sale sale, CancellationToken _) => sale);
+        mockSalesRepo.Setup(r => r.GetSaleByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => created);
+        mockSalesRepo.Setup(r => r.UpdateSaleAsync(It.IsAny<Sale>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
+        mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
+        mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var (service, _, _) = BuildService(mockUnitOfWork);
+        SetupCodes(mockUnitOfWork);
+
+        var request = new CreateSaleRequest(
+            ClienteId: null, ClienteName: "Test Client",
+            Status: SaleStatus.Pending, Total: 500, Notes: null,
+            Items: new List<CreateSaleItemRequest>
+            {
+                new(Guid7TestValues.ProductA, "Test Product", null, null, null, 5, 100, 500)
+            }
+        );
+
+        // ACT
+        await service.CreateSaleAsync(request, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+        await service.CompleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+
+        // ASSERT - the stock moves once for the whole sale
+        product.Stock.Should().Be(15);
+    }
+
+    [Fact]
+    public async Task CompleteSaleAsync_PostsTheEntryOfTheSale()
+    {
+        // ARRANGE
+        var mockUnitOfWork = new Mock<IUnitOfWork>();
+        var mockSalesRepo = new Mock<ISaleRepository>();
+        var mockProductsRepo = new Mock<IProductRepository>();
+
+        var product = new Product { Id = Guid7TestValues.ProductA, Stock = 20, CompanyId = Guid7TestValues.CompanyA, Name = "Test Product" };
+
+        var sale = new Sale
+        {
+            Id = Guid7TestValues.SaleA, CompanyId = Guid7TestValues.CompanyA, Status = SaleStatus.Pending, Total = 500,
+            Items = new List<SaleItem>
+            {
+                new() { ProductId = Guid7TestValues.ProductA, ProductName = "Test Product", Quantity = 5, UnitPrice = 100, Subtotal = 500 }
+            }
+        };
+
+        mockSalesRepo.Setup(r => r.GetSaleByIdAsync(Guid7TestValues.SaleA, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(sale);
+        mockSalesRepo.Setup(r => r.UpdateSaleAsync(It.IsAny<Sale>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        mockProductsRepo.Setup(r => r.GetProductsByIdsAsync(It.IsAny<IEnumerable<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<Product> { product });
+        mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
+        mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
+        mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var (service, journalEntries, _) = BuildService(mockUnitOfWork);
+
+        // ACT
+        await service.CompleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+
+        // ASSERT - the completion posts the entry of the sale
+        journalEntries.Verify(j => j.CreateUncommittedAsync(
+            It.Is<CreateJournalEntryRequest>(r => r.SourceId == Guid7TestValues.SaleA),
+            Guid7TestValues.CompanyA, Guid7TestValues.UserA, It.IsAny<CancellationToken>()), Times.Once);
+        mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task CreateSaleAsync_WithCompletedStatus_CompletesTheSaleAndPostsTheEntry()
+    {
+        // ARRANGE
+        var mockUnitOfWork = new Mock<IUnitOfWork>();
+        var mockSalesRepo = new Mock<ISaleRepository>();
+        var mockProductsRepo = new Mock<IProductRepository>();
+
+        var product = new Product { Id = Guid7TestValues.ProductA, Stock = 20, CompanyId = Guid7TestValues.CompanyA, Name = "Test Product" };
+
+        mockProductsRepo.Setup(r => r.GetProductsByIdsAsync(It.IsAny<IEnumerable<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<Product> { product });
+        mockSalesRepo.Setup(r => r.AddSaleAsync(It.IsAny<Sale>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Sale s, CancellationToken ct) => s);
+        mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
+        mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
+        mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var (service, journalEntries, _) = BuildService(mockUnitOfWork);
+        SetupCodes(mockUnitOfWork);
+        var request = new CreateSaleRequest(
+            ClienteId: null, ClienteName: "Test Client",
+            Status: SaleStatus.Completed, Total: 500, Notes: null,
+            Items: new List<CreateSaleItemRequest>
+            {
+                new(Guid7TestValues.ProductA, "Test Product", null, null, null, 5, 100, 500)
+            }
+        );
+
+        // ACT
+        var result = await service.CreateSaleAsync(request, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, SaleDto>.Right>();
+        var dto = ((Either<Error, SaleDto>.Right)result).Value;
+        dto.Status.Should().Be(SaleStatus.Completed);
+        product.Stock.Should().Be(15);
+        journalEntries.Verify(j => j.CreateUncommittedAsync(It.IsAny<CreateJournalEntryRequest>(),
+            Guid7TestValues.CompanyA, Guid7TestValues.UserA, It.IsAny<CancellationToken>()), Times.Once);
+        mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task UpdateSaleAsync_WithCompletedStatus_CompletesTheSaleAndPostsTheEntry()
+    {
+        // ARRANGE
+        var mockUnitOfWork = new Mock<IUnitOfWork>();
+        var mockSalesRepo = new Mock<ISaleRepository>();
+        var mockProductsRepo = new Mock<IProductRepository>();
+
+        var product = new Product { Id = Guid7TestValues.ProductA, Stock = 20, CompanyId = Guid7TestValues.CompanyA, Name = "Test" };
+
+        var existingSale = new Sale
+        {
+            Id = Guid7TestValues.SaleA, CompanyId = Guid7TestValues.CompanyA, Status = SaleStatus.Pending, Total = 500,
+            Items = new List<SaleItem>
+            {
+                new() { Id = Guid7TestValues.SaleA, ProductId = Guid7TestValues.ProductA, ProductName = "Test", Quantity = 5, UnitPrice = 100, Subtotal = 500 }
+            }
+        };
+
+        mockSalesRepo.Setup(r => r.GetSaleByIdAsync(Guid7TestValues.SaleA, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existingSale);
+        mockSalesRepo.Setup(r => r.UpdateSaleAsync(It.IsAny<Sale>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        mockProductsRepo.Setup(r => r.GetProductsByIdsAsync(It.IsAny<IEnumerable<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<Product> { product });
+        mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
+        mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
+        mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var (service, journalEntries, _) = BuildService(mockUnitOfWork);
+        var updateRequest = new UpdateSaleRequest(
+            ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Completed,
+            Total: 800, Notes: null,
+            Items: new List<CreateSaleItemRequest>
+            {
+                new(Guid7TestValues.ProductA, "Test", null, null, null, 8, 100, 800)
+            }
+        );
+
+        // ACT
+        var result = await service.UpdateSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, updateRequest,
+            Guid7TestValues.UserA);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, SaleDto>.Right>();
+        var dto = ((Either<Error, SaleDto>.Right)result).Value;
+        dto.Status.Should().Be(SaleStatus.Completed);
+        product.Stock.Should().Be(12);
+        journalEntries.Verify(j => j.CreateUncommittedAsync(
+            It.Is<CreateJournalEntryRequest>(r => r.SourceId == Guid7TestValues.SaleA),
+            Guid7TestValues.CompanyA, Guid7TestValues.UserA, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task CompleteSaleAsync_Twice_DoesNotPostTwice()
+    {
+        // ARRANGE
+        var mockUnitOfWork = new Mock<IUnitOfWork>();
+        var mockSalesRepo = new Mock<ISaleRepository>();
+        var mockProductsRepo = new Mock<IProductRepository>();
+
+        var product = new Product { Id = Guid7TestValues.ProductA, Stock = 20, CompanyId = Guid7TestValues.CompanyA, Name = "Test Product" };
+
+        var sale = new Sale
+        {
+            Id = Guid7TestValues.SaleA, CompanyId = Guid7TestValues.CompanyA, Status = SaleStatus.Pending, Total = 500,
+            Items = new List<SaleItem>
+            {
+                new() { ProductId = Guid7TestValues.ProductA, ProductName = "Test Product", Quantity = 5, UnitPrice = 100, Subtotal = 500 }
+            }
+        };
+
+        mockSalesRepo.Setup(r => r.GetSaleByIdAsync(Guid7TestValues.SaleA, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(sale);
+        mockSalesRepo.Setup(r => r.UpdateSaleAsync(It.IsAny<Sale>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        mockProductsRepo.Setup(r => r.GetProductsByIdsAsync(It.IsAny<IEnumerable<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<Product> { product });
+        mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
+        mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
+        mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var (service, journalEntries, _) = BuildService(mockUnitOfWork);
+
+        // ACT
+        await service.CompleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+        var second = await service.CompleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+
+        // ASSERT
+        second.Should().BeOfType<Either<Error, SaleDto>.Left>();
+        journalEntries.Verify(j => j.CreateUncommittedAsync(It.IsAny<CreateJournalEntryRequest>(),
+            It.IsAny<Guid>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task CompleteSaleAsync_WhenTheEntryCannotBePosted_LeavesTheSalePendingAndTheStockUntouched()
+    {
+        // ARRANGE
+        var mockUnitOfWork = new Mock<IUnitOfWork>();
+        var mockSalesRepo = new Mock<ISaleRepository>();
+        var mockProductsRepo = new Mock<IProductRepository>();
+
+        var product = new Product { Id = Guid7TestValues.ProductA, Stock = 20, CompanyId = Guid7TestValues.CompanyA, Name = "Test Product" };
+
+        var sale = new Sale
+        {
+            Id = Guid7TestValues.SaleA, CompanyId = Guid7TestValues.CompanyA, Status = SaleStatus.Pending, Total = 500,
+            Items = new List<SaleItem>
+            {
+                new() { ProductId = Guid7TestValues.ProductA, ProductName = "Test Product", Quantity = 5, UnitPrice = 100, Subtotal = 500 }
+            }
+        };
+
+        mockSalesRepo.Setup(r => r.GetSaleByIdAsync(Guid7TestValues.SaleA, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(sale);
+        mockProductsRepo.Setup(r => r.GetProductsByIdsAsync(It.IsAny<IEnumerable<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<Product> { product });
+        mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
+        mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
+        mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var (service, _, accounts) = BuildService(mockUnitOfWork);
+        // The chart of this company lacks the receivable account: the entry cannot be staged.
+        accounts.Setup(a => a.GetByCodeAsync(Guid7TestValues.CompanyA, "1102", It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Account?)null);
+
+        // ACT
+        var result = await service.CompleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+
+        // ASSERT - the operation fails closed
+        result.Should().BeOfType<Either<Error, SaleDto>.Left>();
+        var error = ((Either<Error, SaleDto>.Left)result).Value;
+        error.Message.Should().Be("The account 1102 does not exist in this company.");
+        sale.Status.Should().Be(SaleStatus.Pending);
+        product.Stock.Should().Be(20);
+        mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateSaleAsync_OfACancelledSale_ReturnsTheCancelledError()
+    {
+        // ARRANGE
+        var mockUnitOfWork = new Mock<IUnitOfWork>();
+        var mockSalesRepo = new Mock<ISaleRepository>();
+
+        var cancelledSale = new Sale
+        {
+            Id = Guid7TestValues.SaleA, CompanyId = Guid7TestValues.CompanyA, Status = SaleStatus.Cancelled, Total = 500,
+            Items = new List<SaleItem>
+            {
+                new() { Id = Guid7TestValues.SaleA, ProductId = Guid7TestValues.ProductA, ProductName = "Test", Quantity = 5, UnitPrice = 100, Subtotal = 500 }
+            }
+        };
+
+        mockSalesRepo.Setup(r => r.GetSaleByIdAsync(Guid7TestValues.SaleA, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(cancelledSale);
+        mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
+        mockUnitOfWork.Setup(u => u.Products).Returns(new Mock<IProductRepository>().Object);
+
+        var (service, _, _) = BuildService(mockUnitOfWork);
+        var updateRequest = new UpdateSaleRequest(
+            ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
+            Total: 800, Notes: null,
+            Items: new List<CreateSaleItemRequest>
+            {
+                new(Guid7TestValues.ProductA, "Test", null, null, null, 8, 100, 800)
+            }
+        );
+
+        // ACT
+        var result = await service.UpdateSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, updateRequest, Guid7TestValues.UserA);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, SaleDto>.Left>();
+        var error = ((Either<Error, SaleDto>.Left)result).Value;
+        error.Message.Should().Be("A cancelled sale cannot be edited or deleted.");
+        mockSalesRepo.Verify(r => r.UpdateSaleAsync(It.IsAny<Sale>(), It.IsAny<CancellationToken>()), Times.Never);
+        mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DeleteSaleAsync_OfACancelledSale_ReturnsTheCancelledError()
+    {
+        // ARRANGE
+        var mockUnitOfWork = new Mock<IUnitOfWork>();
+        var mockSalesRepo = new Mock<ISaleRepository>();
+
+        var cancelledSale = new Sale
+        {
+            Id = Guid7TestValues.SaleA, CompanyId = Guid7TestValues.CompanyA, Status = SaleStatus.Cancelled, Total = 500,
+            Items = new List<SaleItem>
+            {
+                new() { ProductId = Guid7TestValues.ProductA, ProductName = "Test Product", Quantity = 10, UnitPrice = 50, Subtotal = 500 }
+            }
+        };
+
+        mockSalesRepo.Setup(r => r.GetSaleByIdAsync(Guid7TestValues.SaleA, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(cancelledSale);
+        mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
+        mockUnitOfWork.Setup(u => u.Products).Returns(new Mock<IProductRepository>().Object);
+
+        var (service, _, _) = BuildService(mockUnitOfWork);
+
+        // ACT
+        var result = await service.DeleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, Unit>.Left>();
+        var error = ((Either<Error, Unit>.Left)result).Value;
+        error.Message.Should().Be("A cancelled sale cannot be edited or deleted.");
+        mockSalesRepo.Verify(r => r.DeleteSaleAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+        mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     // The sale service asks the generator for the code when the request does not
     // bring one.
     private static void SetupCodes(Mock<IUnitOfWork> mockUnitOfWork, string code = "Vent-001")
@@ -1632,4 +2312,41 @@ public class  SaleServiceTests
             .ReturnsAsync(code);
         mockUnitOfWork.Setup(u => u.Codes).Returns(mockCodes.Object);
     }
+
+    // The sale service posts the entry of a completed sale through the journal service.
+    private static (SaleService Service, Mock<IJournalEntryService> JournalEntries,
+        Mock<IAccountRepository> Accounts) BuildService(Mock<IUnitOfWork> mockUnitOfWork)
+    {
+        var mockJournalEntries = new Mock<IJournalEntryService>();
+        mockJournalEntries
+            .Setup(j => j.CreateUncommittedAsync(It.IsAny<CreateJournalEntryRequest>(), It.IsAny<Guid>(),
+                It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((CreateJournalEntryRequest request, Guid companyId, Guid? userId, CancellationToken ct) =>
+                Either<Error, JournalEntryDto>.ToRight(new JournalEntryDto
+                {
+                    Id = Guid.NewGuid(),
+                    Source = JournalSource.Sale,
+                    SourceId = request.SourceId
+                }));
+
+        var mockAccounts = new Mock<IAccountRepository>();
+        mockAccounts.Setup(a => a.GetByCodeAsync(Guid7TestValues.CompanyA, "1102", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Account("1102", ReceivableAccountId));
+        mockAccounts.Setup(a => a.GetByCodeAsync(Guid7TestValues.CompanyA, "4011", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Account("4011", SalesAccountId));
+        mockAccounts.Setup(a => a.GetByCodeAsync(Guid7TestValues.CompanyA, "2102", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Account("2102", TaxPayableAccountId));
+        mockUnitOfWork.Setup(u => u.Accounts).Returns(mockAccounts.Object);
+
+        return (new SaleService(mockUnitOfWork.Object, mockJournalEntries.Object), mockJournalEntries, mockAccounts);
+    }
+
+    private static Account Account(string code, Guid id) => new()
+    {
+        Id = id,
+        CompanyId = Guid7TestValues.CompanyA,
+        Code = code,
+        IsPostable = true,
+        IsActive = true
+    };
 }

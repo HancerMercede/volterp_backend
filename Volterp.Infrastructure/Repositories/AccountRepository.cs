@@ -41,6 +41,9 @@ public class AccountRepository(VolterpDbContext context) :
         return await ExistsAsync(a => a.CompanyId == companyId && a.Code == code, ct);
     }
 
+    public async Task<Account?> GetByCodeAsync(Guid companyId, string code, CancellationToken ct = default)
+        => await GetByCondictionsAsync(a => a.CompanyId == companyId && a.Code == code, ct);
+
     public async Task<bool> HasChildrenAsync(Guid companyId, Guid parentId, CancellationToken ct = default)
         => await ExistsAsync(a => a.CompanyId == companyId && a.ParentId == parentId, ct);
 }
