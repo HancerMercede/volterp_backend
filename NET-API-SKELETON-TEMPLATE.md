@@ -367,7 +367,7 @@ public class Category : AuditEntity
     public int Id { get; set; }
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
-    public int CompanyId { get; set; }     // <-- multi-tenant
+    public Guid CompanyId { get; set; }     // <-- multi-tenant
     public bool IsActive { get; set; } = true;
 
     public Company Company { get; set; } = null!;
@@ -543,7 +543,7 @@ namespace MyApp.Application.Interfaces;
 
 public interface IRepositoryBase<T> where T : class
 {
-    Task<T?> GetByIdAsync(int id, CancellationToken ct = default);
+    Task<T?> GetByIdAsync(Guid id, CancellationToken ct = default);
     Task<PagedResult<T>> GetAllAsync(Expression<Func<T, bool>> predicate,
         int pageNumber, int pageSize,
         CancellationToken ct = default,
@@ -604,12 +604,12 @@ namespace MyApp.Application.Interfaces;
 
 public interface ICategoryService
 {
-    Task<PagedResult<CategoryDto>> GetAllAsync(int companyId, int pageNumber, int pageSize, CancellationToken ct = default);
-    Task<Either<Error, CategoryDto?>> GetByIdAsync(int id, int companyId, CancellationToken ct = default);
-    Task<Either<Error, CategoryDto>> CreateAsync(CreateCategoryRequest request, int companyId, int? userId, CancellationToken ct = default);
-    Task<Either<Error, CategoryDto>> UpdateAsync(int id, UpdateCategoryRequest request, int companyId, int? userId, CancellationToken ct = default);
-    Task<Either<Error, Unit>> DeleteAsync(int id, int companyId, CancellationToken ct = default);
-    Task<bool> ExistsAsync(int id, CancellationToken ct = default);
+    Task<PagedResult<CategoryDto>> GetAllAsync(Guid companyId, int pageNumber, int pageSize, CancellationToken ct = default);
+    Task<Either<Error, CategoryDto?>> GetByIdAsync(Guid id, Guid companyId, CancellationToken ct = default);
+    Task<Either<Error, CategoryDto>> CreateAsync(CreateCategoryRequest request, Guid companyId, Guid? userId, CancellationToken ct = default);
+    Task<Either<Error, CategoryDto>> UpdateAsync(Guid id, UpdateCategoryRequest request, Guid companyId, Guid? userId, CancellationToken ct = default);
+    Task<Either<Error, Unit>> DeleteAsync(Guid id, Guid companyId, CancellationToken ct = default);
+    Task<bool> ExistsAsync(Guid id, CancellationToken ct = default);
 }
 ```
 
@@ -620,6 +620,23 @@ public interface ICategoryService
 - Primary ctor con `IUnitOfWork` + dependencias cross-cutting (`IPasswordHasher`, `ICurrentUserService`, etc.).
 - Pipeline Either: `FromRight` → `Ensure` (validaciones) → `Map` (proyecciones) → `FlatMap` (operaciones async con commit) → `Map` (a DTO) → `Run`.
 - Para mutaciones, setear audit fields (`SetCreatedBy`, `SetUpdatedBy`) ANTES del `CommitAsync`.
+
+**Las tres reglas duras del pipeline** — con el porqué, no solo el qué:
+
+1. **El cuerpo del pipeline no construye un `Either` a mano.** Ni `Match`, ni `ToLeft`, ni `ToRight`. *Por qué:* un `Left` escrito a mano obliga a quien lee a conocer la construcción del tipo; uno que llega por el handler se lee como "este paso falló".
+2. **El pipeline carga una sola cosa: la entidad.** Lo que un paso necesita, lo carga él mismo. Sin tuplas. *Por qué:* una tupla en el `FlatMap` rompe la lectura de arriba hacia abajo y obliga a desarmarla en cada paso.
+3. **Un método público toma un DTO y devuelve un DTO** (o `Unit`, o `bool`). Solo un helper **privado** puede devolver la entidad. *Por qué:* la entidad no cruza la frontera del service; el DTO es el contrato de transporte.
+
+**Las dos formas de `FlatMap`** — elegir la sobrecarga ES declarar si el fallo de ese paso es un resultado de negocio o una falla de infraestructura:
+
+| Forma | Qué encadena | Si el paso revienta | Cuándo se usa |
+|---|---|---|---|
+| **Instancia, un argumento** | un paso que ya devuelve un `Either` | la excepción escapa y llega al middleware | el paso ya decide su propio resultado: un helper privado que devuelve `Either<Error, T>` |
+| **Extensión, dos argumentos** | un paso que devuelve un valor plano | el handler la convierte en `Left` → `Error` | una operación async que puede lanzar y cuyo fallo se reporta como error de negocio |
+
+- **Los resultados de negocio son valores `Error`, no excepciones.** Un `Ensure` para lo que se comprueba en línea; un helper privado que devuelve `Either` para lo que necesita una lectura async.
+- **La captura es el embudo del repo:** el handler `ex => new Error(ex.Message)` convierte cualquier excepción en un `Error`, y el controller mapea `Error` → `BadRequest` (400). Es la convención de las trece superficies de servicio del repo — ver §4.4 para qué status produce y qué queda fuera.
+- **Un solo mensaje por regla.** Los textos viven en `Volterp.Application/Helpers/Constants.cs`; el service no escribe el mensaje en línea.
 
 **Snippet (CreateAsync — pipeline Either):**
 
@@ -636,7 +653,7 @@ namespace MyApp.Application.Services;
 public class CategoryService(IUnitOfWork unitOfWork) : ICategoryService
 {
     public async Task<Either<Error, CategoryDto>> CreateAsync(
-        CreateCategoryRequest request, int companyId, int? userId, CancellationToken ct = default)
+        CreateCategoryRequest request, Guid companyId, Guid? userId, CancellationToken ct = default)
     {
         return await EitherAsync<Error, CreateCategoryRequest>
             .FromRight(request)
@@ -665,7 +682,7 @@ public class CategoryService(IUnitOfWork unitOfWork) : ICategoryService
 
 ```csharp
 public async Task<Either<Error, CategoryDto>> UpdateAsync(
-    int id, UpdateCategoryRequest request, int companyId, int? userId, CancellationToken ct = default)
+    Guid id, UpdateCategoryRequest request, Guid companyId, Guid? userId, CancellationToken ct = default)
 {
     return await EitherAsync<Error, int>
         .FromRight(id)
@@ -702,7 +719,7 @@ public async Task<Either<Error, CategoryDto>> UpdateAsync(
 
 ```csharp
 public async Task<Either<Error, UserDto>> UpdateAsync(
-    int id, UserWithPasswordHashDto request, int? userId, CancellationToken ct = default)
+    Guid id, UserWithPasswordHashDto request, Guid? userId, CancellationToken ct = default)
 {
     return await EitherAsync<Error, int>
         .FromRight(id)
@@ -775,18 +792,21 @@ public class ServiceManager(IUnitOfWork unitOfWork, IPasswordHasher passwordHash
     // ... una por servicio
 }
 ```
-
 ### DTOs — convención por entidad
 
 **Ubicación**: `MyApp.Application/DTOs/{Entity}Dtos/`
+
 **Reglas**:
-- Una carpeta por entidad.
+- **Una carpeta por entidad.** La carpeta aclara a qué conjunto de DTOs pertenece cada archivo: `DTOs/AccountDtos/`, `DTOs/SaleDtos/`, `DTOs/UserDtos/`.
+- **Un DTO por archivo.** Un DTO es una unidad de transporte que hace una cosa específica; por eso vive solo en su archivo, nombrado como la clase. *Por qué:* un archivo con tres DTOs esconde qué contrato viaja y cuál se usa.
+  - *Salvedad, no regla:* si el DTO es chico, sus propiedades pueden convivir en un solo archivo. La separación por archivo es la regla; agrupar un DTO pequeño es la excepción.
 - Tres archivos estándar:
   - `{Entity}Dto` — response, implementa `IMapFrom<{Entity}>` con `MapFrom(source)`.
   - `Create{Name}Request` — input de creación, implementa `IMapTo<{Entity}>` con `MapTo()`.
   - `Update{Name}Request` — input de update, implementa `IMapTo<{Entity}>`.
 - Records posicionales con primary ctor.
 - DTOs especializados (ej. `UserWithPasswordHashDto`) van en archivos separados, NO mezclados.
+- El repo arrastra variantes legacy (`Create{Name}Dto`, `SupplierCreateDto`) que un proyecto nuevo no debe reproducir: la forma del template es `Create{Name}Request`.
 
 **Snippet response (IMapFrom):**
 
@@ -800,7 +820,7 @@ public record CategoryDto : IMapFrom<Category>
     public int Id { get; set; }
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
-    public int CompanyId { get; set; }
+    public Guid CompanyId { get; set; }
     public bool IsActive { get; set; }
     public DateTime CreatedAt { get; set; }
 
@@ -826,7 +846,7 @@ namespace MyApp.Application.DTOs.CategoryDtos;
 public record CreateCategoryRequest(
     string Name,
     string? Description,
-    int CompanyId
+    Guid CompanyId
 ) : IMapTo<Category>
 {
     public Category MapTo()
@@ -886,7 +906,7 @@ public abstract record AuditableDto
 namespace MyApp.Application.DTOs;
 
 public record LoginRequest(string Username, string Password);
-public record LoginResponse(string Token, string Username, string Email, string FullName, string Role, int CompanyId);
+public record LoginResponse(string Token, string Username, string Email, string FullName, string Role, Guid CompanyId);
 public record ErrorResponse(string Error, string? Details = null);
 ```
 
@@ -929,6 +949,17 @@ public class NotFoundException : Exception, IHttpException
 ```
 
 **`AlreadyExistException`** (409) — mismo shape que NotFound pero `HttpStatusCode => 409`.
+
+**`UnauthorizedException`** (401) — la petición no trae un tenant válido. Sin esto, un claim ausente se convertiría en un `Guid.Empty` que atravesaría el filtro de tenant.
+
+```csharp
+namespace MyApp.Application.Exceptions;
+
+public class UnauthorizedException(string message) : Exception, IHttpException
+{
+    public int HttpStatusCode => 401;
+}
+```
 
 **Subclases por entidad** (`Exceptions/{Entity}/{Entity}NotFoundException.cs`):
 ```csharp
@@ -1016,7 +1047,7 @@ public static class PaginationExtensions
 ```csharp
 public interface IJwtService
 {
-    string GenerateToken(string username, string email, string role, int companyId, int userId);
+    string GenerateToken(string username, string email, string role, Guid companyId, Guid userId);
 }
 
 public interface IPasswordHasher
@@ -1028,8 +1059,8 @@ public interface IPasswordHasher
 public interface ICurrentUserService
 {
     bool IsSuperAdmin();
-    int GetCompanyId();
-    int? GetUserId();
+    Guid GetCompanyId();
+    Guid? GetUserId();
 }
 ```
 
@@ -1126,7 +1157,7 @@ public abstract class RepositoryBase<T>(MyAppDbContext context) : IRepositoryBas
 {
     protected DbSet<T> Set() => context.Set<T>();
 
-    public virtual async Task<T?> GetByIdAsync(int id, CancellationToken ct = default)
+    public virtual async Task<T?> GetByIdAsync(Guid id, CancellationToken ct = default)
         => await Set().FindAsync([id], ct);
 
     public virtual async Task<PagedResult<T>> GetAllAsync(Expression<Func<T, bool>> predicate,
@@ -1183,11 +1214,11 @@ namespace MyApp.Infrastructure.Repositories;
 public class CategoryRepository(MyAppDbContext context)
     : RepositoryBase<Category>(context), ICategoryRepository
 {
-    public async Task<Category?> GetCategoryByIdAsync(int id, CancellationToken ct = default)
+    public async Task<Category?> GetCategoryByIdAsync(Guid id, CancellationToken ct = default)
         => await GetByCondictionsAsync(c => c.Id == id, ct);
 
     public async Task<PagedResult<Category>> GetAllCategoriesByCompanyAsync(
-        int companyId, int pageNumber, int pageSize, CancellationToken ct = default)
+        Guid companyId, int pageNumber, int pageSize, CancellationToken ct = default)
         => await GetAllAsync(c => c.CompanyId == companyId, pageNumber, pageSize, ct);
 
     public async Task<Category> AddCategoryAsync(Category category, CancellationToken ct = default)
@@ -1199,14 +1230,14 @@ public class CategoryRepository(MyAppDbContext context)
     public async Task UpdateCategoryAsync(Category category, CancellationToken ct = default)
         => await UpdateAsync(category, ct);
 
-    public async Task DeleteCategoryAsync(int id, CancellationToken ct = default)
+    public async Task DeleteCategoryAsync(Guid id, CancellationToken ct = default)
     {
         var category = await GetByIdAsync(id, ct);
         if (category is not null)
             await DeleteAsync(category, ct);
     }
 
-    public async Task<bool> ExistsCategoryAsync(int id, CancellationToken ct = default)
+    public async Task<bool> ExistsCategoryAsync(Guid id, CancellationToken ct = default)
         => await ExistsAsync(c => c.Id == id, ct);
 }
 ```
@@ -1317,13 +1348,13 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
 
         entity.HasData(new User
         {
-            Id = 1,
+            Id = Guid.Parse("11111111-1111-1111-1111-111111111111"),
             Username = "admin",
-            PasswordHash = "$2a$12$....",   // hash BCrypt precomputado
+            PasswordHash = "$2a$12$....",
             Email = "admin@example.com",
             FullName = "Administrador",
             Role = UserRole.SuperAdmin,
-            CompanyId = 1,
+            CompanyId = Guid.Parse("22222222-2222-2222-2222-222222222222"),
             IsActive = true,
             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
         });
@@ -1370,7 +1401,7 @@ namespace MyApp.Infrastructure.Services;
 
 public class JwtService(IConfiguration configuration) : IJwtService
 {
-    public string GenerateToken(string username, string email, string role, int companyId, int userId)
+    public string GenerateToken(string username, string email, string role, Guid companyId, Guid userId)
     {
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(configuration["Jwt:Key"]!));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
@@ -1697,11 +1728,14 @@ namespace MyApp.Api.Controllers;
 
 public abstract class BaseController : ControllerBase
 {
-    protected int GetCurrentUserCompanyId()
-        => int.Parse(User.FindFirst("companyId")?.Value ?? "0");
+    protected Guid GetCurrentUserCompanyId()
+    {
+        var claim = User.FindFirst("companyId")?.Value;
+        return Guid.TryParse(claim, out var id) ? id : throw new UnauthorizedException("Missing companyId claim.");
+    }
 
-    protected int? GetCurrentUserId()
-        => int.TryParse(User.FindFirst("userId")?.Value, out var id) ? id : null;
+    protected Guid? GetCurrentUserId()
+        => Guid.TryParse(User.FindFirst("userId")?.Value, out var id) ? id : null;
 
     protected bool IsAdmin()
     {
@@ -1791,7 +1825,7 @@ public class CategoriesController(IServiceManager serviceManager) : BaseControll
     }
 
     [HttpGet("{id}")]
-    public async Task<ActionResult<CategoryDto>> GetCategory(int id, CancellationToken ct)
+    public async Task<ActionResult<CategoryDto>> GetCategory(Guid id, CancellationToken ct)
     {
         var result = await serviceManager.Categories.GetByIdAsync(id, GetCurrentUserCompanyId(), ct);
         return result.Match<ActionResult<CategoryDto>>(
@@ -1813,7 +1847,7 @@ public class CategoriesController(IServiceManager serviceManager) : BaseControll
 
     [HttpPut("{id}")]
     public async Task<ActionResult<CategoryDto>> UpdateCategory(
-        int id, [FromBody] UpdateCategoryRequest request, CancellationToken ct)
+        Guid id, [FromBody] UpdateCategoryRequest request, CancellationToken ct)
     {
         var result = await serviceManager.Categories.UpdateAsync(
             id, request, GetCurrentUserCompanyId(), GetCurrentUserId(), ct);
@@ -1823,7 +1857,7 @@ public class CategoriesController(IServiceManager serviceManager) : BaseControll
     }
 
     [HttpDelete("{id}")]
-    public async Task<IActionResult> DeleteCategory(int id, CancellationToken ct)
+    public async Task<IActionResult> DeleteCategory(Guid id, CancellationToken ct)
     {
         var result = await serviceManager.Categories.DeleteAsync(id, GetCurrentUserCompanyId(), ct);
         return result.Match<IActionResult>(error => BadRequest(error.Message), _ => NoContent());
@@ -2059,16 +2093,16 @@ public class CurrentUserService(IHttpContextAccessor httpContextAccessor) : ICur
         return role == "superadmin";
     }
 
-    public int GetCompanyId()
+    public Guid GetCompanyId()
     {
-        var value = httpContextAccessor.HttpContext?.User.FindFirst("companyId")?.Value ?? "0";
-        return int.Parse(value);
+        var value = httpContextAccessor.HttpContext?.User.FindFirst("companyId")?.Value;
+        return Guid.TryParse(value, out var id) ? id : Guid.Empty;
     }
 
-    public int? GetUserId()
+    public Guid? GetUserId()
     {
         var value = httpContextAccessor.HttpContext?.User.FindFirst("userId")?.Value;
-        return value is not null && int.TryParse(value, out var id) ? id : null;
+        return Guid.TryParse(value, out var id) ? id : null;
     }
 }
 ```
@@ -2198,14 +2232,15 @@ public class UserServiceTests
         var mockPasswordHasher = new Mock<IPasswordHasher>();
 
         mockUsersRepo.Setup(r => r.GetByUsernameAsync("existinguser", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new User { Id = 1, Username = "existinguser" });
+            .ReturnsAsync(new User { Id = Guid.Parse("11111111-1111-1111-1111-111111111111"), Username = "existinguser" });
         mockUnitOfWork.Setup(u => u.Users).Returns(mockUsersRepo.Object);
 
         var service = new UserService(mockUnitOfWork.Object, mockPasswordHasher.Object, Mock.Of<ICurrentUserService>());
-        var request = new CreateUserDto("existinguser", "password123", "test@example.com", "Test User", UserRole.Ventas, 1);
+        var request = new CreateUserDto("existinguser", "password123", "test@example.com", "Test User", UserRole.Ventas,
+            Guid.Parse("22222222-2222-2222-2222-222222222222"));
 
         // ACT
-        var result = await service.CreateAsync(request, 42);
+        var result = await service.CreateAsync(request, Guid.Parse("22222222-2222-2222-2222-222222222222"));
 
         // ASSERT
         result.Should().BeOfType<Either<Error, UserDto>.Left>();
@@ -2231,10 +2266,11 @@ public class UserServiceTests
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
         var service = new UserService(mockUnitOfWork.Object, mockPasswordHasher.Object, Mock.Of<ICurrentUserService>());
-        var request = new CreateUserDto("newuser", "plainpassword", "test@example.com", "Test User", UserRole.Ventas, 1);
+        var request = new CreateUserDto("newuser", "plainpassword", "test@example.com", "Test User", UserRole.Ventas,
+            Guid.Parse("22222222-2222-2222-2222-222222222222"));
 
         // ACT
-        await service.CreateAsync(request, 42);
+        await service.CreateAsync(request, Guid.Parse("22222222-2222-2222-2222-222222222222"));
 
         // ASSERT
         mockPasswordHasher.Verify(h => h.Hash("plainpassword"), Times.Once);
@@ -2290,11 +2326,13 @@ Workflow de 7 pasos para cualquier nueva entidad (ej. `Supplier`):
 1. **Domain**:
    - `MyApp.Domain/Entities/Supplier.cs` — hereda de `AuditEntity`.
    - `MyApp.Domain/Exceptions/Supplier/` — crear carpeta.
+   - Si la entidad tiene `CompanyId`, implementa `ITenantScoped`. **Obligatorio**: el guard de multi-tenancy falla el model build de EF si una entidad con `CompanyId` no lo implementa.
 2. **Application**:
    - `Interfaces/ISupplierService.cs` — patrón del §2.2.
    - `Services/SupplierService.cs` — pipeline Either.
    - `Interfaces/ISupplierRepository.cs` — métodos específicos.
-   - `DTOs/SupplierDtos/{SupplierDto, CreateSupplierRequest, UpdateSupplierRequest}.cs` — IMapFrom + IMapTo.
+   - `DTOs/SupplierDtos/{SupplierDto, CreateSupplierRequest, UpdateSupplierRequest}.cs` — IMapFrom + IMapTo, **un DTO por archivo**.
+   - `Helpers/Constants.cs` — los mensajes de las reglas nuevas, uno por regla.
 3. **Infrastructure**:
    - `Repositories/SupplierRepository.cs` — extiende `RepositoryBase<Supplier>`.
    - `Data/Configurations/SupplierConfiguration.cs` — IEntityTypeConfiguration.
@@ -2306,7 +2344,7 @@ Workflow de 7 pasos para cualquier nueva entidad (ej. `Supplier`):
 5. **Api**:
    - `Controllers/SuppliersController.cs` — hereda de `BaseController`, `[Authorize]`.
 6. **Tests**:
-   - `Services/SupplierServiceTests.cs` — mocking con Moq.
+   - `Services/SupplierServiceTests.cs` — mocking con Moq. **Una clase de test por archivo**, nombrada como la clase.
 7. **Migrations**:
    - `dotnet ef migrations add AddSupplier --project MyApp.Infrastructure --startup-project MyApp.Api`
    - `dotnet ef database update`
@@ -2352,8 +2390,9 @@ Workflow de 7 pasos para cualquier nueva entidad (ej. `Supplier`):
 
 ## 4.2 Multi-tenancy
 
-- Toda entidad (salvo las que son inherently globales) lleva `int CompanyId` y navegación a `Company`.
-- Cada service method recibe `int companyId` y filtra por él.
+- Toda entidad (salvo las que son inherently globales) lleva `Guid CompanyId` y navegación a `Company`.
+- Toda entidad con `CompanyId` implementa `ITenantScoped`: el guard de multi-tenancy falla el model build de EF si falta.
+- Cada service method recibe `Guid companyId` y filtra por él.
 - El controller obtiene `companyId` de `GetCurrentUserCompanyId()` y se lo pasa al service.
 - Cross-tenant access está bloqueado en service (`Ensure(category => category.CompanyId == companyId, ...)`).
 - Indices únicos en EF config son compuestos con `CompanyId` cuando aplica.
@@ -2369,7 +2408,7 @@ Workflow de 7 pasos para cualquier nueva entidad (ej. `Supplier`):
 ## 4.4 Error handling
 
 - **Domain exceptions** (`InsufficientStockException`, etc.) NO se mapean automáticamente a HTTP — la entidad las tira, el service las deja pasar.
-- **Application exceptions HTTP-aware** (`NotFoundException`, `AlreadyExistException`, `ValidationException`) implementan `IHttpException` con `HttpStatusCode`.
+- **Application exceptions HTTP-aware** (`NotFoundException`, `AlreadyExistException`, `ValidationException`, `UnauthorizedException`) implementan `IHttpException` con `HttpStatusCode`.
 - **Exception middleware** (API) captura todo y mapea:
   - `IHttpException` → su `HttpStatusCode`.
   - Todo lo demás → 500.
@@ -2379,6 +2418,15 @@ Workflow de 7 pasos para cualquier nueva entidad (ej. `Supplier`):
   - 5xx, rate limit: RFC 7807 `ProblemDetails`.
   - Exitosos: DTO directo.
 - **Logging level**: 5xx = Error, 4xx = Warning, <400 = Information.
+
+**Dónde vive el embudo, y qué status produce.** El service intercepta **antes** que el middleware: el handler `ex => new Error(ex.Message)` del `FlatMap` de dos argumentos convierte cualquier excepción —incluida una falla de base de datos— en un `Error`, y el controller mapea `Error` → `BadRequest` (**400**). El middleware, con su 500, solo ve lo que el service dejó pasar: una excepción de dominio sin capturar o un `IHttpException`.
+
+Consecuencias, a tener presentes al escribir:
+
+- Una caída de base de datos sale como **400** con el texto crudo de la base, no como 500. No dispara alertas de 5xx y el cliente no puede reintentar.
+- El cliente no distingue "tu request está mal" de "la base no está". Los mensajes de negocio sí lo dicen; los de infraestructura no.
+
+> **Decisión del dueño (2026-11-08):** el embudo se queda donde está. La distinción 400/500 es un **detalle de implementación a revisitar**, no un contrato: queda registrado para investigarlo, no para cambiarlo ahora.
 
 ## 4.5 Logging
 
@@ -2409,10 +2457,30 @@ Workflow de 7 pasos para cualquier nueva entidad (ej. `Supplier`):
 - **Tests**: `result.Should().BeOfType<Either<Error, T>.Left>()` o `.Right>`.
 - **Unit**: para operaciones sin valor de retorno (Delete), usar `Either<Error, Unit>` y devolver `new Unit()`.
 
+**Las tres reglas duras** (detalle y porqué en §2.2):
+
+1. El cuerpo del pipeline no construye un `Either` a mano — ni `Match`, ni `ToLeft`, ni `ToRight`.
+2. El pipeline carga una sola cosa: la entidad. Sin tuplas.
+3. Un método público toma un DTO y devuelve un DTO; solo un helper **privado** puede devolver la entidad.
+
+**Las dos formas de `FlatMap`** — elegir la sobrecarga declara si el fallo del paso es un resultado de negocio o una falla de infraestructura:
+
+| Forma | Encadena | Si el paso reventa |
+|---|---|---|
+| Instancia, un argumento | un paso que ya devuelve un `Either` | la excepción escapa al middleware |
+| Extensión, dos argumentos | un paso que devuelve un valor plano | el handler la convierte en `Left` → `Error` |
+
+- **Los resultados de negocio son valores `Error`**, no excepciones: `Ensure` para lo comprobable en línea, un helper privado que devuelve `Either` para lo que necesita una lectura async.
+- **Los mensajes viven en `Application/Helpers/Constants.cs`**, uno por regla, y dicen qué corregir. El service no escribe el mensaje en línea.
+- **El embudo:** el handler `ex => new Error(ex.Message)` convierte cualquier excepción en `Error`, y el controller mapea `Error` → 400. Ver §4.4.
+
 ## 4.9 Decisions intencionales que respetar
 
 - **`GetByCondictionsAsync`** tiene un typo histórico. NO corregir — rompería todos los repos.
 - **`ValidationExecption`** también tiene typo. Mantener para no romper el middleware que la matchea.
+- **`ITenantScoped` es obligatorio** en toda entidad con `CompanyId`. El guard de multi-tenancy falla el model build de EF si falta: el tenant se filtra en la consulta, no solo en el service.
+- **`decimal.Round(amount, 2)` con el redondeo midpoint por defecto (`ToEven`)** es la única regla de redondeo del sistema, y se aplica una vez, en la frontera. Nunca por línea y otra vez sobre la suma.
+- **El warning `CS9107`** de los repositorios de secuencias se deja como está: es el estado conocido del repo, no un defecto a arreglar en passant.
 - **VOs exponen `TryParse(string?, out VO)`** para uso en `Ensure()` de services. El VO es la **única fuente de verdad** para validación — nunca duplicar el regex/lógica en `StringExtensions` u otra utilidad.
 - **`InMemoryExceptionLogStore`** es singleton con ring buffer (capacity 100). Pensado para diagnóstico rápido sin levantar Seq/ELK. Reemplazable por una impl que escriba a un sink externo.
 - **`MapFlow` y `EitherWay`** son librerías propias del usuario (publicadas en GitHub). Son "infraestructura funcional" transversal — están en TODAS las capas.
