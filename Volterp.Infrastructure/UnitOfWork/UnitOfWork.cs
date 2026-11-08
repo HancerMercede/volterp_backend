@@ -3,7 +3,6 @@ using Volterp.Application.Services;
 using Volterp.Domain.Entities;
 using Volterp.Infrastructure.Data;
 using Volterp.Infrastructure.Repositories;
-using Volterp.Infrastructure.Services;
 
 namespace Volterp.Infrastructure.UnitOfWork;
 
@@ -24,7 +23,7 @@ public class UnitOfWork(VolterpDbContext context) : IUnitOfWork
     private readonly Lazy<IDashboardRepository> _dashboard = new(() => new DashboardRepository(context));
     private readonly Lazy<IElectronicInvoiceSequenceRepository> _electronicInvoiceSequences = new(() => new ElectronicInvoiceSequenceRepository(context));
     private readonly Lazy<ICompanyCertificateRepository> _companyCertificates = new(() => new CompanyCertificateRepository(context));
-    private readonly Lazy<ICodeGenerator> _codes = new(() => new CodeGenerator(new CodeSequenceService(context)));
+    private readonly Lazy<ICodeGeneratorRepository> _codes = new(() => new CodeGeneratorRepository(new CodeSequenceRepository(context)));
     private readonly Lazy<IAccountingReportRepository> _reports = new(() => new AccountingReportRepository(context));
 
     public IUserRepository Users => _users.Value;
@@ -43,7 +42,7 @@ public class UnitOfWork(VolterpDbContext context) : IUnitOfWork
     public IAccountingReportRepository Reports => _reports.Value;
     public IElectronicInvoiceSequenceRepository ElectronicInvoiceSequences => _electronicInvoiceSequences.Value;
     public ICompanyCertificateRepository CompanyCertificates => _companyCertificates.Value;
-    public ICodeGenerator Codes => _codes.Value;
+    public ICodeGeneratorRepository Codes => _codes.Value;
 
     public async Task AddDefaultChartAsync(Guid companyId, Guid? createdBy, CancellationToken ct = default)
     {

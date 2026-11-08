@@ -4,7 +4,7 @@ using Volterp.Domain.Enums;
 
 namespace Volterp.Application.Services;
 
-public class CodeGenerator(ICodeSequenceService sequences) : ICodeGenerator
+public class CodeGeneratorRepository(ICodeSequenceRepository sequences) : ICodeGeneratorRepository
 {
     public async Task<string> NextAsync(Guid companyId, CodeEntityType entityType, CancellationToken ct = default)
     {

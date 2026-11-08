@@ -3,9 +3,9 @@ using Volterp.Application.Interfaces;
 using Volterp.Domain.Enums;
 using Volterp.Infrastructure.Data;
 
-namespace Volterp.Infrastructure.Services;
+namespace Volterp.Infrastructure.Repositories;
 
-public class CodeSequenceService(VolterpDbContext context) : ICodeSequenceService
+public class CodeSequenceRepository(VolterpDbContext context) : ICodeSequenceRepository
 {
     public async Task<int> NextValueAsync(Guid companyId, CodeEntityType entityType, CancellationToken ct = default)
     {

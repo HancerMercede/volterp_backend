@@ -4,13 +4,13 @@ using Microsoft.EntityFrameworkCore;
 using Volterp.Domain.Entities;
 using Volterp.Domain.Enums;
 using Volterp.Infrastructure.Data;
-using Volterp.Infrastructure.Services;
+using Volterp.Infrastructure.Repositories;
 using Volterp.Infrastructure.UnitOfWork;
 using Xunit;
 
 namespace Volterp.Tests.Integration;
 
-public class CodeSequenceServiceTests
+public class CodeSequenceRepositoryTests
 {
     [Fact]
     public async Task NextValueAsync_WhenCalledTwice_ReturnsConsecutiveNumbers()
@@ -176,7 +176,7 @@ public class CodeSequenceServiceTests
         public async Task<int> AllocateAsync()
         {
             await using var context = new VolterpDbContext(_options);
-            var service = new CodeSequenceService(context);
+            var service = new CodeSequenceRepository(context);
 
             var value = await service.NextValueAsync(CompanyId, CodeEntityType.Product);
 
@@ -208,7 +208,7 @@ public class CodeSequenceServiceTests
 
         public Guid CompanyId { get; private set; }
         public VolterpDbContext Context => _context;
-        public CodeSequenceService Service { get; private set; } = null!;
+        public CodeSequenceRepository Service { get; private set; } = null!;
 
         public async Task InitializeAsync()
         {
@@ -217,7 +217,7 @@ public class CodeSequenceServiceTests
             CompanyId = Guid.CreateVersion7();
             await AddCompanyAsync(CompanyId);
 
-            Service = new CodeSequenceService(_context);
+            Service = new CodeSequenceRepository(_context);
         }
 
         public async Task AddCompanyAsync(Guid companyId)

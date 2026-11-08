@@ -68,12 +68,12 @@ public class JournalEntryServiceTests
     }
 
     private static (Mock<IUnitOfWork> UnitOfWork, Mock<IJournalEntryRepository> JournalEntries,
-        Mock<IAccountRepository> Accounts, Mock<ICodeGenerator> Codes) BuildUnitOfWork()
+        Mock<IAccountRepository> Accounts, Mock<ICodeGeneratorRepository> Codes) BuildUnitOfWork()
     {
         var mockUnitOfWork = new Mock<IUnitOfWork>();
         var mockJournalEntries = new Mock<IJournalEntryRepository>();
         var mockAccounts = new Mock<IAccountRepository>();
-        var mockCodes = new Mock<ICodeGenerator>();
+        var mockCodes = new Mock<ICodeGeneratorRepository>();
 
         mockUnitOfWork.Setup(u => u.JournalEntries).Returns(mockJournalEntries.Object);
         mockUnitOfWork.Setup(u => u.Accounts).Returns(mockAccounts.Object);

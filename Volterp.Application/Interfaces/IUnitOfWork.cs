@@ -16,7 +16,7 @@ public interface IUnitOfWork
     IClientRepository Clients { get; }
     IElectronicInvoiceSequenceRepository ElectronicInvoiceSequences { get; }
     ICompanyCertificateRepository CompanyCertificates { get; }
-    ICodeGenerator Codes { get; }
+    ICodeGeneratorRepository Codes { get; }
     IDashboardRepository Dashboard { get; }
     IAccountingReportRepository Reports { get; }
 

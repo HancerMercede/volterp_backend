@@ -282,9 +282,9 @@ public class SupplierServiceTests
             Times.Never);
     }
 
-    private static Mock<ICodeGenerator> BuildCodeGenerator(string nextCode)
+    private static Mock<ICodeGeneratorRepository> BuildCodeGenerator(string nextCode)
     {
-        var mockCodes = new Mock<ICodeGenerator>();
+        var mockCodes = new Mock<ICodeGeneratorRepository>();
         mockCodes.Setup(c => c.NextAsync(It.IsAny<Guid>(), It.IsAny<CodeEntityType>(),
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(nextCode);
