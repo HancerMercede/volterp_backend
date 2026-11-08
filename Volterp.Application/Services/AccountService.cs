@@ -20,9 +20,9 @@ public class AccountService(IUnitOfWork unitOfWork) : IAccountService
         return await EitherAsync<Error, Guid>
             .FromRight(id)
             .Ensure(x => x != Guid.Empty, new Error(Constants.IdMustNotBeEmptyMessage))
-            .FlatMap(async accountId => Either<Error, Account?>.ToRight(
-                await unitOfWork.Accounts.GetByIdAsync(accountId, ct)))
-            .Map(account => account is null ? null : account.MapTo<Account, AccountDto>())
+            .FlatMap(async accountId => await unitOfWork.Accounts.GetByIdAsync(accountId, ct),
+                error=> new Error(error.Message))
+            .Map(account => account?.MapTo<Account, AccountDto>())
             .Run();
     }
 
@@ -32,11 +32,13 @@ public class AccountService(IUnitOfWork unitOfWork) : IAccountService
         return await EitherAsync<Error, CreateAccountRequest>
             .FromRight(request)
             .Ensure(r => !string.IsNullOrWhiteSpace(r.Code), new Error(Constants.CodeRequiredMessage))
+            .Ensure(r=>!string.IsNullOrEmpty(r.Name), new Error(Constants.NameRequiredMessage))
             .Map(r => r.Project())
             .Map(account =>
             {
                 account.CompanyId = companyId;
-                if (userId.HasValue) account.SetCreatedBy(userId.Value);
+                if (userId.HasValue) 
+                    account.SetCreatedBy(userId.Value);
                 return account;
             })
             .FlatMap(async account => await unitOfWork.Accounts.ExistsCodeAsync(companyId, account.Code, null, ct)
@@ -47,8 +49,8 @@ public class AccountService(IUnitOfWork unitOfWork) : IAccountService
             {
                 await unitOfWork.Accounts.AddAccountAsync(account, ct);
                 await unitOfWork.CommitAsync(ct);
-                return Either<Error, Account>.ToRight(account);
-            })
+                return account;
+            }, ex => new Error(ex.Message))
             .Map(account => account.MapTo<Account, AccountDto>())
             .Run();
     }
@@ -61,16 +63,16 @@ public class AccountService(IUnitOfWork unitOfWork) : IAccountService
         return await EitherAsync<Error, Guid>
             .FromRight(id)
             .Ensure(x => x != Guid.Empty, new Error(Constants.IdMustNotBeEmptyMessage))
-            .FlatMap(async accountId => Either<Error, Account?>.ToRight(
-                await unitOfWork.Accounts.GetByIdAsync(accountId, ct)))
+            .FlatMap(async accountId =>  await unitOfWork.Accounts.GetByIdAsync(accountId, ct),
+                error => new Error(error.Message))
             .Ensure(account => account is not null && account.CompanyId == companyId,
                 new Error(Constants.AccountNotFoundMessage))
-            .Map(account => account!)
-            .Ensure(_ => !string.IsNullOrWhiteSpace(projected.Code), new Error(Constants.CodeRequiredMessage))
+            .Ensure(_ => !string.IsNullOrWhiteSpace(projected.Code),
+                new Error(Constants.CodeRequiredMessage))
             .FlatMap(async account => await unitOfWork.Accounts.ExistsCodeAsync(companyId, projected.Code, id, ct)
                 // The row being updated is excluded from the lookup: an account may keep its own code.
                 ? Either<Error, Account>.ToLeft(new Error(Constants.CodeAlreadyInUseMessage))
-                : Either<Error, Account>.ToRight(account))
+                : Either<Error, Account>.ToRight(account!))
             .FlatMap(async account => await EnsureParentIsValidAsync(account, projected.Code, projected.ParentId,
                 companyId, ct))
             .Map(account =>
@@ -84,8 +86,8 @@ public class AccountService(IUnitOfWork unitOfWork) : IAccountService
             {
                 await unitOfWork.Accounts.UpdateAccountAsync(account, ct);
                 await unitOfWork.CommitAsync(ct);
-                return Either<Error, Account>.ToRight(account);
-            })
+                return account;
+            }, error => new Error(error.Message))
             .Map(account => account.MapTo<Account, AccountDto>())
             .Run();
     }
