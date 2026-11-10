@@ -30,4 +30,16 @@ public class SalesControllerAuthorizationTests
         anonymousActions.Should().BeEmpty(
             "no public action on SalesController may opt out of the class-level [Authorize] requirement");
     }
+
+    [Fact]
+    public void VoidSale_DeclaresTheAdminGuard()
+    {
+        var action = typeof(SalesController).GetMethod(nameof(SalesController.VoidSale));
+
+        action.Should().NotBeNull("the void of a completed sale is an administrative operation.");
+        var authorize = action!.GetCustomAttribute<AuthorizeAttribute>(inherit: true);
+        authorize.Should().NotBeNull(
+            "the void annuls a posted sale; it carries the same guard as the delete it sits next to.");
+        authorize!.Roles.Should().Be("Admin,SuperAdmin");
+    }
 }

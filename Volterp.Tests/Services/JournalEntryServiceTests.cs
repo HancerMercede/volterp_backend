@@ -113,7 +113,7 @@ public class JournalEntryServiceTests
     }
 
     private static JournalEntryService BuildService(Mock<IUnitOfWork> mockUnitOfWork, ICodeGeneratorService codes)
-        => new(mockUnitOfWork.Object, new JournalEntryStagerService(mockUnitOfWork.Object, codes), codes);
+        => new(mockUnitOfWork.Object, new JournalEntryStagerService(mockUnitOfWork.Object, codes));
 
     // ─────── A balanced two-line entry is accepted ───────
 
@@ -517,6 +517,31 @@ public class JournalEntryServiceTests
         mockJournalEntries.Verify(
             j => j.AddEntryAsync(It.IsAny<JournalEntry>(), It.IsAny<CancellationToken>()), Times.Once);
         mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ReverseAsync_StillCommitsOnce_AfterTheSeamRefactor()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, mockJournalEntries, _, mockCodes) = BuildUnitOfWork();
+        var entry = ExistingEntry(JournalEntryStatus.Posted);
+        mockJournalEntries
+            .Setup(j => j.GetByIdAsync(EntryId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(entry);
+
+        var service = BuildService(mockUnitOfWork, mockCodes.Object);
+
+        // ACT
+        var result = await service.ReverseAsync(EntryId, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+
+        // ASSERT - the reversal moved to the seam; the commit is still the service's
+        result.Should().BeOfType<Either<Error, JournalEntryDto>.Right>();
+        entry.Status.Should().Be(JournalEntryStatus.Reversed);
+        mockJournalEntries.Verify(
+            j => j.AddEntryAsync(It.IsAny<JournalEntry>(), It.IsAny<CancellationToken>()), Times.Once);
+        mockJournalEntries.Verify(
+            j => j.UpdateEntryAsync(entry, It.IsAny<CancellationToken>()), Times.Once);
+        mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

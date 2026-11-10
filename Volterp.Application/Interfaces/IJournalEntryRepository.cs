@@ -15,6 +15,9 @@ public interface IJournalEntryRepository
     /// <summary>A source document produces at most one entry.</summary>
     Task<bool> ExistsSourceAsync(Guid companyId, JournalSource source, Guid? sourceId, CancellationToken ct = default);
 
+    /// <summary>The entry a source document produced.</summary>
+    Task<JournalEntry?> GetBySourceAsync(Guid companyId, JournalSource source, Guid sourceId, CancellationToken ct = default);
+
     /// <summary>An account with journal lines cannot be deleted.</summary>
     Task<bool> HasAccountLinesAsync(Guid companyId, Guid accountId, CancellationToken ct = default);
 }

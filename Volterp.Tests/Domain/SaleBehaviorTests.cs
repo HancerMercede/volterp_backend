@@ -109,6 +109,57 @@ public class SaleBehaviorTests
         act.Should().Throw<InvalidSaleStateTransitionException>();
     }
 
+    // ===== Void =====
+
+    [Fact]
+    public void Void_OfACompletedSale_MovesToVoided()
+    {
+        var sale = CreateSale(items: [CreateSaleItem()], status: SaleStatus.Completed);
+
+        sale.Void("The customer returned the merchandise.");
+
+        sale.Status.Should().Be(SaleStatus.Voided);
+        sale.VoidReason.Should().Be("The customer returned the merchandise.");
+        sale.VoidedAt.Should().NotBeNull();
+    }
+
+    [Fact]
+    public void Void_OfAPendingSale_Throws()
+    {
+        var sale = CreateSale(items: [CreateSaleItem()], status: SaleStatus.Pending);
+
+        var act = () => sale.Void("The customer returned the merchandise.");
+
+        act.Should().Throw<InvalidSaleStateTransitionException>()
+            .Which.FromStatus.Should().Be("Pending");
+        sale.Status.Should().Be(SaleStatus.Pending);
+    }
+
+    [Fact]
+    public void Void_OfAVoidedSale_Throws()
+    {
+        var sale = CreateSale(items: [CreateSaleItem()], status: SaleStatus.Voided);
+
+        var act = () => sale.Void("The customer returned the merchandise.");
+
+        act.Should().Throw<InvalidSaleStateTransitionException>()
+            .Which.FromStatus.Should().Be("Voided");
+        sale.Status.Should().Be(SaleStatus.Voided);
+    }
+
+    [Fact]
+    public void Void_WithoutAReason_Throws()
+    {
+        var sale = CreateSale(items: [CreateSaleItem()], status: SaleStatus.Completed);
+
+        var act = () => sale.Void("   ");
+
+        act.Should().Throw<ArgumentException>()
+            .WithMessage("*reason*");
+        sale.Status.Should().Be(SaleStatus.Completed);
+        sale.VoidReason.Should().BeNull();
+    }
+
     // ===== AddItem =====
 
     [Fact]

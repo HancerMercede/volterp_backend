@@ -38,6 +38,11 @@ public static class Constants
     public const string SaleCompletedCannotBeEditedMessage = "A completed sale cannot be edited because it has a posted journal entry.";
     public const string SaleCompletedCannotBeDeletedMessage = "A completed sale cannot be deleted because it has a posted journal entry.";
     public const string SaleCancelledCannotBeChangedMessage = "A cancelled sale cannot be edited or deleted.";
+    public const string SaleVoidRequiresCompletedMessage = "Only a completed sale can be voided; a pending sale is deleted instead.";
+    public const string SaleAlreadyVoidedMessage = "The sale was already voided.";
+    public const string SaleVoidReasonRequiredMessage = "The reason of the void is required.";
+    public const string SaleVoidMissingProductMessage = "The sale cannot be voided because one of its products no longer exists.";
+    public const string SaleVoidEntryNotPostedMessage = "The sale has no posted journal entry to reverse.";
     public const string SalePostingAccountNotFoundMessage = "The account {0} does not exist in this company.";
     public const string AccountingReportPeriodRequiredMessage = "The report needs the period it covers: from and to are required.";
     public const string AccountingReportPeriodInvertedMessage = "The period must start before it ends.";

@@ -8,7 +8,7 @@ using Volterp.Domain.Enums;
 
 namespace Volterp.Application.Services;
 
-public class JournalEntryService(IUnitOfWork unitOfWork, IJournalEntryStagerService stager, ICodeGeneratorService codes) : IJournalEntryService
+public class JournalEntryService(IUnitOfWork unitOfWork, IJournalEntryStagerService stager) : IJournalEntryService
 {
     public async Task<PagedResult<JournalEntryDto>> GetAllAsync(int pageNumber, int pageSize,
         CancellationToken ct = default)
@@ -133,31 +133,13 @@ public class JournalEntryService(IUnitOfWork unitOfWork, IJournalEntryStagerServ
             .Ensure(entry => entry is not null && entry.CompanyId == companyId,
                 new Error(Constants.JournalEntryNotFoundMessage))
             .Map(entry => entry!)
-            .Ensure(entry => entry.Status != JournalEntryStatus.Draft,
-                new Error(Constants.JournalOnlyPostedEntriesCanBeReversedMessage))
-            .Ensure(entry => entry.Status != JournalEntryStatus.Reversed,
-                new Error(Constants.JournalEntryAlreadyReversedMessage))
-            .FlatMap(async entry => await unitOfWork.JournalEntries
-                    .ExistsSourceAsync(companyId, entry.Source, entry.Id, ct)
-                ? Either<Error, JournalEntry>.ToLeft(new Error(Constants.JournalEntryAlreadyReversedMessage))
-                : Either<Error, JournalEntry>.ToRight(entry))
-            .FlatMap(async entry =>
+            // The reversal is staged by the seam; this service keeps the commit.
+            .FlatMap(entry => stager.StageReversalAsync(entry, companyId, userId, ct))
+            .FlatMap(async mirror =>
             {
-                var mirror = JournalEntry.ReversalOf(entry, companyId);
-                mirror.Code = await codes.NextAsync(companyId, CodeEntityType.JournalEntry, ct);
-                mirror.ConcurrencyToken = Guid.NewGuid();
-                if (userId.HasValue) mirror.SetCreatedBy(userId.Value);
-
-                entry.Status = JournalEntryStatus.Reversed;
-                entry.ConcurrencyToken = Guid.NewGuid();
-                entry.MarkUpdated();
-                if (userId.HasValue) entry.SetUpdatedBy(userId.Value);
-
-                await unitOfWork.JournalEntries.AddEntryAsync(mirror, ct);
-                await unitOfWork.JournalEntries.UpdateEntryAsync(entry, ct);
                 await unitOfWork.CommitAsync(ct);
-                return Either<Error, JournalEntry>.ToRight(mirror);
-            })
+                return mirror;
+            }, ex => new Error(ex.Message))
             .Map(entry => entry.MapTo<JournalEntry, JournalEntryDto>())
             .Run();
     }

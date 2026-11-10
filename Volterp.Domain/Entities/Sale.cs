@@ -31,7 +31,16 @@ public class Sale : AuditEntity, ITenantScoped
     public decimal Total { get; set; }
     
     public string? Notes { get; set; }
-    
+
+    /// <summary>Why the sale was annulled: a void without a reason is an audit hole.</summary>
+    public string? VoidReason { get; set; }
+
+    /// <summary>The actor who annulled the sale.</summary>
+    public Guid? VoidedBy { get; set; }
+
+    /// <summary>When the sale was annulled.</summary>
+    public DateTime? VoidedAt { get; set; }
+
     public Company Company { get; set; } = null!;
     public ICollection<SaleItem> Items { get; set; } = new List<SaleItem>();
     public ICollection<ElectronicInvoice> ElectronicInvoices { get; set; } = new List<ElectronicInvoice>();
@@ -60,6 +69,23 @@ public class Sale : AuditEntity, ITenantScoped
             throw new InvalidSaleStateTransitionException(Status.ToString(), SaleStatus.Cancelled.ToString());
 
         Status = SaleStatus.Cancelled;
+    }
+
+    /// <summary>
+    /// The annulment of a completed sale: the entry is reversed, the items return to
+    /// the inventory and the sale stays visible with the reason and the actor.
+    /// </summary>
+    public void Void(string reason)
+    {
+        if (Status != SaleStatus.Completed)
+            throw new InvalidSaleStateTransitionException(Status.ToString(), SaleStatus.Voided.ToString());
+
+        if (string.IsNullOrWhiteSpace(reason))
+            throw new ArgumentException("The reason of the void is required.", nameof(reason));
+
+        Status = SaleStatus.Voided;
+        VoidReason = reason;
+        VoidedAt = DateTime.UtcNow;
     }
 
     public void AddItem(Guid productId, string? productName, int quantity, decimal unitPrice, TaxCode taxCode)

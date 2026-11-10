@@ -20,6 +20,7 @@ public class  SaleServiceTests
     private static readonly Guid ReceivableAccountId = Guid.Parse("0192b9c7-b6a3-7def-8c5e-1f2a3b4c5da1");
     private static readonly Guid SalesAccountId = Guid.Parse("0192b9c7-b6a3-7def-8c5e-1f2a3b4c5da2");
     private static readonly Guid TaxPayableAccountId = Guid.Parse("0192b9c7-b6a3-7def-8c5e-1f2a3b4c5da3");
+    private static readonly Guid VoidEntryId = Guid.Parse("0192b9c7-b6a3-7def-8c5e-1f2a3b4c5da4");
     [Fact]
     public async Task CreateSaleAsync_WithValidInput_LeavesTheProductStockAlone()
     {
@@ -2368,6 +2369,202 @@ public class  SaleServiceTests
         mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    // ─────── The void of a completed sale ───────
+
+    [Fact]
+    public async Task VoidSaleAsync_OfACompletedSale_ReversesTheEntryAndRestoresTheStockInOneCommit()
+    {
+        // ARRANGE
+        var product = new Product { Id = Guid7TestValues.ProductA, Stock = 15, CompanyId = Guid7TestValues.CompanyA, Name = "Test Product" };
+        var sale = CompletedSale();
+        var entry = PostedEntryOfTheSale();
+
+        var harness = BuildVoidService(sale, product, entry);
+
+        // The reversal is staged by the real seam: the mirror and the flip are the seam's work.
+        var service = new SaleService(harness.UnitOfWork.Object,
+            new JournalEntryStagerService(harness.UnitOfWork.Object, harness.Codes.Object), harness.Codes.Object);
+
+        // ACT
+        var result = await service.VoidSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA,
+            new VoidSaleRequest("The customer returned the merchandise."), Guid7TestValues.UserA);
+
+        // ASSERT - the entry is reversed, the stock returns and everything lands in one commit
+        result.Should().BeOfType<Either<Error, SaleDto>.Right>();
+        entry.Status.Should().Be(JournalEntryStatus.Reversed);
+        harness.JournalEntries.Verify(j => j.AddEntryAsync(
+            It.Is<JournalEntry>(mirror => mirror.ReversesEntryId == entry.Id), It.IsAny<CancellationToken>()),
+            Times.Once);
+        product.Stock.Should().Be(20);
+        harness.UnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task VoidSaleAsync_OfACompletedSale_MarksTheSaleVoidedWithTheReasonAndTheActor()
+    {
+        // ARRANGE
+        var product = new Product { Id = Guid7TestValues.ProductA, Stock = 15, CompanyId = Guid7TestValues.CompanyA, Name = "Test Product" };
+        var sale = CompletedSale();
+        var harness = BuildVoidService(sale, product, PostedEntryOfTheSale());
+
+        // ACT
+        var result = await harness.Service.VoidSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA,
+            new VoidSaleRequest("The customer returned the merchandise."), Guid7TestValues.UserA);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, SaleDto>.Right>();
+        var dto = ((Either<Error, SaleDto>.Right)result).Value;
+        dto.Status.Should().Be(SaleStatus.Voided);
+        dto.VoidReason.Should().Be("The customer returned the merchandise.");
+        dto.VoidedBy.Should().Be(Guid7TestValues.UserA);
+        dto.VoidedAt.Should().NotBeNull();
+        sale.Status.Should().Be(SaleStatus.Voided);
+        sale.VoidReason.Should().Be("The customer returned the merchandise.");
+        sale.VoidedBy.Should().Be(Guid7TestValues.UserA);
+    }
+
+    [Fact]
+    public async Task VoidSaleAsync_OfAPendingSale_RefusesAndPointsAtDelete()
+    {
+        // ARRANGE
+        var product = new Product { Id = Guid7TestValues.ProductA, Stock = 15, CompanyId = Guid7TestValues.CompanyA, Name = "Test Product" };
+        var sale = PendingSale();
+        var harness = BuildVoidService(sale, product, PostedEntryOfTheSale());
+
+        // ACT
+        var result = await harness.Service.VoidSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA,
+            new VoidSaleRequest("The customer returned the merchandise."), Guid7TestValues.UserA);
+
+        // ASSERT - a pending sale never happened: it is deleted, not voided
+        result.Should().BeOfType<Either<Error, SaleDto>.Left>();
+        var error = ((Either<Error, SaleDto>.Left)result).Value;
+        error.Message.Should().Be("Only a completed sale can be voided; a pending sale is deleted instead.");
+        sale.Status.Should().Be(SaleStatus.Pending);
+        product.Stock.Should().Be(15);
+        harness.Stager.Verify(s => s.StageReversalAsync(It.IsAny<JournalEntry>(), It.IsAny<Guid>(),
+            It.IsAny<Guid?>(), It.IsAny<CancellationToken>()), Times.Never);
+        harness.UnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task VoidSaleAsync_OfAVoidedSale_Refuses()
+    {
+        // ARRANGE
+        var product = new Product { Id = Guid7TestValues.ProductA, Stock = 15, CompanyId = Guid7TestValues.CompanyA, Name = "Test Product" };
+        var sale = CompletedSale();
+        sale.Status = SaleStatus.Voided;
+        var harness = BuildVoidService(sale, product, PostedEntryOfTheSale());
+
+        // ACT
+        var result = await harness.Service.VoidSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA,
+            new VoidSaleRequest("The customer returned the merchandise."), Guid7TestValues.UserA);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, SaleDto>.Left>();
+        var error = ((Either<Error, SaleDto>.Left)result).Value;
+        error.Message.Should().Be("The sale was already voided.");
+        product.Stock.Should().Be(15);
+        harness.Stager.Verify(s => s.StageReversalAsync(It.IsAny<JournalEntry>(), It.IsAny<Guid>(),
+            It.IsAny<Guid?>(), It.IsAny<CancellationToken>()), Times.Never);
+        harness.UnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task VoidSaleAsync_WithoutAReason_Refuses()
+    {
+        // ARRANGE
+        var product = new Product { Id = Guid7TestValues.ProductA, Stock = 15, CompanyId = Guid7TestValues.CompanyA, Name = "Test Product" };
+        var sale = CompletedSale();
+        var harness = BuildVoidService(sale, product, PostedEntryOfTheSale());
+
+        // ACT
+        var result = await harness.Service.VoidSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA,
+            new VoidSaleRequest("   "), Guid7TestValues.UserA);
+
+        // ASSERT - a void without a reason is an audit hole
+        result.Should().BeOfType<Either<Error, SaleDto>.Left>();
+        var error = ((Either<Error, SaleDto>.Left)result).Value;
+        error.Message.Should().Be("The reason of the void is required.");
+        sale.Status.Should().Be(SaleStatus.Completed);
+        product.Stock.Should().Be(15);
+        harness.Stager.Verify(s => s.StageReversalAsync(It.IsAny<JournalEntry>(), It.IsAny<Guid>(),
+            It.IsAny<Guid?>(), It.IsAny<CancellationToken>()), Times.Never);
+        harness.UnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task VoidSaleAsync_WithAMissingProduct_RefusesAndWritesNothing()
+    {
+        // ARRANGE - the product of the sale no longer exists
+        var sale = CompletedSale();
+        var harness = BuildVoidService(sale, product: null, PostedEntryOfTheSale());
+
+        // ACT
+        var result = await harness.Service.VoidSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA,
+            new VoidSaleRequest("The customer returned the merchandise."), Guid7TestValues.UserA);
+
+        // ASSERT - a void that returns some items and not others leaves the inventory wrong
+        result.Should().BeOfType<Either<Error, SaleDto>.Left>();
+        var error = ((Either<Error, SaleDto>.Left)result).Value;
+        error.Message.Should().Be("The sale cannot be voided because one of its products no longer exists.");
+        sale.Status.Should().Be(SaleStatus.Completed);
+        harness.Stager.Verify(s => s.StageReversalAsync(It.IsAny<JournalEntry>(), It.IsAny<Guid>(),
+            It.IsAny<Guid?>(), It.IsAny<CancellationToken>()), Times.Never);
+        harness.JournalEntries.Verify(j => j.AddEntryAsync(It.IsAny<JournalEntry>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        harness.UnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task VoidSaleAsync_WhenTheReversalCannotBeStaged_RefusesAndWritesNothing()
+    {
+        // ARRANGE
+        var product = new Product { Id = Guid7TestValues.ProductA, Stock = 15, CompanyId = Guid7TestValues.CompanyA, Name = "Test Product" };
+        var sale = CompletedSale();
+        var harness = BuildVoidService(sale, product, PostedEntryOfTheSale());
+        harness.Stager
+            .Setup(s => s.StageReversalAsync(It.IsAny<JournalEntry>(), It.IsAny<Guid>(), It.IsAny<Guid?>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Either<Error, JournalEntry>.ToLeft(new Error(Constants.JournalEntryAlreadyReversedMessage)));
+
+        // ACT
+        var result = await harness.Service.VoidSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA,
+            new VoidSaleRequest("The customer returned the merchandise."), Guid7TestValues.UserA);
+
+        // ASSERT - the seam refused: nothing is written
+        result.Should().BeOfType<Either<Error, SaleDto>.Left>();
+        var error = ((Either<Error, SaleDto>.Left)result).Value;
+        error.Message.Should().Be("The entry was already reversed.");
+        sale.Status.Should().Be(SaleStatus.Completed);
+        product.Stock.Should().Be(15);
+        harness.JournalEntries.Verify(j => j.AddEntryAsync(It.IsAny<JournalEntry>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        harness.UnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task VoidSaleAsync_WhenTheEntryIsNotPosted_Refuses()
+    {
+        // ARRANGE - the entry was already reversed by hand
+        var product = new Product { Id = Guid7TestValues.ProductA, Stock = 15, CompanyId = Guid7TestValues.CompanyA, Name = "Test Product" };
+        var sale = CompletedSale();
+        var harness = BuildVoidService(sale, product, PostedEntryOfTheSale(JournalEntryStatus.Reversed));
+
+        // ACT
+        var result = await harness.Service.VoidSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA,
+            new VoidSaleRequest("The customer returned the merchandise."), Guid7TestValues.UserA);
+
+        // ASSERT - the void does not reverse twice
+        result.Should().BeOfType<Either<Error, SaleDto>.Left>();
+        var error = ((Either<Error, SaleDto>.Left)result).Value;
+        error.Message.Should().Be("The sale has no posted journal entry to reverse.");
+        sale.Status.Should().Be(SaleStatus.Completed);
+        product.Stock.Should().Be(15);
+        harness.Stager.Verify(s => s.StageReversalAsync(It.IsAny<JournalEntry>(), It.IsAny<Guid>(),
+            It.IsAny<Guid?>(), It.IsAny<CancellationToken>()), Times.Never);
+        harness.UnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     // The sale service asks the generator for the code when the request does not
     // bring one.
     private static Mock<ICodeGeneratorService> BuildCodeGenerator(string code = "Vent-001")
@@ -2376,6 +2573,105 @@ public class  SaleServiceTests
         mockCodes.Setup(c => c.NextAsync(It.IsAny<Guid>(), It.IsAny<CodeEntityType>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(code);
         return mockCodes;
+    }
+
+    // ─────── The fixtures of the void ───────
+
+    private sealed record VoidHarness(
+        SaleService Service,
+        Mock<IUnitOfWork> UnitOfWork,
+        Mock<ISaleRepository> Sales,
+        Mock<IProductRepository> Products,
+        Mock<IJournalEntryRepository> JournalEntries,
+        Mock<IJournalEntryStagerService> Stager,
+        Mock<ICodeGeneratorService> Codes);
+
+    private static Sale CompletedSale() => new Sale
+    {
+        Id = Guid7TestValues.SaleA,
+        CompanyId = Guid7TestValues.CompanyA,
+        Status = SaleStatus.Completed,
+        Total = 500,
+        Subtotal = 500,
+        Items = new List<SaleItem>
+        {
+            new() { ProductId = Guid7TestValues.ProductA, ProductName = "Test Product", Quantity = 5, UnitPrice = 100, Subtotal = 500 }
+        }
+    };
+
+    private static Sale PendingSale() => new Sale
+    {
+        Id = Guid7TestValues.SaleA,
+        CompanyId = Guid7TestValues.CompanyA,
+        Status = SaleStatus.Pending,
+        Total = 500,
+        Subtotal = 500,
+        Items = new List<SaleItem>
+        {
+            new() { ProductId = Guid7TestValues.ProductA, ProductName = "Test Product", Quantity = 5, UnitPrice = 100, Subtotal = 500 }
+        }
+    };
+
+    private static JournalEntry PostedEntryOfTheSale(JournalEntryStatus status = JournalEntryStatus.Posted)
+    {
+        var entry = new JournalEntry
+        {
+            Id = VoidEntryId,
+            CompanyId = Guid7TestValues.CompanyA,
+            Code = "Ast-001",
+            Description = "Sale Vent-001",
+            Status = status,
+            Source = JournalSource.Sale,
+            SourceId = Guid7TestValues.SaleA,
+            BusinessDate = new DateOnly(2026, 11, 7)
+        };
+
+        entry.Lines.Add(new JournalLine { AccountId = ReceivableAccountId, Debit = 500m });
+        entry.Lines.Add(new JournalLine { AccountId = SalesAccountId, Credit = 500m });
+        return entry;
+    }
+
+    private static VoidHarness BuildVoidService(Sale sale, Product? product, JournalEntry? entry)
+    {
+        var mockUnitOfWork = new Mock<IUnitOfWork>();
+        var mockSalesRepo = new Mock<ISaleRepository>();
+        var mockProductsRepo = new Mock<IProductRepository>();
+        var mockJournalEntries = new Mock<IJournalEntryRepository>();
+        var mockStager = new Mock<IJournalEntryStagerService>();
+        var mockCodes = BuildCodeGenerator();
+
+        mockSalesRepo.Setup(r => r.GetSaleByIdAsync(sale.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(sale);
+        mockSalesRepo.Setup(r => r.UpdateSaleAsync(It.IsAny<Sale>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        mockProductsRepo.Setup(r => r.GetProductsByIdsAsync(It.IsAny<IEnumerable<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(product is null ? new List<Product>() : new List<Product> { product });
+        mockJournalEntries.Setup(j => j.GetBySourceAsync(Guid7TestValues.CompanyA, JournalSource.Sale, sale.Id,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(entry);
+        mockJournalEntries.Setup(j => j.AddEntryAsync(It.IsAny<JournalEntry>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((JournalEntry added, CancellationToken _) => added);
+
+        mockStager.Setup(s => s.StageReversalAsync(It.IsAny<JournalEntry>(), It.IsAny<Guid>(), It.IsAny<Guid?>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync((JournalEntry original, Guid companyId, Guid? userId, CancellationToken ct) =>
+                Either<Error, JournalEntry>.ToRight(new JournalEntry
+                {
+                    Id = Guid.NewGuid(),
+                    CompanyId = companyId,
+                    ReversesEntryId = original.Id,
+                    Status = JournalEntryStatus.Posted
+                }));
+
+        mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
+        mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
+        mockUnitOfWork.Setup(u => u.JournalEntries).Returns(mockJournalEntries.Object);
+        mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var service = new SaleService(mockUnitOfWork.Object, mockStager.Object, mockCodes.Object);
+
+        return new VoidHarness(service, mockUnitOfWork, mockSalesRepo, mockProductsRepo, mockJournalEntries,
+            mockStager, mockCodes);
     }
 
     // The sale service posts the entry of a completed sale through the journal staging.

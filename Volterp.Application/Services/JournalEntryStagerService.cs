@@ -43,6 +43,49 @@ public class JournalEntryStagerService(IUnitOfWork unitOfWork, ICodeGeneratorSer
             .Run();
     }
 
+    /// <summary>
+    /// The reversal of a posted entry: the mirror is written and the original is
+    /// flipped, but nothing is committed. The document that owns the transaction
+    /// closes it, so a void lands in the same commit as its entry and its stock.
+    /// </summary>
+    public async Task<Either<Error, JournalEntry>> StageReversalAsync(JournalEntry original, Guid companyId,
+        Guid? userId, CancellationToken ct = default)
+    {
+        // An entry that already has a mirror cannot be reversed twice.
+        var mirrorExists = await unitOfWork.JournalEntries
+            .ExistsSourceAsync(companyId, original.Source, original.Id, ct);
+
+        return await EitherAsync<Error, JournalEntry>
+            .FromRight(original)
+            .Ensure(entry => entry.Status != JournalEntryStatus.Draft,
+                new Error(Constants.JournalOnlyPostedEntriesCanBeReversedMessage))
+            .Ensure(entry => entry.Status != JournalEntryStatus.Reversed,
+                new Error(Constants.JournalEntryAlreadyReversedMessage))
+            .Ensure(_ => !mirrorExists, new Error(Constants.JournalEntryAlreadyReversedMessage))
+            .FlatMap(async entry => await WriteTheReversalAsync(entry, companyId, userId, ct),
+                ex => new Error(ex.Message))
+            .Run();
+    }
+
+    private async Task<JournalEntry> WriteTheReversalAsync(JournalEntry original, Guid companyId, Guid? userId,
+        CancellationToken ct)
+    {
+        var mirror = JournalEntry.ReversalOf(original, companyId);
+        mirror.Code = await codes.NextAsync(companyId, CodeEntityType.JournalEntry, ct);
+        mirror.ConcurrencyToken = Guid.NewGuid();
+        if (userId.HasValue) mirror.SetCreatedBy(userId.Value);
+
+        original.Status = JournalEntryStatus.Reversed;
+        original.ConcurrencyToken = Guid.NewGuid();
+        original.MarkUpdated();
+        if (userId.HasValue) original.SetUpdatedBy(userId.Value);
+
+        await unitOfWork.JournalEntries.AddEntryAsync(mirror, ct);
+        await unitOfWork.JournalEntries.UpdateEntryAsync(original, ct);
+
+        return mirror;
+    }
+
     public async Task<Error?> ValidateAsync(JournalEntry entry, Guid companyId, CancellationToken ct = default)
     {
         if (entry.Lines.Count < 2)

@@ -20,6 +20,9 @@ public record SaleDto:IMapFrom<Sale>
     public string? Notes { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
+    public string? VoidReason { get; set; }
+    public Guid? VoidedBy { get; set; }
+    public DateTime? VoidedAt { get; set; }
     public List<SaleItemDto>? Items { get; set; }
 
     public void MapFrom(Sale source)
@@ -38,6 +41,9 @@ public record SaleDto:IMapFrom<Sale>
         Notes = source.Notes;
         CreatedAt = source.CreatedAt;
         UpdatedAt = source.UpdatedAt;
+        VoidReason = source.VoidReason;
+        VoidedBy = source.VoidedBy;
+        VoidedAt = source.VoidedAt;
 
         Items = source.Items.Select(i =>
         {

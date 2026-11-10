@@ -223,8 +223,12 @@ public class DashboardRepository(VolterpDbContext context) : IDashboardRepositor
                 s.CreatedAt,
                 Text = s.Status == SaleStatus.Completed
                     ? $"Venta completada: {s.ClienteName} - ${s.Total:N0}"
-                    : $"Venta pendiente: {s.ClienteName} - ${s.Total:N0}",
-                Type = s.Status == SaleStatus.Completed ? "sale" : "pending"
+                    : s.Status == SaleStatus.Voided
+                        ? $"Venta anulada: {s.ClienteName} - ${s.Total:N0}"
+                        : $"Venta pendiente: {s.ClienteName} - ${s.Total:N0}",
+                Type = s.Status == SaleStatus.Completed ? "sale"
+                    : s.Status == SaleStatus.Voided ? "voided"
+                        : "pending"
             })
             .ToListAsync(ct);
 

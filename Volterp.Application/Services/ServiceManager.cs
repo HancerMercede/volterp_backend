@@ -16,7 +16,7 @@ public class ServiceManager(IUnitOfWork unitOfWork,
     public IAccountService Accounts => _accounts ??= new AccountService(unitOfWork);
 
     private IJournalEntryService? _journalEntries;
-    public IJournalEntryService JournalEntries => _journalEntries ??= new JournalEntryService(unitOfWork, stager, codes);
+    public IJournalEntryService JournalEntries => _journalEntries ??= new JournalEntryService(unitOfWork, stager);
 
     private ICategoryService? _categories;
     public ICategoryService Categories => _categories ??= new CategoryService(unitOfWork, codes);

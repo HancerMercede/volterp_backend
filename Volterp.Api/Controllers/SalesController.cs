@@ -103,6 +103,19 @@ public class SalesController(IServiceManager serviceManager) : BaseController
         );
     }
 
+    [HttpPut("{id}/void")]
+    [Authorize(Roles = "Admin,SuperAdmin")]
+    public async Task<ActionResult<SaleDto>> VoidSale(Guid id, [FromBody] VoidSaleRequest request, CancellationToken ct = default)
+    {
+        var companyId = GetCurrentUserCompanyId();
+        var userId = GetCurrentUserId();
+        var result = await serviceManager.Sales.VoidSaleAsync(id, companyId, request, userId, ct);
+        return result.Match<ActionResult<SaleDto>>(
+            error => NotFound(new { message = error.Message }),
+            sale => Ok(sale)
+        );
+    }
+
     [HttpDelete("{id}")]
     [Authorize(Roles = "Admin,SuperAdmin")]
     public async Task<ActionResult> DeleteSale(Guid id, CancellationToken ct = default)

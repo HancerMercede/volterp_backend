@@ -101,6 +101,30 @@ public class SaleService(IUnitOfWork unitOfWork, IJournalEntryStagerService stag
             .Run();
     }
 
+    public async Task<Either<Error, SaleDto>> VoidSaleAsync(Guid id, Guid companyId, VoidSaleRequest request,
+        Guid? userId, CancellationToken ct = default)
+    {
+        return await EitherAsync<Error, Guid>
+            .FromRight(id)
+            .Ensure(x => x != Guid.Empty, new Error("id must not be empty."))
+            .FlatMap(async saleId => await unitOfWork.Sales.GetSaleByIdAsync(saleId, ct),
+                ex => new Error(ex.Message))
+            .Ensure(sale => sale is not null, new Error("Sale not found."))
+            .Ensure(sale => sale!.Status != SaleStatus.Voided, new Error(Constants.SaleAlreadyVoidedMessage))
+            .Ensure(sale => sale!.Status == SaleStatus.Completed,
+                new Error(Constants.SaleVoidRequiresCompletedMessage))
+            .Ensure(_ => !string.IsNullOrWhiteSpace(request.Reason),
+                new Error(Constants.SaleVoidReasonRequiredMessage))
+            .FlatMap(sale => VoidAsync(sale!, request, companyId, userId, ct))
+            .FlatMap(async sale =>
+            {
+                await unitOfWork.CommitAsync(ct);
+                return sale;
+            }, ex => new Error(ex.Message))
+            .Map(sale => sale.MapTo<Sale, SaleDto>())
+            .Run();
+    }
+
     public async Task<Either<Error, Unit>> DeleteSaleAsync(Guid id, Guid companyId, CancellationToken ct = default)
     {
         return await EitherAsync<Error, Guid>
@@ -225,6 +249,39 @@ public class SaleService(IUnitOfWork unitOfWork, IJournalEntryStagerService stag
             .Run();
     }
 
+    /// <summary>
+    /// The void is one event: the entry is reversed, the items return to the inventory
+    /// and the sale is annulled. Nothing is committed here: the caller closes it.
+    /// </summary>
+    private async Task<Either<Error, Sale>> VoidAsync(Sale sale, VoidSaleRequest request, Guid companyId,
+        Guid? userId, CancellationToken ct)
+    {
+        var products = await LoadProductsAsync(sale.Items.Select(item => item.ProductId), ct);
+        var entry = await unitOfWork.JournalEntries.GetBySourceAsync(companyId, JournalSource.Sale, sale.Id, ct);
+
+        return await EitherAsync<Error, Sale>
+            .FromRight(sale)
+            // A void that returns some items and not others leaves the inventory wrong.
+            .Ensure(s => EveryProductExists(s, products), new Error(Constants.SaleVoidMissingProductMessage))
+            .Ensure(_ => entry is not null && entry.Status == JournalEntryStatus.Posted,
+                new Error(Constants.SaleVoidEntryNotPostedMessage))
+            // The reversal is staged before the stock moves: an entry that cannot be
+            // reversed leaves the sale completed and the stock alone.
+            .FlatMap(s => stager.StageReversalAsync(entry!, companyId, userId, ct))
+            .Map(_ => sale)
+            .FlatMap(async s =>
+            {
+                s.Void(request.Reason);
+                s.VoidedBy = userId;
+                RestoreStock(s, products);
+                s.UpdatedAt = DateTime.UtcNow;
+                if (userId.HasValue) s.SetUpdatedBy(userId.Value);
+                await unitOfWork.Sales.UpdateSaleAsync(s, ct);
+                return s;
+            }, ex => new Error(ex.Message))
+            .Run();
+    }
+
     private async Task<Either<Error, ChartAccounts>> ResolveAccountsAsync(Sale sale, Guid companyId,
         CancellationToken ct)
     {
@@ -333,6 +390,15 @@ public class SaleService(IUnitOfWork unitOfWork, IJournalEntryStagerService stag
         foreach (var line in RequestedQuantities(sale, products))
             products[line.ProductId].DeductStock(line.Quantity);
     }
+
+    private static void RestoreStock(Sale sale, Dictionary<Guid, Product> products)
+    {
+        foreach (var line in RequestedQuantities(sale, products))
+            products[line.ProductId].IncrementStock(line.Quantity);
+    }
+
+    private static bool EveryProductExists(Sale sale, Dictionary<Guid, Product> products)
+        => sale.Items.All(item => products.ContainsKey(item.ProductId));
 
     private async Task ResolveReceptorTaxIdAsync(Sale sale, CancellationToken ct)
     {

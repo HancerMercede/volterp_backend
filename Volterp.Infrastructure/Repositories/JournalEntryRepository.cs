@@ -44,6 +44,12 @@ public class JournalEntryRepository(VolterpDbContext context) :
         CancellationToken ct = default)
         => await ExistsAsync(e => e.CompanyId == companyId && e.Source == source && e.SourceId == sourceId, ct);
 
+    public async Task<JournalEntry?> GetBySourceAsync(Guid companyId, JournalSource source, Guid sourceId,
+        CancellationToken ct = default)
+        => await context.JournalEntries
+            .Include(e => e.Lines)
+            .FirstOrDefaultAsync(e => e.CompanyId == companyId && e.Source == source && e.SourceId == sourceId, ct);
+
     public async Task<bool> HasAccountLinesAsync(Guid companyId, Guid accountId, CancellationToken ct = default)
         => await context.JournalLines.AnyAsync(l => l.CompanyId == companyId && l.AccountId == accountId, ct);
 }
