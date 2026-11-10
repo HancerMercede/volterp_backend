@@ -10,6 +10,7 @@ public static class Constants
     public const string AccountHasChildrenMessage = "The account cannot be deleted because it has child accounts.";
     public const string AccountCannotBeItsOwnParentMessage = "The account cannot be its own parent.";
     public const string AccountHasJournalLinesMessage = "The account cannot be deleted because it has journal entries.";
+    public const string AccountCannotBeUnpostableMessage = "The account cannot be made non-postable because it has journal entries.";
     public const string NameRequiredMessage ="The name is required.";
     
     public const string IdMustNotBeEmptyMessage = "The id must not be empty.";

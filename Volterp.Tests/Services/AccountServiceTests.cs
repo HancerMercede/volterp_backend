@@ -307,6 +307,142 @@ public class AccountServiceTests
         mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    // ─────── An account that carries journal lines stays a posting account ───────
+
+    [Fact]
+    public async Task UpdateAsync_OfAnAccountWithJournalLines_CannotBeMadeNonPostable()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, mockAccounts) = BuildUnitOfWork();
+        var account = ExistingAccount();
+
+        mockAccounts
+            .Setup(a => a.GetByIdAsync(AccountId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(account);
+        mockAccounts
+            .Setup(a => a.ExistsCodeAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+        mockUnitOfWork
+            .Setup(u => u.HasJournalLinesAsync(Guid7TestValues.CompanyA, AccountId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        var service = new AccountService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.UpdateAsync(
+            AccountId,
+            UpdateRequest(code: "1101", isPostable: false),
+            Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, AccountDto>.Left>();
+        var error = ((Either<Error, AccountDto>.Left)result).Value;
+        error.Message.Should().Be("The account cannot be made non-postable because it has journal entries.");
+        account.IsPostable.Should().BeTrue("a rejected request changes nothing.");
+        mockAccounts.Verify(
+            a => a.UpdateAccountAsync(It.IsAny<Account>(), It.IsAny<CancellationToken>()), Times.Never);
+        mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_OfAnAccountWithJournalLines_CanBeDeactivated()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, mockAccounts) = BuildUnitOfWork();
+        var account = ExistingAccount();
+
+        mockAccounts
+            .Setup(a => a.GetByIdAsync(AccountId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(account);
+        mockAccounts
+            .Setup(a => a.ExistsCodeAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+        mockUnitOfWork
+            .Setup(u => u.HasJournalLinesAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        var service = new AccountService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.UpdateAsync(
+            AccountId,
+            UpdateRequest(code: "1101", isActive: false),
+            Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+
+        // ASSERT — closing an account stops the new postings; its history stays and stays correctable.
+        result.Should().BeOfType<Either<Error, AccountDto>.Right>();
+        var dto = ((Either<Error, AccountDto>.Right)result).Value;
+        dto.IsActive.Should().BeFalse();
+        dto.IsPostable.Should().BeTrue();
+        mockAccounts.Verify(a => a.UpdateAccountAsync(account, It.IsAny<CancellationToken>()), Times.Once);
+        mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_OfAnAccountWithJournalLines_ChangesItsNameAndKeepsItsFlags()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, mockAccounts) = BuildUnitOfWork();
+        var account = ExistingAccount();
+
+        mockAccounts
+            .Setup(a => a.GetByIdAsync(AccountId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(account);
+        mockAccounts
+            .Setup(a => a.ExistsCodeAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+        mockUnitOfWork
+            .Setup(u => u.HasJournalLinesAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        var service = new AccountService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.UpdateAsync(
+            AccountId,
+            UpdateRequest(code: "1101", name: "Efectivo y equivalentes reasignado"),
+            Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, AccountDto>.Right>();
+        var dto = ((Either<Error, AccountDto>.Right)result).Value;
+        dto.Name.Should().Be("Efectivo y equivalentes reasignado");
+        dto.IsPostable.Should().BeTrue();
+        dto.IsActive.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task UpdateAsync_OfAnAccountWithJournalLinesThatIsAlreadyNonPostable_ChangesItsName()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, mockAccounts) = BuildUnitOfWork();
+        var account = ExistingAccount(isPostable: false);
+
+        mockAccounts
+            .Setup(a => a.GetByIdAsync(AccountId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(account);
+        mockAccounts
+            .Setup(a => a.ExistsCodeAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+        mockUnitOfWork
+            .Setup(u => u.HasJournalLinesAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        var service = new AccountService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.UpdateAsync(
+            AccountId,
+            UpdateRequest(code: "1101", name: "Grupo reasignado", isPostable: false),
+            Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+
+        // ASSERT — the rule is a delta: keeping a flag off is not turning it off.
+        result.Should().BeOfType<Either<Error, AccountDto>.Right>();
+        var dto = ((Either<Error, AccountDto>.Right)result).Value;
+        dto.Name.Should().Be("Grupo reasignado");
+        dto.IsPostable.Should().BeFalse();
+    }
+
     [Fact]
     public async Task UpdateAsync_WithADuplicateCodeInTheSameCompany_ReturnsTheCodeAlreadyInUseError()
     {

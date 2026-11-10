@@ -75,6 +75,7 @@ public class AccountService(IUnitOfWork unitOfWork) : IAccountService
                 : Either<Error, Account>.ToRight(account!))
             .FlatMap(async account => await EnsureParentIsValidAsync(account, projected.Code, projected.ParentId,
                 companyId, ct))
+            .FlatMap(async account => await EnsurePostableIsKeptAsync(account, projected, companyId, ct))
             .Map(account =>
             {
                 account.Apply(a => a.MapFrom(projected));
@@ -139,5 +140,18 @@ public class AccountService(IUnitOfWork unitOfWork) : IAccountService
             return Either<Error, Account>.ToLeft(new Error(Constants.ChildCodeMustStartWithParentMessage));
 
         return Either<Error, Account>.ToRight(account);
+    }
+
+    /// <summary>An account that carries journal lines stays a posting account.</summary>
+    private async Task<Either<Error, Account>> EnsurePostableIsKeptAsync(Account account, Account projected,
+        Guid companyId, CancellationToken ct)
+    {
+        // Only a change counts: an account that is already non-postable stays editable.
+        if (!account.IsPostable || projected.IsPostable)
+            return Either<Error, Account>.ToRight(account);
+
+        return await unitOfWork.HasJournalLinesAsync(companyId, account.Id, ct)
+            ? Either<Error, Account>.ToLeft(new Error(Constants.AccountCannotBeUnpostableMessage))
+            : Either<Error, Account>.ToRight(account);
     }
 }

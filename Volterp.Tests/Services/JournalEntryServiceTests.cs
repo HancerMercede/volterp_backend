@@ -848,6 +848,76 @@ public class JournalEntryServiceTests
     }
 
     [Fact]
+    public async Task ReverseAsync_OfAnEntryWhoseAccountWasDeactivatedAfterwards_StillReversesTheEntry()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, mockJournalEntries, mockAccounts, mockCodes) = BuildUnitOfWork();
+        var entry = ExistingEntry(JournalEntryStatus.Posted);
+        mockJournalEntries
+            .Setup(j => j.GetByIdAsync(EntryId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(entry);
+        mockAccounts
+            .Setup(a => a.GetByIdAsync(AssetAccountId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Account
+            {
+                Id = AssetAccountId,
+                CompanyId = Guid7TestValues.CompanyA,
+                Code = "1101",
+                IsPostable = true,
+                IsActive = false
+            });
+
+        var service = BuildService(mockUnitOfWork, mockCodes.Object);
+
+        // ACT
+        var result = await service.ReverseAsync(EntryId, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+
+        // ASSERT — a correction is not a posting: closing the account does not block the correction of its history.
+        result.Should().BeOfType<Either<Error, JournalEntryDto>.Right>();
+        var dto = ((Either<Error, JournalEntryDto>.Right)result).Value;
+        dto.ReversesEntryId.Should().Be(EntryId);
+        entry.Status.Should().Be(JournalEntryStatus.Reversed);
+        mockJournalEntries.Verify(
+            j => j.AddEntryAsync(It.IsAny<JournalEntry>(), It.IsAny<CancellationToken>()), Times.Once);
+        mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ReverseAsync_OfAnEntryWhoseAccountIsNotPostable_StillReversesTheEntry()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, mockJournalEntries, mockAccounts, mockCodes) = BuildUnitOfWork();
+        var entry = ExistingEntry(JournalEntryStatus.Posted);
+        mockJournalEntries
+            .Setup(j => j.GetByIdAsync(EntryId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(entry);
+        mockAccounts
+            .Setup(a => a.GetByIdAsync(AssetAccountId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Account
+            {
+                Id = AssetAccountId,
+                CompanyId = Guid7TestValues.CompanyA,
+                Code = "1101",
+                IsPostable = false,
+                IsActive = true
+            });
+
+        var service = BuildService(mockUnitOfWork, mockCodes.Object);
+
+        // ACT
+        var result = await service.ReverseAsync(EntryId, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+
+        // ASSERT — the mirror inherits the original's validity.
+        result.Should().BeOfType<Either<Error, JournalEntryDto>.Right>();
+        var dto = ((Either<Error, JournalEntryDto>.Right)result).Value;
+        dto.ReversesEntryId.Should().Be(EntryId);
+        entry.Status.Should().Be(JournalEntryStatus.Reversed);
+        mockJournalEntries.Verify(
+            j => j.AddEntryAsync(It.IsAny<JournalEntry>(), It.IsAny<CancellationToken>()), Times.Once);
+        mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task ReverseAsync_OfAnEntryThatIsAlreadyReversed_ReturnsTheAlreadyReversedError()
     {
         // ARRANGE

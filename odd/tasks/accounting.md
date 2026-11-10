@@ -82,7 +82,7 @@ Default chart (assumption — the owner may replace it):
 | 4011 | Ventas de mercaderías | Income |
 | 5011 | Costo de ventas | Expense |
 
-**Acceptance:** create/update/list an account; duplicate code inside a company is rejected; duplicate code in another company is accepted; a child whose code does not start with the parent's code is rejected; deleting an account that has child accounts is rejected (the journal-lines guard arrives with T2).
+**Acceptance:** create/update/list an account; duplicate code inside a company is rejected; duplicate code in another company is accepted; a child whose code does not start with the parent's code is rejected; deleting an account that has child accounts is rejected (the journal-lines guard arrives with T2); an account referenced by a journal line **can be deactivated** — closing it stops new postings and its history stays — but **cannot be made non-postable**, because that would say its postings went to a group account (T2r).
 
 ### S2 — "asientos": double entry
 
@@ -98,7 +98,7 @@ Default chart (assumption — the owner may replace it):
 - A posted entry is never edited in place: it is reversed by a mirrored entry and the original is marked `Reversed`.
 - API: CRUD + read under `api/journal-entries`.
 
-**Acceptance:** a balanced two-line entry is accepted; an unbalanced entry, a one-line entry, a zero-amount line, a debit-and-credit line and a non-postable account are each rejected with a distinct message; reversing a posted entry creates the mirror and marks the original; a second posting for the same source is rejected.
+**Acceptance:** a balanced two-line entry is accepted; an unbalanced entry, a one-line entry, a zero-amount line, a debit-and-credit line and a non-postable account are each rejected with a distinct message; reversing a posted entry creates the mirror and marks the original — and the mirror **inherits the original's validity**: a correction is not a posting, so the accounts' current eligibility (`IsActive`, `IsPostable`) does not apply to it, and a reversal whose account was closed afterwards still succeeds (T2r); a second posting for the same source is rejected.
 
 ### S3 — "asientos automáticos desde los demás módulos"
 
@@ -165,6 +165,7 @@ A closed period accepts no new entries; the closing entry moves the result into 
 | T4a | S4 | inline (parent) — a deviation, corrected 2026-11-08 | Balance (trial balance): `AccountingReportService` + `AccountingReportRepository` + `GET api/accounting-reports/balance` — per account over a required period, posted entries only, tenant-scoped, tests | done — `c001ed1`; RED→GREEN observed; 15 new tests; 670/670 green; no migration |
 | T4b | S5 | delegated (`gentle-ai-worker`) | Estado de resultados: `GET api/accounting-reports/income-statement` — income and expense accounts of the same period, net result, tenant-scoped, tests | done — `6cb781d`; 13 tests nuevos; 685/685 verde; verificador independiente sin blockers (advisory A4: el query del ingreso duplica el del balance y puede divergir) |
 | T3r | S3 | delegated (`gentle-ai-worker`) | Corrección del blocker del verificador de T3: el asiento de una venta editada contradice el movimiento de stock | pending — al editar una venta pendiente, la fila vieja de `SaleItem` queda en la base (`RepositoryBase.Set().Update` no borra la línea reemplazada): el stock baja 2+5 unidades y el asiento postea solo 5 |
+| T2r | S1, S2 | inline (parent) — the unit is ~150 authored lines and no writer reason fires (no parallelism, no context backstop) | Chart integrity and the reversal path: an account referenced by a journal line cannot be made **non-postable**; deactivating it is allowed and its history stays; a reversal inherits the original's validity; the dead `FindAccountErrorAsync` is deleted | planned — the plan is the T2r brief below; **no code written yet**; the owner asked for a meticulous plan and a characterization net before any production change |
 | T5 | S6 | delegated (`gentle-ai-worker`) | Cierres: closed periods, closing entry to equity, reopen by admin, tests | pending — needs the income statement of T4b to close a period |
 | T6 | S7 | delegated (`gentle-ai-worker`) | Commercial pass: concurrency, money rounding rule, indexes, README/API docs, full suite + Postgres verification | pending — concurrency, rounding and the three indexes of S7 are already done; only the README/API docs remain |
 | T7 | S7 | delegated (`gentle-ai-worker`) | Centros de costo (`CostCenterId` on journal lines) | pending |
@@ -178,8 +179,8 @@ Route evidence: T1–T6 are delegated to bounded writers — the owner's directi
 
 | Spec | Proof |
 |------|-------|
-| S1 | `AccountServiceTests` (CRUD, duplicate code per company, hierarchy rule, delete guard) + `AccountsController` tests + Postgres migration check |
-| S2 | `JournalEntryServiceTests` (five invariants, one per failing case), reversal test, idempotency test |
+| S1 | `AccountServiceTests` (CRUD, duplicate code per company, hierarchy rule, delete guard) + `AccountsController` tests + Postgres migration check; **T2r**: an account with journal lines cannot be made non-postable, and the rejection changes nothing; deactivating it is allowed and its history stays |
+| S2 | `JournalEntryServiceTests` (five invariants, one per failing case), reversal test, idempotency test; **T2r**: a reversal whose account was closed afterwards still succeeds — the mirror inherits the original's validity |
 | S3 | `SaleService` completion test asserting the posted entry and the single commit; differential check that sale completion output is unchanged apart from the new entry |
 | S4 | `AccountingReportServiceTests` — balance equals the entries, zero difference, tenant isolation |
 | S5 | `AccountingReportServiceTests` — net result equals revenue minus expenses |
@@ -196,6 +197,8 @@ Commands per unit: `dotnet test Volterp.Tests --filter "FullyQualifiedName~<Area
 | 1 — stored data | migration adds a table and seeds rows | forward-only, additive: new table, `INSERT … SELECT` over existing companies; no update or delete of existing rows; `Down()` drops only what `Up()` created | migration reviewed before it runs; Postgres verification after it runs |
 | 4 — concurrency | T2/T6 | two accountants editing the same entry silently overwrite | optimistic concurrency on journal entries; stale write rejected |
 | 6 — no test would catch it | reporting endpoints | a wrong balance is invisible until a customer audits it | balance difference must be zero — asserted in tests |
+| 3 — contracts others consume | T2r | `PUT /api/accounts/{id}` and `POST /api/journal-entries/{id}/reverse` change behaviour: requests that used to succeed now fail with a clear error | the characterization net is written and green **before** any production change; differential check of every affected endpoint against the base commit; independent verifier |
+| 4 — concurrency | T2r | the guard is read-then-write and `Account` carries no concurrency token, so a posting that lands between the check and the commit re-creates the state the guard forbids (TOCTOU) | the window is one request and the database holds no lock on the flag; every write re-reads the guard, so the state converges to "closed" instead of staying open. **Recorded as a known limitation, not fixed here**: the fix is a concurrency token on `Account`, which is S7's item |
 
 ## Data & migration strategy
 
@@ -535,6 +538,8 @@ When T5 closes a period it writes a closing entry that moves the result into `30
 
 ## Pending for the next session
 
+- **T2r (chart guard + reversal path) — planned, no code written (2026-11-10).** The full plan is the T2r brief below. The unit closes two holes found by the read-only composition audit: an account that carries journal lines can be deactivated or made non-postable (there is no guard, while the delete guard exists), and the reversal never validated the accounts. The owner asked for the plan and the characterization net **before** any production code. Risk item 3 fires — two endpoints change behaviour — so an independent verifier is owed after the change's own checks. **Nothing is owed on the implementation: no code has been written.**
+
 - **T3 (automatic sale entry + stock event) — implemented, NOT committed, and NOT accepted by the owner (2026-11-07).** The implementation is in the **working tree** on top of `aef5477`: 10 modified files plus 3 new files (`SalePostingService.cs`, `ISalePostingService.cs`, `SalePostingServiceTests.cs`). It builds (`Build succeeded, 0 Error(s)`) and the focused suite is green (`FullyQualifiedName~Sale` → `Failed: 0, Passed: 115`; full suite `Failed: 0, Passed: 655`) — **verified again on 2026-11-08 after the correction below**. **It is deliberately not committed**: the owner rejected the pipeline style and the correction was not finished. What it already does: the stock moves only at the completion (the double deduction is gone), the status is a request the service owns, a completed sale is frozen, the entry posts in the same commit as the completion through `IJournalEntryService.CreateUncommittedAsync`, the posting fails closed when the chart lacks `1102`/`4011`/`2102`, and the manual journal endpoint refuses a non-`Manual` source so it cannot squat the `(CompanyId, Source, SourceId)` slot the automatic posting needs. **What is still owed, in the owner's words:** (1) no hand-rolled `Match`/`ToLeft`/`ToRight` inside a service — `EitherAsync<L,R>` has the instance method `FlatMap<T>(Func<R, Task<Either<L,T>>>)` for chaining a step that already returns an `Either`, and that is the shape the owner wants; (2) no tuples in the pipeline — it carries one thing, the entity, as `EmployeeService`, `CompanyService`, `UserService` and `ProductService` do (`ProductService.CreateAsync:42-65` is the reference: the entity travels the pipeline and the final `.Map(entity => entity.MapTo<Entity, EntityDto>())` builds the DTO); (3) **a public service method takes a DTO and returns a DTO** — `ISalePostingService.PostAsync` currently returns the domain entity `Sale` and is the only public service method in the whole Application layer that does; a **private** helper may return the entity, which is the precedent (`AccountService.EnsureParentIsValidAsync` → `Either<Error, Account>`, `JournalEntryService.StageEntryAsync` → `Either<Error, JournalEntry>`). The owner also asked for a `TryGetValue` instead of the products dictionary the helpers carry around, and **the correction must be surgical**: the owner explicitly rejected a rewrite of the whole `SaleService` ("no fue lo que te pedi").
 
   The structural reason the three rules collide, so tomorrow does not rediscover it: with `EitherWay` every failing step **replaces** the pipeline's value, so the last failing step of the sale flow — the posting — must hand the sale back for the flow to keep carrying it. A `SaleDto` return would work only if the posting also owned the entity persistence, which differs between the create path (the sale is tracked as `Added`, so `UpdateSaleAsync` must not be called on it) and the completion path (the loaded sale is untracked — `RepositoryBase.GetByCondictionsAsync` uses `AsNoTracking` — so `UpdateSaleAsync` is what persists it). The two candidate resolutions are therefore: the posting becomes private helpers of `SaleService` (the entity stays inside the service and the public contract stays DTO-in/DTO-out), or `PostAsync` keeps returning the entity and breaks rule 3. The owner has to pick.
@@ -586,6 +591,226 @@ What this forces T3 to decide (decisions, not assumptions):
 - T3 needs an explicit answer for a sale created or PUT to `Completed`, and for a deleted completed sale — the ledger would need its reversal, and today only the manual endpoint offers one (`JournalEntryService.ReverseAsync`).
 - The open T2 advisory still stands: a client may declare a non-`Manual` source and squat the `(CompanyId, Source, SourceId)` slot T3 needs.
 - T7 has no inventory dimension to hang a cost centre on, and T8 has no `JournalSource` member for an inventory adjustment, a transfer or a manual correction.
+
+## T2r brief — the chart guard and the reversal path
+
+Read this before touching the account or the journal surface. T2r closes a hole that the composition unit of 2026-11-08 (`d3c115c`) did not create and did not close: **the chart can be mutated under the ledger, and the reversal never obeyed the entry's own invariants.** The owner asked for a meticulous plan and a characterization net *before* any production code is written.
+
+### The evidence (read-only audit, 2026-11-10)
+
+- **The reversal never validated the accounts.** `git show d3c115c -- Volterp.Application/Services/JournalEntryService.cs` shows the `ReverseAsync` body unchanged except `unitOfWork.Codes` → `codes`: before the seam it did not call `FindAccountErrorAsync` either. This is a hole from `93fa5f0`, **not** a regression from `d3c115c`.
+- **The hole is reachable.** `AccountService.UpdateAsync` applies `IsPostable` and `IsActive` from the client (`UpdateAccountRequest.cs:11-12` → `Account.MapFrom` `Account.cs:33-34` → `AccountService.cs:78-84`) with **no** guard against `HasJournalLinesAsync`. The delete guard exists (`AccountService.cs:109-112`); the `IsPostable` guard does not. So an account that carries posted entries can be reclassified as a group account, and S2's invariant 4 — "every account exists in the company, is `IsPostable` and `IsActive`" — becomes false under the ledger. **Deactivating it is not part of the hole**: the owner's decision of 2026-11-10 makes `IsActive` pure eligibility, so closing an account is allowed and does not touch the ledger's validity.
+- **The consequence the plan was built to prevent.** A posted entry is never edited or deleted; the only correction is its reversal. If the reversal validated the accounts' **current** eligibility, then closing an account would tax the correction of its own history: the accountant would have to reopen the account to reverse it. The owner's decision removes that — the mirror inherits the original's validity — and the only rule left on the chart is that a posting account stays a posting account.
+- **The spec is silent.** `accounting.md:95` and `:299` list invariant 4 with no carve-out for the reversal; the reversal's own acceptance said only "creates the mirror and marks the original". The deactivate guard was never specified: S1's acceptance and the "account-delete guard S1 deferred" note (`:306-308`) cover the **delete** only.
+- **The reversal is the only unvalidated write path — proved by an independent audit (2026-11-10).** There are **four** paths that write the ledger, not three: the seam's `StageAsync` (`JournalEntryStagerService.cs:40`, called by `JournalEntryService.cs:39,:52` and `SaleService.cs:223` — all validated), `JournalEntryService.UpdateAsync` (validated at `:76`), `JournalEntryService.DeleteAsync` (`:117`, drafts only — it removes citations and asserts nothing), and `JournalEntryService.ReverseAsync` (`:144-160` — **unvalidated**). No controller and no repository writes an entry; `AccountingReportRepository` is read-only; the demo seed writes none. The rule's scope is therefore complete: **one write path, one hole.**
+
+### The rule of the unit
+
+**Rule A — a posting account that carries journal lines stays a posting account.** It cannot be made non-postable: that would say the entries it carries posted to a group account, which was never true. **It CAN be deactivated** — closing an account for new postings is an operational decision, not a rewrite of history.
+
+**Rule B — a correction is not a posting.** The reversal writes a mirror whose shape is the original's shape inverted and whose accounts are the original's accounts, and those were validated when the original was posted. The mirror therefore **inherits the original's validity**: it does not re-check the accounts' current eligibility. The delete guard and the foreign key keep those accounts alive.
+
+**The two rules are one decision, not two.** The owner's decision of 2026-11-10 settles both: *"una cuenta puede estar inactiva y no usarse más, es posible, pero su historial queda ahí, no se borra."* Closing an account must never be able to tax or block the correction of its history — and the only way to correct a posted entry is its reversal. So eligibility is **not** a validity criterion for a correction, and the chart's flags cannot be frozen either.
+
+### The decision that settled it (2026-11-10)
+
+The owner, verbatim: *"una cuenta puede estar inactiva y no usarse más, es posible, pero su historial queda ahí, no se borra."*
+
+**This resolves the fork the plan had open, and it dissolves most of the plan.** The plan was built on the opposite assumption — that deactivating an account with history must be refused, and that the reversal must therefore validate the accounts. Under the owner's rule:
+
+- **Deactivating an account with history is allowed.** `IsActive` is **eligibility**, not validity: it says "may this account receive postings today", and closing the account contradicts no past entry.
+- **The reversal does not re-check the accounts' eligibility.** If it did, correcting a closed account's history would first require reopening the account — which re-opens the very door the accountant just closed. The mirror inherits the original's validity instead (Rule B).
+- **The chart guard shrinks to one flag.** `IsPostable` is **structural identity** — "a group or a memorandum account" (`Account.cs:19`) — and flipping it on an account that carries postings would say those postings went to a group account. It stays guarded. `IsActive` does not.
+- **The delete guard is untouched and stays the only thing that protects the history from being destroyed** (`AccountService.cs:109-112` plus the `Restrict` foreign key). "No se borra" is already true, and it is already enforced.
+
+**What this means for the unit.** The original finding — "the reversal never validated the accounts" — was only a defect under the opposite assumption. Under this one the reversal's current behaviour is already correct, and the unit stops *adding* a rule and starts **pinning a decision** — the part that would otherwise be lost the first time somebody "fixes" the reversal.
+
+### The vocabulary check: there is no logical delete, and there must not be one
+
+Verified on 2026-11-10 across the whole Infrastructure layer: **`Account` has no soft delete.** There is no `IsDeleted`, `DeletedAt`, `IsArchived` or `RetiredAt` anywhere. The delete is hard, and it is protected twice: the application guard (`AccountService.cs:109-112`) gives a clean message, and the `Restrict` foreign key makes a hard delete of an account with lines physically impossible.
+
+**A logical delete must not be introduced for an account with history, and the ledger's own query says why.** `AccountingReportRepository.cs:38-39` groups the journal lines by account and then **drops every movement whose account row is missing**:
+
+    return totals
+        .Where(total => accounts.ContainsKey(total.AccountId))
+
+That filter is harmless today only because the `Restrict` foreign key makes the missing account impossible. With a logical delete it becomes the mechanism by which the trial balance **silently loses movements** — and S4 requires the balance to net to zero. A logical delete would trade a loud failure for a quiet wrong number.
+
+**What exists instead is `IsActive = false`, and it is functionally the logical delete**: it retires the account from future postings while the row and the history stay. That is why T2r matters: it does not open a third door, it **closes the second of the two that already existed**.
+
+### The three intents of "this account is finished"
+
+| What the accountant means | The right mechanism | State |
+|---|---|---|
+| "This account no longer exists" | hard delete | 🔒 already closed (the guard + the `Restrict` foreign key) |
+| "This account is retired: no new postings, but its history stays correctable" | `IsActive = false` as **pure eligibility**, with the reversal exempt from that one check | ✅ **decided 2026-11-10** — the account can be closed, and a reversal against it still succeeds |
+| "This account is retired and its structure changed" | `IsPostable = false` | 🔒 hard-guarded always: it rewrites what the account *is* |
+
+The middle row is the third way, and the criterion names it correctly: the flags are **eligibility**, not validity, and a correction is not a posting. The cost remains a second mode in the seam — and the seam's two doors (`StageAsync`, `ValidateAsync`) are exactly how the reversal would take the other one.
+
+### Binding decisions
+
+1. **The guard covers `IsPostable` only, and its predicate is a DELTA, never a state.** It fires only when the flag **changes**: `persisted == true && requested == false`. It never fires on a request that merely *carries* `false`. This is not cosmetic: `UpdateAccountRequest` defaults both flags to `true` (`UpdateAccountRequest.cs:11-12`) and `Account.MapFrom` copies them unconditionally (`Account.cs:33-34`), so a request that merely carries `false` is a normal edit of an account that is already closed — and it must keep working. **A non-postable account without journal lines stays allowed**: that is how a group or memorandum account is created and kept (`AccountServiceTests.cs:244` — "a non-postable account is a valid account of the chart; only the journal rejects it later"). **The default chart is not that evidence**: `DefaultChart.CreateFor` hardcodes `IsPostable = true, IsActive = true` (`DefaultChart.cs:33-34`), so the default chart contains no non-postable account at all.
+2. **The guard reuses the existing lookup.** `unitOfWork.HasJournalLinesAsync(companyId, account.Id, ct)` — the same call the delete guard makes (`AccountService.cs:109`). No second query shape, no new repository method, no new repository.
+3. **The reversal keeps its own validity: it does not re-check the accounts' eligibility.** `ReverseAsync` does **not** call `stager.ValidateAsync` on the mirror. The mirror's shape is the original's shape inverted and its accounts are the original's accounts, already validated when the original was posted, so re-checking their **current** eligibility would apply a rule that does not belong to a correction (Rule B). **The seam's shape does not change — no new member on `IJournalEntryStagerService`.** The reversal's own operational preconditions stay: the entry is posted, it is not already reversed, and the source slot is free (`:136-143`). **If a check is ever added to the reversal, it must run BEFORE the code is minted**: `CodeSequenceRepository.NextValueAsync` opens a database transaction when none is open (`CodeSequenceRepository.cs:16-17`) and only `UnitOfWork.CommitAsync` closes it, so a rejection placed after the mint would burn a journal code and leave the transaction open.
+4. **The dead private copy goes.** `JournalEntryService.FindAccountErrorAsync` (`:165-182`) became dead in `d3c115c` when `UpdateAsync` moved to the stager. It is deleted here: two copies of the account rule is a second source of truth that will drift.
+5. **Fail closed on the reversal.** A reversal against a non-postable, inactive or foreign account is rejected with the stager's own message, and **nothing changes**: no mirror, the original is not marked `Reversed`, no commit.
+6. **One new message.** The delete guard keeps `AccountHasJournalLinesMessage` ("The account cannot be deleted because it has journal entries."). The new rule gets its **own** message, because the accountant's fix is different — make the account active or postable again, not delete it. English, house tone, says what to fix.
+
+### What changes
+
+| File | Change |
+|---|---|
+| `Volterp.Application/Services/AccountService.cs` | `UpdateAsync` rejects turning `IsPostable` off on an account that carries journal lines |
+| `Volterp.Application/Helpers/Constants.cs` | one new message |
+| `Volterp.Application/Services/JournalEntryService.cs` | the dead `FindAccountErrorAsync` is deleted — **nothing else changes**: the reversal keeps its behaviour by decision, and the seam is not touched |
+| `Volterp.Tests/Services/AccountServiceTests.cs` | the guard's case and the decision's pins |
+| `Volterp.Tests/Services/JournalEntryServiceTests.cs` | the reversal's pins |
+
+Nothing else. **No migration, no entity change, no new endpoint, no new repository method, no change to `IJournalEntryStagerService`, and no change to the shared contracts** (`Error`, `ErrorResponse`, `BaseController`, the exception middleware, `RepositoryBase`).
+
+### Test hardness — the order of work
+
+This is the part the owner asked for: the existing code is safeguarded **before** it is touched.
+
+**Phase 0 — baseline.** Record HEAD, `git status` and the full suite result before any edit. If the suite is not green, stop: that result is the reference for every later comparison. Scratch state lives outside the worktree (`$env:TEMP\volterp-t2r-<random>`), never in the repo, never committed. The owner's live Rider debug session locks `Volterp.Api\bin\Debug\net10.0\*.dll`, so a Debug build redirects `BaseOutputPath` outside the workspace (`-p:BaseOutputPath=<temp>\bin\`) instead of touching the process.
+
+**Phase 0b — the data probe, and what it cannot tell us.** Probed the local Postgres (`volterp-db`) on 2026-11-10:
+
+    JournalEntries 0 · JournalLines 0 · Accounts 48 · Companies 6
+    accounts that are inactive or non-postable: 0
+    journal lines carrying a negative amount: 0
+
+**The 48 accounts are exactly the seed**: 6 companies × the 8 accounts of `DefaultChart` (`DefaultChart.cs:10-20`), written by the migration and by the runtime seeding. **The ledger has never been used.** So the probe carries **no signal about real data**: it does not prove the blast radius on a production ledger, and there is nothing to repair. Two consequences: (1) the "already inactive with journal lines" and "legacy negative line" states are **not data problems but API-behaviour problems**, which is exactly why the delta predicate is the right fix instead of a repair script; (2) **this is the cheapest moment to ship this rule** — the chart holds only default accounts and the journal is empty, so the behaviour change lands on nothing and no reconciliation is owed. Once real postings exist, the same change carries a data-dependent cost, and the delta predicate stops being an elegance and starts being the thing that keeps a row editable.
+
+**Phase 1 — characterization, before any production change.** These pin the behaviour that must NOT move, and they must pass against the **unmodified** code:
+
+| ID | Pins | Where it lives |
+|---|---|---|
+| C1 | an account **without** journal lines can still be deactivated and made non-postable, and the change persists (the false-positive net) | `AccountServiceTests.cs:274` already toggles both flags off; it stays green because `HasJournalLinesAsync` is unstubbed and Moq's loose default for `Task<bool>` is `false` (proved in-repo at `AccountServiceTests.cs:397`) |
+| C2 | an account **with** journal lines still accepts a change of `Name`/`Notes`/`Code`/`ParentId` (the guard is narrow) | **written in this unit**: `AccountServiceTests.UpdateAsync_OfAnAccountWithJournalLines_ChangesItsNameAndKeepsItsFlags` |
+| C3 | the delete guard still rejects deleting an account with journal lines | `JournalEntryServiceTests.cs:956` |
+| C4 | creating an account with `IsPostable=false` succeeds | `AccountServiceTests.cs:244` — already pinned. (The "rename an account that is already non-postable" half moved to R6, which is the stronger version: that account carries journal lines) |
+| C5 | the seam's characterization net stays green: the update path's account checks (not postable / not active), the unbalanced entry, the order of the errors, the sale with the real staging | `JournalEntryServiceTests.cs:679,714,749,777` + `SaleServiceTests.cs:2307` |
+| C6 | the reversal's existing tests stay green: mirror created, original marked `Reversed`, `ReversesEntryId`, reversal-twice rejected, draft rejected, a sale-sourced entry not blocked by the manual-source guard | `JournalEntryServiceTests.cs:523,814,851,874,902` |
+| C7 | the sale still posts its entry in the same commit (`FullyQualifiedName~Sale`) — the stager's other caller | `SaleServiceTests.cs:2010,2146` |
+
+**A characterization claim with no test is not a net.** C2 had no test behind it: it is written in this unit, before any production change, and it passes against the unmodified code.
+
+**Phase 2 — RED, one test per new rule, and PIN, one test per decision.** Through the public interface, asserting the returned value, the exact message, and that a rejected request changes nothing (`Times.Never` on add and commit):
+
+| ID | Kind | Rule | Test written |
+|---|---|---|---|
+| R1 | **RED** | an account that carries journal lines cannot be made **non-postable**; nothing is written, nothing is committed | `AccountServiceTests.UpdateAsync_OfAnAccountWithJournalLines_CannotBeMadeNonPostable` |
+| R2 | PIN | an account that carries journal lines **can be deactivated**, and the change persists — the owner's decision, pinned | `AccountServiceTests.UpdateAsync_OfAnAccountWithJournalLines_CanBeDeactivated` |
+| R3 | PIN | ~~an account that carries journal lines still accepts a change of `Name`/`Notes`/`Code`/`ParentId`~~ — **merged into C2**: one test, one reason, no duplication | — |
+| R4 | PIN | reversing a posted entry whose account was **deactivated afterwards** still succeeds: the mirror is written, the original is marked `Reversed`, one commit — the owner's decision, pinned. **This is the test that stops the next "fix" from taxing the correction of a closed account's history** | `JournalEntryServiceTests.ReverseAsync_OfAnEntryWhoseAccountWasDeactivatedAfterwards_StillReversesTheEntry` |
+| R5 | PIN | reversing a posted entry whose account was made non-postable (reachable only by mutating the row, because R1 forbids it) still succeeds — the mirror inherits the original's validity | `JournalEntryServiceTests.ReverseAsync_OfAnEntryWhoseAccountIsNotPostable_StillReversesTheEntry` |
+| R6 | PIN | an account that carries journal lines and is **already** non-postable can still be edited, keeping the flag — the **delta** predicate, the test that tells a delta apart from a state predicate | `AccountServiceTests.UpdateAsync_OfAnAccountWithJournalLinesThatIsAlreadyNonPostable_ChangesItsName` |
+
+**Only R1 is a new rule; R2–R5 already hold today and are written to keep holding.** That is the whole shape of this unit after the owner's decision: one new rule, and four pins that make the decision survive whoever touches this code next. R2–R5 are written in the same RED-then-GREEN discipline: they fail if the implementation drifts from the decision, and the mutation proof below proves they can fail at all.
+
+**The mirror of a legacy entry carrying a negative amount** is a case the unit does not model: `ValidateAsync` rejects negatives (`JournalEntryStagerService.cs:51-52`) and the code before `eec3044` accepted `Debit = -100 / Credit = 100` (`accounting.md:565`). The mirror of such an entry carries the negative further; the probe in Phase 0b found **zero** such lines, so there is nothing to repair, and the case is recorded so a future import is not surprised.
+
+**The setup problem R4 and R5 have to solve.** Once R1 exists, an account that carries journal lines cannot be made non-postable through the API — which is the whole point. So R5 must build that state **directly in the database** (the test mutates the row), simulating a legacy row or a write that bypassed the service. That is the honest test: it is exactly the residual case the guard cannot prevent.
+
+**Phase 3 — mutation proof.** A test that never fails proves nothing. Each rule is broken on purpose, and the expected set must fail and no other. **Six mutations, run and observed:**
+
+| Mutation | Expected to fail | Observed | Verdict |
+|---|---|---|---|
+| M1 the guard is removed | R1 | 1 — `CannotBeMadeNonPostable` | OK |
+| M2 the predicate becomes a **state** (`projected.IsPostable`) | R6 | 1 — `ThatIsAlreadyNonPostable_ChangesItsName` | OK |
+| M3 the condition is inverted | R1, R2, C2 | 3 — `CannotBeMadeNonPostable`, `CanBeDeactivated`, `ChangesItsNameAndKeepsItsFlags` | OK |
+| M4 the guard rejects every update of an account that carries journal lines | C1, R2, C2, R6 | **5** — the two **pre-existing** account tests (`TogglingIsActiveAndIsPostable`, `CopiesEveryChartFieldOfTheRequest`) plus `CanBeDeactivated`, `ChangesItsNameAndKeepsItsFlags`, `ThatIsAlreadyNonPostable` | broader than planned — see below |
+| M5 the guard also covers `IsActive` — **the original proposal** | R2 | 1 — `CanBeDeactivated` | OK |
+| M6 the reversal starts validating the accounts' eligibility — the "fix" the owner's decision forbids | R4, R5 | 2 — the two reversal pins | OK |
+
+"Exactly the expected tests fall, and no other" is the pass condition — the same bar the e-CF unit set: twelve tests validated by breaking the implementation on purpose. **M6 is the one nobody would write today, and it is the one the decision needs**: it is the regression net against a future "fix" that would tax the correction of a closed account's history. **M5 is the original proposal itself**, and R2 catches it: the decision is pinned against the rule this plan originally carried.
+
+**Every one of the six new tests fails under at least one mutation** — no test is anemic. M4 came out wider than the plan predicted, and that is a stronger result than was asked for: the suite that already existed was **already** pinning that the guard must be narrow.
+
+**Phase 4 — differential check.** For every endpoint that shares the changed code, the same request is replayed against the base commit and against the change, and the status and the body are compared:
+
+    PUT    /api/accounts/{id}              → identical on the paths that stay legal
+    DELETE /api/accounts/{id}              → identical
+    POST   /api/journal-entries            → identical
+    PUT    /api/journal-entries/{id}       → identical
+    POST   /api/sales/{id}/complete        → identical
+    POST   /api/journal-entries/{id}/reverse → identical on the success path; different only on the cases the new rules reject
+
+The base copy lives in a scratch directory outside the workspace: `git archive d3c115c` extracted into `$env:TEMP\volterp-t2r-<random>\base`, never committed and never read as a test fixture. **Not `git worktree add`** — that writes `.git/worktrees/` inside the repository and contradicts Phase 0's own "never in the repo".
+
+**Phase 5 — the implementation.** Only after Phases 0–4 are green. Three edits, listed above. Nothing else changes.
+
+**Phase 6 — verification.**
+
+    dotnet test Volterp.Tests -c Release --filter "FullyQualifiedName~Account"
+    dotnet test Volterp.Tests -c Release --filter "FullyQualifiedName~Journal"
+    dotnet test Volterp.Tests -c Release
+    dotnet build Volterp.slnx -c Release
+
+No migration: `dotnet ef migrations has-pending-model-changes --startup-project Volterp.Api --configuration Release --no-build` must still report no changes. **Release, not Debug**: the owner's Rider session holds the Debug output, and the unit never builds Debug into the workspace.
+
+**Phase 7 — the independent verifier.** Risk item 3 fires (the public behaviour of two endpoints changes), so one independent verifier runs **after** the change's own checks. It gets this brief, the baseline commit (`d3c115c`) and the probe command forms, and it works in a fresh scratch copy under the system temp directory.
+
+**Phase 8 — the native review.** After the work-unit commit: `gentle-ai review assess --base-ref <last reviewed boundary> --committed-only --json`. The seam slice was `medium` / `under_budget`; this unit may reach the budget. The lenses are `risk` (a mistake corrupts the ledger irreversibly) and `reliability` (it changes observable behaviour that tests must pin). The candidate is the work-unit commit, never the branch.
+
+### Execution evidence (2026-11-10)
+
+**Phase 0 — baseline.** HEAD `d3c115c`; the working tree carried only the owner's own files. Full suite in Release: **692/692 green**. Every run is `-c Release` because the owner's live Rider session holds the Debug output.
+
+**Phase 0b — the data probe.** The local Postgres holds only the seed: 48 accounts for 6 companies (6 × the 8 of `DefaultChart`), **zero** journal entries, **zero** journal lines, zero accounts inactive or non-postable, zero lines with a negative amount. It carries no signal about real data.
+
+**Phase 1 — characterization against the unmodified code.** C1–C7 are green before any production change. C1, C3, C4, C5, C6 and C7 were already in the suite and stayed green; **C2 was written in this unit** and is green against the unmodified code.
+
+**Phase 2 — RED.** With the six new tests written and the production code untouched: **Failed 1, Passed 66**. The single failure is `UpdateAsync_OfAnAccountWithJournalLines_CannotBeMadeNonPostable` — the only test that carries a new rule. The other five are pins: they pass before and after, and that is exactly their purpose.
+
+**Phase 5 — the implementation.** Three edits: the guard in `AccountService.UpdateAsync` (a new `EnsurePostableIsKeptAsync`), one new message in `Constants.cs`, and the dead `FindAccountErrorAsync` deleted from `JournalEntryService`. **The seam is not touched.**
+
+**Phase 6 — GREEN.** Focused (`AccountServiceTests` + `JournalEntryServiceTests`): **67/67**. Full suite: **698/698** — the baseline was 692, so exactly the six new tests and no regression.
+
+**Phase 3 — the mutation proof.** Six mutations, each applied to the tree, run, and then restored byte-for-byte. Five matched the expected set exactly; M4 was broader than planned and broke two pre-existing tests as well.
+
+**Phase 4 — the differential check.** A temporary probe (written, run and removed — never committed) replayed a **38-cell matrix** against the base commit `d3c115c` and against the change: the update path over (persisted postable × persisted active × requested postable × requested active × has lines), the delete path, and the reversal over (account postable × account active). **38 lines compared, 4 differ**, and the 4 are exactly the requested quadrant — persisted postable, requested non-postable, the account carries journal lines. Everything else is identical: deactivating an account with journal lines stays allowed, an account that is already non-postable stays editable, the delete path is untouched, and **the four reversal cells are identical** — deleting the dead method changed nothing.
+
+### Out of scope — found by the same audit, not touched here
+
+- `Product.Stock` has three writers with different semantics: `ProductService.cs:96` sets it absolutely from the client, `SaleService.cs:331-335` moves it as a delta, `PurchaseService.cs:59-63` and `:99-110` also move it as a delta with `allowNegative:true`.
+- `Purchase.Status` and `Purchase.Total` come from the client (`PurchaseService.cs:116-117`); `Purchase.Total` is never recomputed and `Purchase.Complete`/`Cancel`/`AddItem`/`RemoveItem` (`Purchase.cs:29-77`) are dead code. Purchases also post no entry.
+- `User.ChangeRole` and `Client.UpdateEmail` are bypassed by direct assignment (`UserService.cs:103`, `ClientService.cs:89`).
+- `IElectronicInvoiceSequenceRepository` is exposed on `IUnitOfWork.cs:17` with no consumer.
+- `ServiceExtensions.cs:39,42` are the two `AddScoped` registrations the container needs — they are **not** a leak. The real leak is `IUnitOfWork.Codes`, which exposes a *service* through a member the convention reserves for repositories (the ownership question deferred at L48).
+
+### Forward notes — the units that land after this one
+
+- **T5 (closing entries) must post through the seam.** The closing entry is a new journal entry, and T5's reopen may use the reversal. Neither is broken by this unit, but if T5 writes an entry by any path other than `IJournalEntryStagerService.StageAsync`, it undoes "one rule, one owner" the next unit over. T5 has no brief yet; this note is the constraint it inherits.
+- **T7 (cost centres) introduces a second entity with eligibility flags.** `CostCenter` will need its own version of this rule, and the reversal's validation will have to decide whether a cost centre is checked the way an account is.
+- **T3r touches the sale, which is C7's subject.** When T3r lands, C7 must be re-run: it is the test that pins the stager's other caller.
+
+### The adversarial audit of this plan (2026-11-10)
+
+The plan was audited by an independent read-only verifier, asked to find flaws rather than to confirm it. It returned **NOT SOUND** with five blockers. All five are closed, and the corrections are folded into the text above:
+
+| # | Blocker | Correction |
+|---|---|---|
+| B1 | the guard's predicate was never stated, and the "requested state" reading would have **frozen** any account that carries journal lines and is already inactive — a state one PUT can produce today | the predicate is now the **delta** (`persisted == true && requested == false`); binding decision 1 |
+| B2 | the plan claimed "the default chart's group accounts prove that is legitimate" — **false**: `DefaultChart.CreateFor` hardcodes both flags `true` | the claim is replaced by the real evidence (`AccountServiceTests.cs:244`); the default chart is explicitly stated as *not* being that evidence |
+| B3 | the reversal's validation had no position, and the wrong one leaks a Postgres transaction and burns a journal code | binding decision 3 now fixes the order: validate **before** the code is minted |
+| B4 | two characterization claims (C2, half of C4) had **no test** behind them | the C table now names the file and line of every existing test and marks the unpinned ones as to be written |
+| B5 | `git worktree add` writes `.git/worktrees/` inside the repository, contradicting Phase 0 | Phase 4 uses `git archive` into the scratch directory |
+
+The audit also corrected four things that did not block: the ledger has **four** write paths, not three (the draft delete included); Risk **item 4** (the read-then-write window on a row with no concurrency token) was missing from the register and is now recorded as a known limitation; the `dotnet ef` command was missing its `--startup-project` / `--configuration` / `--no-build` flags; and the `ServiceExtensions.cs:39,42` registrations were called a leak when they are required wiring. **The two rules and their ordering survived the audit unchanged.** What changed is the precision with which they are specified — which is exactly what an audit is for.
+
+### Allowed edit surfaces
+
+    Volterp.Application/Services/AccountService.cs
+    Volterp.Application/Services/JournalEntryService.cs
+    Volterp.Application/Helpers/Constants.cs
+    Volterp.Tests/Services/AccountServiceTests.cs
+    Volterp.Tests/Services/JournalEntryServiceTests.cs
+    odd/tasks/accounting.md
+
+Read-only: `IJournalEntryStagerService`, `JournalEntryStagerService`, `IUnitOfWork`, `UnitOfWork`, `Account`, `JournalEntry`, the repositories, `Error`, `ErrorResponse`, `BaseController`, the exception middleware, `RepositoryBase`, the migrations.
 
 ## Log
 
@@ -917,5 +1142,65 @@ Decisions taken on 2026-11-08 (the session that closed the composition unit):
 - **The journal's repository was validated and it was not the answer** (L55). `IJournalEntryRepository` is CRUD over the entity and `JournalEntry` carried no rules, so moving the staging there would have put business rules in the data layer. The repository is what the seam writes through (`unitOfWork.JournalEntries.AddEntryAsync`).
 - **Five characterization tests were written before the seam** (L60): the update path's account checks (not postable, not active), the unbalanced entry, the order of the errors (the rules of the entry before the accounts) and the sale with the real staging (a non-postable account leaves the sale Pending, writes no entry and does not commit). They pass on the unmodified code and they pass after the extraction: **96/96** on the journal + sale suites and **765/765** on the whole solution.
 - **What is still open:** the stager has no test file of its own — its behaviour is covered through the two public faces (the journal service and the sale). The `IUnitOfWork` still exposes `ICodeSequenceRepository CodeSequences`, and the accounting-report and dashboard consumers still answer with DTOs from "repositories" (the ownership question deferred at L48).
+
+L65 (2026-11-10, verbatim): "ahora quiero que verifiques sino hay otros servicios que tengan la misma situacion que el JournalEntryService que corregimos?"
+
+L66 (2026-11-10, verbatim): "Antes de aplicar la recomendacion que es valida, haz un plan minucioso para avalar la misma y antes de aplicar el codigo vamos a lo seguro con nuestro test hardness para salvaguardar mi codigo"
+
+Decisions taken on 2026-11-10 (the session that audited the composition and planned T2r):
+
+- **The composition rule held; the symptom behind it did not.** The audit found **zero** service-to-service edges outside the two approved collaborators: `ICodeGeneratorService` (11 injection sites) and `IJournalEntryStagerService` (`JournalEntryService.cs:11`, `SaleService.cs:14`). `IServiceManager` exposes 15 services and neither collaborator is among them, and all 17 controllers reach a service only through `IServiceManager`. `AccountingTransactionService` (the legacy T8 surface) is clean: it never touches the journal tables and duplicates no rule.
+- **The reversal never validated the accounts, and the seam did not break it.** `git show d3c115c -- Volterp.Application/Services/JournalEntryService.cs` shows the `ReverseAsync` body unchanged except `unitOfWork.Codes` → `codes`: before the seam it did not call `FindAccountErrorAsync` either. The hole dates from `93fa5f0`. The seam left it exactly as it was.
+- **The root cause is the missing deactivate guard, not the reversal.** `AccountService.UpdateAsync` applies `IsPostable` and `IsActive` from the client with no guard against `HasJournalLinesAsync`; the delete guard exists (`:109-112`) and the deactivate guard does not. So the chart can be mutated under the ledger, S2's invariant 4 becomes false, and a posted entry can end up uncorrectable — its only correction is the reversal.
+- **The journal service stays the owner of the journal; the stager stays a seam** (L65, owner's words): *"the main service is JournalEntryService; the stager was born as a seam so the sales could stage"*. So the reversal validates through the stager's shared rule, exactly as the update path does (`JournalEntryService.cs:76`), and `IJournalEntryStagerService` does **not** grow a member. The dead `FindAccountErrorAsync` (`:165-182`), a leftover of `d3c115c`, is deleted.
+- **The plan comes before the code** (L66). The owner asked for a meticulous plan and for the test hardness to protect the existing code before anything is applied. T2r therefore runs: baseline → characterization (green on the unmodified code) → RED per rule → a mutation proof → a differential check against the base commit → the implementation → the focused suite, the full suite, the independent verifier (Risk item 3) and the native review.
+- **Found by the same audit and left out of scope:** three writers of `Product.Stock` with different semantics, the client-owned `Purchase.Status`/`Purchase.Total` with its dead entity methods and its missing journal posting, the bypassed `User.ChangeRole` and `Client.UpdateEmail`, the dead `IElectronicInvoiceSequenceRepository`, and the latent DI leak in `ServiceExtensions.cs:39,42`. Each one is its own unit.
+
+L67 (2026-11-10, verbatim): "y que scope abarca la misma explicame con un ejemplo"
+
+L68 (2026-11-10, verbatim): "Ok entiendo por ejemplo cuentas que no se estan usando y tienen registros de movimientos no se pueden eliminar porque es data historica"
+
+L69 (2026-11-10, verbatim): "osea entonces que los metodos de borrado fuerte o logico quedarian fuera?"
+
+Decisions taken on 2026-11-10 (the criterion, its scope and the vocabulary check):
+
+- **The criterion behind T2r: a recorded fact is not invalidated by editing the present.** Three layers: (1) *the past is immutable* — a recorded fact is compensated, never rewritten; this is the reason Draft/Posted exists (a draft is judged by today's rules, a posted entry is frozen history); (2) *one field, one meaning* — `IsPostable`/`IsActive` are **eligibility**, not validity, and letting a field serve both roles is what produces retroactivity (the classic bitemporal problem: valid time vs transaction time); (3) *one rule, one owner, and the caller does not pick the path* — a rule that can be bypassed is not a rule, which is exactly how `ValidateAsync`/`StageAsync` became two doors.
+- **The scope of the criterion:** it covers every artifact that, once cited by a record, turns its current state into a past fact — and nothing else, because there is no fact to preserve. The decision question is *"can a record cite this value as evidence that something happened?"* `Account.IsActive` is inside (an entry cites it); `Company.Address` is outside (nothing cites it). The codebase already applies the rule twice: `Sale.ReceptorTaxId` is a **copy** of `Client.TaxId`, and the draft/posted split is the rule with its boundary drawn.
+- **The order guard-first is forced, not chosen.** The flags mean "eligibility for new postings" (they are read by nothing else: neither the reports nor the dashboard filter on them). An entry is a historical fact judged by the rules of its moment; the reversal **writes a new entry today**, so it is judged by today's eligibility. If the chart can change, a past entry's only correction can be blocked forever. The guard freezes the chart, and only then the reversal can validate without becoming a revolving door.
+- **The plan had one weakness, now corrected: `IsPostable` and `IsActive` are not the same kind of field.** `IsPostable` is **structural identity** (`Account.cs:19`: "a group or a memorandum account"); flipping it on an existing account rewrites *what the account is*, retroactively, for every entry citing it — hard-guarded, always. `IsActive` is **eligibility** and may legitimately be pure, with the reversal exempt from that one check. Binding decision 1 now says so, and the test plan's R3/R4 carry the difference.
+- **There is no logical delete in this repo, and there must not be one.** Verified across Infrastructure: no `IsDeleted`, `DeletedAt`, `IsArchived` or `RetiredAt`. The account delete is hard, protected by the application guard *and* by the `Restrict` foreign key. A logical delete would turn `AccountingReportRepository.cs:38-39` — which drops every movement whose account row is missing — into the mechanism by which the trial balance silently loses movements, and S4 requires the balance to net to zero. `IsActive = false` is what plays the logical-delete role today, which is why T2r closes the second of the two doors that already existed, not a new one.
+- **The three intents of "this account is finished"**: "it no longer exists" → hard delete (already closed); "it is retired, no new postings, history stays correctable" → `IsActive` as pure eligibility with the reversal exempt (the fork); "its structure changed" → `IsPostable` (hard-guarded).
+
+L70 (2026-11-10, verbatim): "haz una ultima auditoria para que vallamos con el plan si es para mejorar, pero se objetivo y mira bien el scope"
+
+L71 (2026-11-10, verbatim): "Lo que esta en la db es data seed"
+
+L72 (2026-11-10, verbatim): "realmente no es data real"
+
+Decisions taken on 2026-11-10 (the adversarial audit of the T2r plan):
+
+- **The plan was audited adversarially and came back NOT SOUND with five blockers; all five are closed.** The verifier was asked to find flaws, not to confirm. The two rules and their ordering survived unchanged; what changed is the precision of the specification: the predicate is a **delta** (a state predicate would have frozen rows that one PUT can produce today), the reversal validates **before** the code is minted (a rejection after the mint burns a journal code and leaks the transaction `CodeSequenceRepository` opens at `CodeSequenceRepository.cs:16-17`), two characterization claims had no test behind them and are now marked to be written, and the differential check no longer uses `git worktree add`, which writes `.git/worktrees/` inside the repository.
+- **The owner caught a false claim of mine**: the default chart does **not** contain non-postable accounts — `DefaultChart.CreateFor` hardcodes `IsPostable = true, IsActive = true` (`DefaultChart.cs:33-34`) — so "the default chart's group accounts prove that is legitimate" was wrong. The real evidence is `AccountServiceTests.cs:244`.
+- **The local database carries no signal about real data.** The probe returned 48 accounts for 6 companies: exactly 6 × the 8 accounts of the default chart, seeded by the migration and by the runtime seeding, with **zero** journal entries and **zero** journal lines (`accounting.md:558` already recorded both tables as empty). So there is nothing to repair, and the two legacy states the plan worried about are **API-behaviour problems, not data problems** — which is why the delta predicate is the right fix instead of a repair script. It also means this is the cheapest moment to ship the rule: once real postings exist, the same change carries a data-dependent cost.
+- **The rule's scope is complete: one write path, one hole.** An independent audit enumerated every path that writes the ledger — the seam's `StageAsync`, `JournalEntryService.UpdateAsync` (validated), `JournalEntryService.DeleteAsync` (drafts only) and `JournalEntryService.ReverseAsync` (unvalidated). No controller and no repository writes an entry. The reversal is the only one.
+- **Two things the plan now says that it did not before**: Risk **item 4** (the guard is read-then-write and `Account` has no concurrency token, so a posting landing between the check and the commit re-creates the forbidden state — recorded as a known limitation, its fix being S7's token), and the forward notes that **T5 must post its closing entry through the seam** and that **T7's cost centre will need its own version of this rule**.
+
+L73 (2026-11-10, verbatim): "a eso es que te refieres exactamente?o plantea un ejemplo claro"
+
+L74 (2026-11-10, verbatim): "osea una cuenta puede estar inactiva y no usarse mas es posible pero su historial queda ahi no se borra"
+
+L75 (2026-11-10, verbatim): "pero champ estas editando antes de responder"
+
+L76 (2026-11-10, verbatim): "te pregunte en esencia cual es el punto"
+
+L77 (2026-11-10, verbatim): "es lo que creo"
+
+Decisions taken on 2026-11-10 (the owner's decision closes the fork, and the plan is rewritten around it):
+
+- **The owner settled it: an account CAN be deactivated and no longer used; its history stays and is not deleted.** Verbatim: *"una cuenta puede estar inactiva y no usarse más es posible pero su historial queda ahí, no se borra"*. `IsActive` is **eligibility**, not validity: it says "may this account receive postings today", and closing the account contradicts no past entry.
+- **The two rules were one decision, and the decision dissolves most of the plan.** The plan assumed the opposite — that deactivating an account with history must be refused and that the reversal must therefore validate the accounts. Under the owner's rule, **the reversal must not re-check the accounts' eligibility**: if it did, correcting a closed account's history would first require reopening the account, which re-opens the very door the accountant just closed. The mirror inherits the original's validity instead. **The original finding — "the reversal never validated the accounts" — was only a defect under the opposite assumption.**
+- **The chart guard shrinks to one flag.** `IsPostable` is **structural identity** ("a group or a memorandum account", `Account.cs:19`): flipping it on an account that carries postings would say those postings went to a group account, so it stays guarded. `IsActive` does not. The delete guard is untouched and remains the only thing that stops the history from being destroyed.
+- **The unit is now one new rule and four pins.** R1 (an account with journal lines cannot be made non-postable) is the only RED. R2–R5 pin the decision: deactivating an account with history is allowed, editing it is allowed, and **a reversal of an entry whose account was closed afterwards still succeeds**. The mutation proof includes M3 — *the reversal starts validating the accounts' eligibility* — which nobody would write today and which is exactly the regression the decision must prevent.
+- **One precision the owner confirmed:** an inactive account can still be used **for the correction of its own history**, not for new postings. The stager keeps rejecting new entries against an inactive account; otherwise closing an account would close nothing.
 
 

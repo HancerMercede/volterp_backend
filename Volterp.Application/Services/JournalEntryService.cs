@@ -161,23 +161,4 @@ public class JournalEntryService(IUnitOfWork unitOfWork, IJournalEntryStagerServ
             .Map(entry => entry.MapTo<JournalEntry, JournalEntryDto>())
             .Run();
     }
-
-    private async Task<Error?> FindAccountErrorAsync(JournalEntry entry, Guid companyId, CancellationToken ct)
-    {
-        foreach (var accountId in entry.Lines.Select(line => line.AccountId).Distinct())
-        {
-            var account = await unitOfWork.Accounts.GetByIdAsync(accountId, ct);
-
-            if (account is null || account.CompanyId != companyId)
-                return new Error(Constants.JournalAccountNotFoundMessage);
-
-            if (!account.IsPostable)
-                return new Error(string.Format(Constants.JournalAccountNotPostableMessage, account.Code));
-
-            if (!account.IsActive)
-                return new Error(string.Format(Constants.JournalAccountNotActiveMessage, account.Code));
-        }
-
-        return null;
-    }
 }
