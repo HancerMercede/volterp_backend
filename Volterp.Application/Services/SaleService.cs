@@ -92,7 +92,7 @@ public class SaleService(IUnitOfWork unitOfWork, IJournalEntryStagerService stag
             .FlatMap(async sale => await CompleteAsync(sale!, companyId, userId, ct))
             .FlatMap(async sale =>
             {
-                // The loaded sale is untracked: the update is what persists it.
+                // The sale arrives tracked: marking the root is what persists it.
                 await unitOfWork.Sales.UpdateSaleAsync(sale, ct);
                 await unitOfWork.CommitAsync(ct);
                 return sale;

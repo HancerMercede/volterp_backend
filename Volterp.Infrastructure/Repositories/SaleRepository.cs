@@ -8,11 +8,12 @@ namespace Volterp.Infrastructure.Repositories;
 
 public class SaleRepository(VolterpDbContext context) : RepositoryBase<Sale>(context), ISaleRepository
 {
+    /// <summary>The sale arrives tracked: the change tracker knows which lines went and which arrived.</summary>
     public async Task<Sale?> GetSaleByIdAsync(Guid id, CancellationToken ct = default)
-        => await GetByCondictionsAsync(s => s.Id == id,ct,
-            s => s
-                .Include(i => i.Items)
-                .Include(i => i.Company));
+        => await context.Sales
+            .Include(s => s.Items)
+            .Include(s => s.Company)
+            .FirstOrDefaultAsync(s => s.Id == id, ct);
 
 
     public async Task<PagedResult<Sale>> GetAllSalesAsync(int pageNumber, int pageSize,
@@ -33,8 +34,11 @@ public class SaleRepository(VolterpDbContext context) : RepositoryBase<Sale>(con
         return sale;
     }
 
-    public async Task UpdateSaleAsync(Sale sale, CancellationToken ct = default)
-        => await UpdateAsync(sale, ct);
+    public Task UpdateSaleAsync(Sale sale, CancellationToken ct = default)
+    {
+        context.Entry(sale).State = EntityState.Modified;
+        return Task.CompletedTask;
+    }
 
     public async Task DeleteSaleAsync(Guid id, CancellationToken ct = default)
     {
