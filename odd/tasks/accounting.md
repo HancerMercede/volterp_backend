@@ -143,6 +143,22 @@ A closed period accepts no new entries; the closing entry moves the result into 
 - **Observability:** posting failures are recorded through `IExceptionLogStore` (available in DI, unused by services today).
 - **Documentation:** README API table updated with the new endpoints.
 
+### S8 — "anular una venta completada"
+
+> verbatim: `"champ en el backend implementamos una regla para cuando una venta es completada no se pueda borrar [Image 1] pero basicamente si yo la quiero borrar debe permitir no un borrado duro sino un borrado logico porque basicamente esto puede servir como cancelar la venta supongamos que un cliente hace una devolucion debemos permitir borrar esa venta como un softdelete y que los items de dicha venta vuelvan al inventario en dado caso"`
+
+> decision (verbatim): `"Agreguemos un nuevo endpoint pero haz un plan detallado tdd para eso, sigue el patron del codigo lee el template como estan estructura mi codigo nada que no siga los lineamientos 0 ia slop"`
+
+- The rule that exists today — *"A completed sale cannot be deleted because it has a posted journal entry."* — is **correct and stays**: a posted journal entry is never deleted, it is reversed (S2). What changes is that the annulment has a path.
+- The annulment of a **completed** sale is a **void**: it reverses the posted entry, returns the items to the inventory, and marks the sale as voided — in **one commit**, fail-closed, exactly like the completion (S3).
+- It is a **new endpoint**. `DELETE /api/sales/{id}` keeps its contract: it hard-deletes a **pending** sale and leaves the stock alone, because a pending sale holds none. The two verbs answer two different questions — "this never happened" and "it happened and was undone".
+- The vocabulary is the repo's own: `SaleStatus.Voided`, `Sale.Void()`, `Sale.VoidReason`, `Sale.VoidedBy`, `Sale.VoidedAt` (`odd/tasks/roles-permissions.md:175`).
+- The void requires a **reason** and records the **actor**.
+- A voided sale stays **visible** in the sales list; it leaves the revenue, the chart and the category breakdown by itself, because those already filter on `Status == Completed`.
+- This is **not the credit note**. `EcfDocumentType.CreditNote = 34` is a fiscal type with no entity, no service and no endpoint (S3). A void annuls the sale inside the ledger; the credit note is the fiscal document issued to the customer, and it stays out of scope.
+
+**Acceptance:** voiding a completed sale reverses its entry, returns its items to the inventory, marks it `Voided` with the reason and the actor, and writes all three in one commit; voiding a pending sale is refused and points at `DELETE`; voiding an already voided sale is refused; voiding without a reason is refused; a void whose reversal cannot be staged writes nothing; a void whose sale carries a product that no longer exists writes nothing; `DELETE /api/sales/{id}` on a pending sale behaves exactly as before; `POST /api/journal-entries/{id}/reverse` behaves exactly as before.
+
 ## Quality gates — definition of done for this feature
 
 - [ ] Every spec above has at least one test that goes through the public interface.
@@ -164,12 +180,13 @@ A closed period accepts no new entries; the closing entry moves the result into 
 | T3 | S3 | delegated | Automatic entries from sales: posting service, hook inside `CompleteSaleAsync` (same commit), idempotency, fail-closed behaviour, diagnostics record, tests | done — `3708749`. The posting is a **private helper** of `SaleService` (`PostEntryAsync` + `ResolveAccount(s)Async` + `ResolveTaxAccountAsync` + `BuildEntryRequest`), not a public service: the entity never leaves the service and the pipeline carries no tuple. The entry is **staged before** the stock moves and before the status flips, so a sale whose entry cannot post stays `Pending` with the stock intact (fail-closed). Idempotency on `(CompanyId, Source, SourceId)`; the manual endpoint refuses a non-`Manual` source. `FullyQualifiedName~Sale` → 115/115; suite 655/655. The orphaned public `SalePostingService` and its interface/tests were deleted (never wired in DI) |
 | T4a | S4 | inline (parent) — a deviation, corrected 2026-11-08 | Balance (trial balance): `AccountingReportService` + `AccountingReportRepository` + `GET api/accounting-reports/balance` — per account over a required period, posted entries only, tenant-scoped, tests | done — `c001ed1`; RED→GREEN observed; 15 new tests; 670/670 green; no migration |
 | T4b | S5 | delegated (`gentle-ai-worker`) | Estado de resultados: `GET api/accounting-reports/income-statement` — income and expense accounts of the same period, net result, tenant-scoped, tests | done — `6cb781d`; 13 tests nuevos; 685/685 verde; verificador independiente sin blockers (advisory A4: el query del ingreso duplica el del balance y puede divergir) |
-| T3r | S3 | delegated (`gentle-ai-worker`) | Corrección del blocker del verificador de T3: el asiento de una venta editada contradice el movimiento de stock | pending — al editar una venta pendiente, la fila vieja de `SaleItem` queda en la base (`RepositoryBase.Set().Update` no borra la línea reemplazada): el stock baja 2+5 unidades y el asiento postea solo 5 |
+| T3r | S3 | delegated (`gentle-ai-worker`) | Corrección del blocker del verificador de T3: el asiento de una venta editada contradice el movimiento de stock | done — `05f3e09`: carga tracked + root-only `Modified`; R1-R3 verdes; 698→701; verificador independiente **sin blockers**. **El load tracked es la parte load-bearing**: con la carga tracked, `Set().Update` y un `UpdateSaleAsync` no-op dan el mismo resultado persistido, así que la tabla de mutaciones del brief (`:924-933`) sobredimensiona M1 y M3 |
 | T2r | S1, S2 | inline (parent) — the unit is ~150 authored lines and no writer reason fires (no parallelism, no context backstop) | Chart integrity and the reversal path: an account referenced by a journal line cannot be made **non-postable**; deactivating it is allowed and its history stays; a reversal inherits the original's validity; the dead `FindAccountErrorAsync` is deleted | done — `c34e722`: the guard, one new message, the dead method deleted; 6 new tests; 692→698 green; 6 mutations; a 38-cell differential with 4 differing lines; independent verifier with 0 blockers |
 | T5 | S6 | delegated (`gentle-ai-worker`) | Cierres: closed periods, closing entry to equity, reopen by admin, tests | pending — needs the income statement of T4b to close a period |
 | T6 | S7 | delegated (`gentle-ai-worker`) | Commercial pass: concurrency, money rounding rule, indexes, README/API docs, full suite + Postgres verification | pending — concurrency, rounding and the three indexes of S7 are already done; only the README/API docs remain |
 | T7 | S7 | delegated (`gentle-ai-worker`) | Centros de costo (`CostCenterId` on journal lines) | pending |
 | T8 | — | to be decided | Retire the legacy `AccountingTransaction` once the journal is in place — it is not double entry | pending — it breaks the front and needs its own go-ahead |
+| T9 | S3, S8 | delegated (`gentle-ai-worker`) | The void of a completed sale: `PUT /api/sales/{id}/void` reverses the posted entry, returns the items to the inventory and marks the sale `Voided` — all three in one commit. New endpoint; `DELETE /api/sales/{id}` keeps its contract for a pending sale | done — `8b50b8b`: 23 tests nuevos; 701→724; migración `20261110230930_AddSaleVoidFields`; verificador independiente **sin blockers**; la revisión nativa fue **declinada por el dueño** para este candidato |
 
 Route evidence for T4b–T7: **delegated**, one bounded writer per unit (`gentle-ai-worker`), each with its code, its tests and its docs. The owner corrected the route on 2026-11-08: *"no debes hacer tareas grandes inline ya eso tu lo sabes"*. **T4a was written inline and that was a deviation** — the result landed correctly (670/670, `c001ed1`) but the method was wrong, and it also broke the owner's standing directive *"toda investigacion delegala"* (L4). T4b onward goes through a delegated writer. T4b and T5 stay sequential (T5 closes a period with the income statement of T4b), so they are launched one at a time and never together. T8 is left open on purpose: it is a breaking change for the front, not a mechanical unit.
 
@@ -186,6 +203,7 @@ Route evidence: T1–T6 are delegated to bounded writers — the owner's directi
 | S5 | `AccountingReportServiceTests` — net result equals revenue minus expenses |
 | S6 | `AccountingPeriodServiceTests` — closed period rejects entries, closing entry balances |
 | S7 | Concurrency test (stale update rejected), rounding test, tenant-isolation test per endpoint, full suite green |
+| S8 | `SaleBehaviorTests` (the four transitions), `SaleServiceTests` (the void: reversal + stock + status + one commit, and the four refusals), `JournalEntryStagerServiceTests` (the seam), `JournalEntryServiceTests` (the reversal still commits once), `SalesControllerAuthorizationTests` (the guard), `SaleCancellationIntegrationTests` (tenant isolation + end to end); differential check of `DELETE /api/sales/{id}`, `PUT /api/sales/{id}/complete`, `POST /api/journal-entries/{id}/reverse` and the dashboard feed against the base commit |
 
 Commands per unit: `dotnet test Volterp.Tests --filter "FullyQualifiedName~<Area>"` then the full `dotnet test Volterp.Tests`. Migration verification: `dotnet ef database update --startup-project Volterp.Api --no-build` against the local Postgres, then a readback of the new tables and the seeded chart.
 
@@ -199,6 +217,8 @@ Commands per unit: `dotnet test Volterp.Tests --filter "FullyQualifiedName~<Area
 | 6 — no test would catch it | reporting endpoints | a wrong balance is invisible until a customer audits it | balance difference must be zero — asserted in tests |
 | 3 — contracts others consume | T2r | `PUT /api/accounts/{id}` and `POST /api/journal-entries/{id}/reverse` change behaviour: requests that used to succeed now fail with a clear error | the characterization net is written and green **before** any production change; differential check of every affected endpoint against the base commit; independent verifier |
 | 4 — concurrency | T2r | the guard is read-then-write and `Account` carries no concurrency token, so a posting that lands between the check and the commit re-creates the state the guard forbids (TOCTOU) | the window is one request and the database holds no lock on the flag; every write re-reads the guard, so the state converges to "closed" instead of staying open. **Recorded as a known limitation, not fixed here**: the fix is a concurrency token on `Account`, which is S7's item |
+| 1 — stored data | T9 | the migration adds three nullable columns to `Sales`, the table that holds every posted sale and the entry that cites it | forward-only, additive: `Up()` adds the columns, `Down()` drops exactly what `Up()` created; no existing row is read or written; the void does not migrate data | migration reviewed before it runs; Postgres verification after it runs |
+| 2 — security | T9 | the void changes the ledger and the inventory, and it is a new endpoint carrying an authorization decision | the guard mirrors `DELETE /api/sales/{id}` (`Admin,SuperAdmin`) — an administrative operation, not a seller action; the tenant check still rejects another company's sale; the sale's status and the entry's status are re-read inside the same transaction | controller authorization test + integration tenant-isolation test; independent verifier |
 
 ## Data & migration strategy
 
@@ -822,7 +842,283 @@ The audit also corrected four things that did not block: the ledger has **four**
     Volterp.Tests/Services/JournalEntryServiceTests.cs
     odd/tasks/accounting.md
 
-Read-only: `IJournalEntryStagerService`, `JournalEntryStagerService`, `IUnitOfWork`, `UnitOfWork`, `Account`, `JournalEntry`, the repositories, `Error`, `ErrorResponse`, `BaseController`, the exception middleware, `RepositoryBase`, the migrations.
+    Read-only: `IJournalEntryStagerService`, `JournalEntryStagerService`, `IUnitOfWork`, `UnitOfWork`, `Account`, `JournalEntry`, the repositories, `Error`, `ErrorResponse`, `BaseController`, the exception middleware, `RepositoryBase`, the migrations.
+
+## T3r brief — one sale, one document
+
+The plan was mapped by a read-only explorer and decided by the parent. The unit is mechanical: **there is one right shape, and the journal already has it.**
+
+### The defect, verified end to end (2026-11-10)
+
+The write path: `SalesController.UpdateSale` (`Volterp.Api/Controllers/SalesController.cs:82-92`) → `SaleService.UpdateSaleAsync` (`Volterp.Application/Services/SaleService.cs:59-82`) → the load at `:64` → `SaleRepository.GetSaleByIdAsync` (`Volterp.Infrastructure/Repositories/SaleRepository.cs:11-16`) → `RepositoryBase.GetByCondictionsAsync` (`RepositoryBase.cs:33-45`) with **`AsNoTracking()` at `:39`**, so the whole graph (sale + items + company) arrives **detached** → `ApplyUpdateAsync` (`SaleService.cs:150-179`) replaces the collection (`s.Items = newItems`, `:170`; the new items carry `Id = Guid.Empty`, `CreateSaleItemRequest.cs:16-29`) and recomputes the totals from memory (`:174`) → `SaleRepository.UpdateSaleAsync` (`SaleRepository.cs:36-37`) → `RepositoryBase.UpdateAsync` (`RepositoryBase.cs:52-53`) → `Set().Update(entity)`.
+
+EF Core 10's `DbSet.Update` traverses a detached graph: reachable entities with an unset key become `Added`, with a set key become `Modified`. The three previously persisted rows are **not in the graph** any more (the collection was replaced before the call), so they are **never deleted**. The new lines are INSERTed, the header is UPDATEd to the new totals, and **the old rows survive as orphans**.
+
+The FK is required with cascade (`Volterp.Infrastructure/Data/Configurations/SaleItemConfiguration.cs:24-27`), so EF's orphan deletion is available — it never fires because the graph is detached. The journal's configuration is identical (`JournalLineConfiguration.cs:28-31`) and the journal works, because its load is tracked.
+
+**What the defect corrupts.** The persisted lines are the only disagreeing artifact: the header, the stock and the posted entry are all computed from the same in-memory collection (`SaleService.cs:194,200,205`), while the database keeps the replaced rows.
+
+- `DashboardRepository.GetCategoryDataAsync` (`:159-165`) and `GetTopProductsAsync` (`:186-201`) aggregate `context.SaleItems` directly → the category totals and the top products are inflated by the stale rows.
+- The read path (`SaleRepository.cs:11-16,18-21`) includes the items, and `SaleDto.MapFrom` (`Volterp.Application/DTOs/SaleDtos/SaleDto.cs:42-47`) maps every row → **the response carries a line that its own `Total` does not include**.
+- No accounting report reads `SaleItems`; the reports read `JournalLines`, which carry the header totals only.
+
+**It is already in the local database.** The parent's read-only probe of the local PostgreSQL found **three completed sales whose persisted lines are exactly double their header** (`Vent-003` ×2 and `Vent-007`: header `Subtotal` 1297.00 / 17224.00 / 1800.00 against lines summing to 2594.00 / 34448.00 / 3600.00, six lines each). 110 `SaleItems` for 45 sales. The duplication happened while the sale was still `Pending` and the edit was allowed; the completion then moved the stock and posted the entry for the **new** lines only. `JournalEntries` is empty (the local database predates the journal), so nothing here needs a product repair — but the dev rows are stale and the dashboard is inflated today.
+
+**Two corrections to the record.** (1) The task row's symptom — *"the stock falls by 2+5 units"* — is **stale at HEAD**: the sale stopped deducting stock at creation (`BuildSaleAsync`, `SaleService.cs:125-148`, has no `DeductStock`; pinned by `SaleServiceTests.cs:24` and `:1964`). What falls is **5**; what duplicates is the **rows**. (2) `accounting.md:565`'s advisory — *"`DbSet.Update` would mark the new lines as `Modified` and the save would fail"* — holds for the **journal** only because `JournalEntry.ConcurrencyToken` is a concurrency token (`JournalEntryConfiguration.cs:20`). The sale has no token, so the same mistake **fails silently**.
+
+### The rule of the unit
+
+**One sale, one document.** The persisted lines, the header, the stock and the posted entry must all be the same document. A pending sale's edit has moved no stock and posted no entry, so there is nothing to reverse: the persisted lines are simply replaced.
+
+### The fix — the journal's shape
+
+The journal already solved this and the owner already verified it (`accounting.md:567`: *"updating a draft deletes the old lines and inserts the new ones"*). T3r reuses that shape instead of inventing one:
+
+1. `SaleRepository.GetSaleByIdAsync` loads **tracked**, mirroring `JournalEntryRepository.GetByIdAsync` (`Volterp.Infrastructure/Repositories/JournalEntryRepository.cs:18-22`: `context.Sales.Include(s => s.Items).Include(s => s.Company).FirstOrDefaultAsync(...)`, no `AsNoTracking`).
+2. `SaleRepository.UpdateSaleAsync` marks the **root only**, mirroring `JournalEntryRepository.UpdateEntryAsync` (`:30-34`): `context.Entry(sale).State = EntityState.Modified;`.
+
+On `SaveChangesAsync` (`Volterp.Infrastructure/UnitOfWork/UnitOfWork.cs:56-58`) DetectChanges then **deletes the orphaned lines** (required relationship + cascade) and **inserts the new ones** (unset key → `Added`), and the root is UPDATEd.
+
+**Rejected alternatives.**
+
+- *Explicit replace in the repository* (`RemoveRange` the persisted lines, `AddRange` the new ones, root `Modified`): it keeps the read path detached, but it re-implements EF's orphan rule as a second source of truth, costs an extra query, and must never be combined with a tracked load.
+- *Application-level replace* (the service tells the repository what to delete): it widens `ISaleRepository`, moves persistence vocabulary into the application layer, and breaks "the repository owns the shape of its write".
+
+**Invariants the fix must preserve.**
+
+- The entry is staged **before** the stock moves (`SaleService.cs:202` → `:205`), so an entry that cannot be posted leaves the sale `Pending` with the stock intact.
+- **One** commit carries the entry, the header, the lines and the stock (`SaleService.cs:77,96-97`).
+- The idempotency slot `(CompanyId, Source = Sale, SourceId)` is untouched (`JournalEntryStagerService.cs:86-88`; unique index `JournalEntryConfiguration.cs:13`).
+- The tenant comes from the token; the tracked query keeps the tenant filter.
+- `SaleItem.Id` is referenced by nothing (no `SaleItemId` in the repo), so rewriting the lines with new ids is safe — the journal's lines behave the same way.
+
+**Cost accepted**: the shared read path now tracks (GET, DELETE and complete read through it). The journal accepted the same cost.
+
+### Test hardness — the order of work
+
+**Phase 0 — baseline.** `96d7933`; `git status` shows only the two foreign items; full suite `-c Release`; scratch **outside** the worktree.
+
+**Phase 1 — characterization, green BEFORE any production change.**
+
+| ID | Pins | Where |
+|---|---|---|
+| C1 | the sale's items are loaded by the read path | `Volterp.Tests/Integration/SaleRepositoryTests.cs:29-39` |
+| C2 | the service replaces the in-memory collection and maps every item field | `Volterp.Tests/Services/SaleServiceTests.cs:1290` |
+| C3 | an update never moves the stock | `SaleServiceTests.cs:234,799,1766` |
+| C4 | the stock moves exactly once (create → complete) | `SaleServiceTests.cs:1964` |
+| **C7** | **the sale still posts its entry in the same commit — the stager's other caller** | `SaleServiceTests.cs:2010` (`CompleteSaleAsync_PostsTheEntryOfTheSale`: `StageAsync` once + `CommitAsync` once) and `:2146` |
+| C5 | the dashboard's own aggregates over `SaleItems` | `Volterp.Tests/Integration/DashboardRepositoryTests.cs:162-176` |
+
+**C7 must be re-run**: `IJournalEntryStagerService.StageAsync` has exactly two callers (`JournalEntryService.cs:39,52` and `SaleService.cs:223`), and C7 is the only net on the second one. T3r rewrites the sale's write path — the very path the commit depends on.
+
+**Phase 2 — RED, one test per rule.** The suite runs on SQLite in-memory with the real change tracker (`Volterp.Tests/Integration/ApiFactory.cs:14-46`); `Program.cs:60-61` keeps `Migrate()` out of the `Testing` environment, so no migration runs in the suite.
+
+| ID | Rule | Test (in `Volterp.Tests/Integration/SaleRepositoryTests.cs`) |
+|---|---|---|
+| R1 | a replacing update leaves **exactly the new lines** persisted (the old rows are gone, the new rows are there) | `UpdateSaleAsync_OfASaleWithReplacedItems_ReplacesThePersistedLines` |
+| R2 | the persisted **header equals the sum of the persisted lines** | `UpdateSaleAsync_PersistsTheHeaderThatMatchesItsLines` |
+| R3 | the **read path** returns the new lines only, with a `Total` equal to their sum | `GetSaleByIdAsync_AfterAReplacingUpdate_ReturnsOnlyTheCurrentLines` |
+
+Pins that must stay green: C7, C3, C4, C5.
+
+**Phase 3 — mutation proof** (each applied, run, restored byte-for-byte; the pass condition is *exactly* the expected set falling):
+
+| Mutation | Expected to fail |
+|---|---|
+| M1 the repository returns to `Set().Update(sale)` (today's code) | R1, R2, R3 |
+| M2 the load stays detached and the root is marked `Modified` (the new lines are never inserted) | R1, R2, R3 |
+| M3 the old lines are deleted but the new ones are not inserted | R1, R2, R3 |
+| **M4 the lines are replaced but the header is not updated** | **R2 alone** — the mutation nobody would write by accident, and the one that keeps the journal honest |
+| M5 the repository commits on its own / the service commits twice | **C7** (`CommitAsync` `Times.Once`) |
+| M6 the old lines are deleted without re-inserting the new ones *and* the header is skipped | R1, R2, R3 |
+
+**Phase 4 — differential against the base commit.** `git archive 96d7933` into the scratch directory — **not** `git worktree add`, which writes `.git/worktrees/` inside the repository (`accounting.md:741`). Replay against base and change and compare status + body: `POST /api/sales` identical · `PUT /api/sales/{id}` **differs by design** (the items array loses the stale line; the header, totals and status stay identical) · `GET /api/sales/{id}` **differs by design** (same one line) · `PUT /api/sales/{id}/complete` identical (entry, stock, status) · dashboard categories and top products **differ by design** (base inflated, change correct) · `DELETE /api/sales/{id}` identical.
+
+**Phase 5 — implementation.** Two files and one comment (below).
+
+**Phase 6 — verification** (below). **Phase 7 — independent verifier** (Risk item 3 fires: the sale's persisted document is a contract others consume, `accounting.md:196`) and the native assessment.
+
+### Environment facts
+
+- The suite runs on **SQLite in-memory** (`ApiFactory.cs:14-46`); there is **no** Postgres/Testcontainers harness. The real change tracker is the one under test.
+- The local PostgreSQL is `volterp-db` (`Volterp.Api/appsettings.json:9`). **T3r needs no migration and no Postgres step** — the fix changes no schema and the local rows are seed-derived dev data.
+- Always build and test `-c Release`: the owner's live Rider session holds `Volterp.Api\bin\Debug\net10.0\*.dll` (`accounting.md:676,752`).
+- Scratch directories live outside the worktree and are removed by the parent.
+
+### Allowed edit surfaces
+
+    Volterp.Infrastructure/Repositories/SaleRepository.cs
+    Volterp.Application/Services/SaleService.cs
+    Volterp.Tests/Integration/SaleRepositoryTests.cs
+    Volterp.Tests/Services/SaleServiceTests.cs
+    odd/tasks/accounting.md
+
+Read-only: `RepositoryBase`, `JournalEntryRepository`, `IJournalEntryStagerService`/`JournalEntryStagerService`, `IUnitOfWork`/`UnitOfWork`, `Sale`/`SaleItem`, the EF configurations, the migrations, `SalesController`, the sale DTOs, `DashboardRepository`.
+
+### Verification, in this order
+
+    dotnet test Volterp.Tests -c Release --filter "FullyQualifiedName~Sale"
+    dotnet test Volterp.Tests -c Release --filter "FullyQualifiedName~Dashboard"
+    dotnet test Volterp.Tests -c Release --filter "FullyQualifiedName~Journal"
+    dotnet test Volterp.Tests -c Release
+    dotnet build Volterp.slnx -c Release
+    dotnet ef migrations has-pending-model-changes --startup-project Volterp.Api --configuration Release --no-build
+
+### The decision
+
+**Mechanical — the owner does not have to choose.** One right shape (the journal's), no API contract change (the response keeps its shape; it simply stops carrying the stale line), no entity, no migration, no DTO change. The only behaviour to *know*, not to decide: an update rewrites the `SaleItem` rows with new ids, exactly as the journal's lines do, and nothing references `SaleItem.Id`.
+
+## T9 brief — the void of a completed sale
+
+Read this before touching the sale surface.
+
+The owner asked why a completed sale cannot be deleted, what the criterion behind the rule was, and how the annulment could become a soft delete that returns the items to the inventory. The investigation answered the first two: the rule is the projection of the journal's immutability (S2 — a posted entry is reversed, never deleted), it landed in `3708749` as part of T3, and its criterion is binding decision #3 of this document ("*A completed sale is frozen. It cannot be edited and it cannot be deleted: it has a posted journal entry.*"). The rule is correct. What was missing is the path it points at — and the message never says there is one, while its sibling in the journal does ("*A posted entry cannot be deleted; reverse it instead.*").
+
+This brief builds that path. It is the return path S3 already named and declared missing: "*A credit note does not exist yet … no entity, no service, no endpoint, no stock reversal.*"
+
+Binding decisions:
+
+- **The annulment of a completed sale is a `Void`, not a `Cancel`.** `Sale.Cancel()` (`Sale.cs:57-63`) already means "a pending sale that was abandoned" and only allows `Pending → Cancelled`; nothing in the application layer produces `Cancelled` today (`SaleService.cs:51, 69, 71, 114` only refuse it). A completed sale carries a posted entry and a stock deduction: annulling it is a different event with a different audit trail, and **the repo already named it** — `odd/tasks/roles-permissions.md:175` reserves `VoidReason`/`VoidedBy`/`VoidedAt` on `Sale`, and its L9 says: "*anular una venta cobrada es un caso nuevo de dominio (`Void` + motivo + actor)*". So: `SaleStatus.Voided = 3`, `Sale.Void(reason)`, `Sale.VoidReason`, `Sale.VoidedBy`, `Sale.VoidedAt`. `Cancelled` keeps its meaning and its current behavior.
+- **The void is a new endpoint, not a new meaning for `DELETE`.** `DELETE /api/sales/{id}` keeps its contract: it hard-deletes a **pending** sale and leaves the stock alone, because a pending sale holds none. `PUT /api/sales/{id}/void` annuls a **completed** sale. The two verbs answer two different questions — "this never happened" and "it happened and was undone" — and giving `DELETE` a second meaning would change a public contract for every existing client.
+- **The void is one commit.** The reversal, the stock and the status land together or not at all — the same fail-closed rule as the completion (binding decision #5). A void that reverses the entry and fails to return the stock is a broken state, not a warning.
+- **The reversal is staged, never committed by the journal.** `JournalEntryService.ReverseAsync` commits internally (`JournalEntryService.cs:158`), so it cannot run inside the sale's commit. The reversal moves to the seam: `IJournalEntryStagerService.StageReversalAsync(original, companyId, userId, ct)` builds the mirror with the existing domain factory `JournalEntry.ReversalOf` (`JournalEntry.cs:49-67`), flips the original to `Reversed`, and writes both **without committing**. `JournalEntryService.ReverseAsync` is then re-implemented on that seam and keeps its own commit — the same shape `CreateAsync`/`CreateUncommittedAsync` already have (binding decision #10). **The public behavior of `ReverseAsync` does not change.**
+- **The stock returns with the primitive the completion used.** `CompleteAsync` deducts through `RequestedQuantities` (`SaleService.cs:308-313`) and `DeductStock` (`:331-335`); the void restores through the same grouping and `Product.IncrementStock` (`Product.cs:47`). Nothing is re-implemented.
+- **Fail closed on a missing product.** The completion can only deduct what it finds; the void cannot afford that — a void that returns some items and not others leaves the inventory wrong. Every product of the sale must be loaded before anything is written, otherwise the void is refused and nothing changes.
+- **The reason is required and the actor is recorded.** A void without a reason is an audit hole. The request carries the reason; the domain refuses a blank one (the house pattern for a bad argument is `Sale.AddItem`'s `ArgumentException`, `Sale.cs:73`).
+- **The void is an administrative operation, like the delete it sits next to.** `[Authorize(Roles = "Admin,SuperAdmin")]` on the endpoint — the same guard `DELETE /api/sales/{id}` carries (`SalesController.cs:107`). When the `roles-permissions` feature lands this becomes an explicit permission; the names `ventas.void` and `pos.void` are already reserved (`odd/tasks/roles-permissions.md:208`).
+- **A voided sale stays visible.** `GET /api/sales` keeps returning it: the sale happened and was annulled, and hiding it would be a lie. `GET /api/sales/status/{status}` can query `Voided`. The revenue, the chart and the category breakdown already filter on `Status == Completed` (`DashboardRepository.cs:69, 106, 160, 187`), so a voided sale leaves them by itself — no new filter is needed.
+- **The activity feed learns the third state.** `DashboardRepository.GetRecentActivitiesAsync` (`:216-229`) labels any non-completed sale as "*Venta pendiente*" / type `pending`. A voided sale is neither, and shipping the new status without this branch would ship a known-wrong label.
+- **This is not the credit note.** `EcfDocumentType.CreditNote = 34` exists as a fiscal type with no entity, no service and no endpoint (S3). A void annuls the sale inside the ledger; a credit note is the fiscal document issued to the customer. This task builds the void. The credit note and the inventory ledger stay out of scope — and a void without them is a ledger-level annulment, not a fiscal credit note. That limitation is deliberate and must be visible to the user, not hidden.
+- **The entry must be `Posted`.** If the sale's entry was already reversed by hand through `POST /api/journal-entries/{id}/reverse`, the void refuses with a clear message instead of reversing twice. The sale's status and the entry's status can disagree only through a manual reversal; the void does not repair that silently.
+- **The migration is forward-only and additive.** Three nullable columns on `Sales`: `VoidReason` (`varchar(200)`), `VoidedBy` (`uuid`), `VoidedAt` (`timestamp`). `Down()` drops exactly what `Up()` created. No existing row is read or written.
+
+The flow, endpoint by endpoint.
+
+`PUT /api/sales/{id}/void` — body `{ "reason": "..." }`:
+
+1. The sale is loaded **tracked** with its items (`SaleRepository.GetSaleByIdAsync` includes `Items` and `Company`).
+2. It must exist and belong to the company → `Sale not found.`
+3. It must be `Completed`. A pending sale is refused with a message that points at `DELETE`; an already voided sale is refused with a message that says it was already voided.
+4. The reason must be present → a message that says what to fix.
+5. Every product of the sale is loaded. One missing → refused, nothing written.
+6. The sale's posted entry is found by source (`JournalSource.Sale` + the sale's id) and staged for reversal: the mirror is built with `JournalEntry.ReversalOf`, the original flips to `Reversed`, the mirror is added and the original is updated. **Nothing is committed yet.**
+7. The stock is restored: `IncrementStock` per grouped line.
+8. The sale flips to `Voided`; `VoidReason`, `VoidedBy` and `VoidedAt` are stamped; `UpdatedAt` and `UpdatedBy` are set.
+9. One commit writes the entry, the stock and the sale together.
+
+The surface:
+
+- `Volterp.Domain/Enums/SaleStatus.cs` — `Voided = 3`.
+- `Volterp.Domain/Entities/Sale.cs` — `Void(reason)`, `VoidReason`, `VoidedBy`, `VoidedAt`.
+- `Volterp.Application/Interfaces/IJournalEntryStagerService.cs` and `Volterp.Application/Services/JournalEntryStagerService.cs` — `StageReversalAsync`.
+- `Volterp.Application/Services/JournalEntryService.cs` — `ReverseAsync` re-implemented on the seam, behavior unchanged.
+- `Volterp.Application/Interfaces/IJournalEntryRepository.cs` and `Volterp.Infrastructure/Repositories/JournalEntryRepository.cs` — `GetBySourceAsync(companyId, source, sourceId, ct)`, to find the sale's entry. The repository has `ExistsSourceAsync` but no reader for a source (`JournalEntryRepository.cs:43-45`).
+- `Volterp.Application/Interfaces/ISaleService.cs` and `Volterp.Application/Services/SaleService.cs` — `VoidSaleAsync`.
+- `Volterp.Application/DTOs/SaleDtos/VoidSaleRequest.cs` (new) — `record VoidSaleRequest(string Reason)`.
+- `Volterp.Application/DTOs/SaleDtos/SaleDto.cs` — `VoidReason`, `VoidedBy`, `VoidedAt`.
+- `Volterp.Application/Helpers/Constants.cs` — the new messages, one per rule, in the house style (`Sale…Message`, `:37-41`).
+- `Volterp.Infrastructure/Data/Configurations/SaleConfiguration.cs` — the reason's max length.
+- `Volterp.Infrastructure/Migrations/<timestamp>_AddSaleVoidFields.cs` (new).
+- `Volterp.Api/Controllers/SalesController.cs` — `PUT {id}/void`, following the shape of `{id}/complete` (`:94-104`).
+- `Volterp.Infrastructure/Repositories/DashboardRepository.cs` — the third label branch.
+- The tests: `Volterp.Tests/Domain/SaleBehaviorTests.cs`, `Volterp.Tests/Services/SaleServiceTests.cs`, `Volterp.Tests/Services/JournalEntryServiceTests.cs`, `Volterp.Tests/Services/JournalEntryStagerServiceTests.cs` (new — the stager has no test class today), `Volterp.Tests/Controllers/SalesControllerAuthorizationTests.cs`, `Volterp.Tests/Integration/SaleCancellationIntegrationTests.cs` (new). **One test class per file** (L7).
+
+The tests, RED first, one per rule.
+
+Domain (`Volterp.Tests/Domain/SaleBehaviorTests.cs`):
+
+- `Void_OfACompletedSale_MovesToVoided` — R1.
+- `Void_OfAPendingSale_Throws` — R2.
+- `Void_OfAVoidedSale_Throws` — R3.
+- `Void_WithoutAReason_Throws` — R4.
+
+Service (`Volterp.Tests/Services/SaleServiceTests.cs`):
+
+- `VoidSaleAsync_OfACompletedSale_ReversesTheEntryAndRestoresTheStockInOneCommit` — R5. Asserts the mirror, the original marked `Reversed`, the stock restored and **one** `CommitAsync`.
+- `VoidSaleAsync_OfACompletedSale_MarksTheSaleVoidedWithTheReasonAndTheActor` — R6.
+- `VoidSaleAsync_OfAPendingSale_RefusesAndPointsAtDelete` — R7.
+- `VoidSaleAsync_OfAVoidedSale_Refuses` — R8.
+- `VoidSaleAsync_WithoutAReason_Refuses` — R9.
+- `VoidSaleAsync_WithAMissingProduct_RefusesAndWritesNothing` — R10.
+- `VoidSaleAsync_WhenTheReversalCannotBeStaged_RefusesAndWritesNothing` — R11.
+- `VoidSaleAsync_WhenTheEntryIsNotPosted_Refuses` — R12.
+
+Stager (`Volterp.Tests/Services/JournalEntryStagerServiceTests.cs`, new):
+
+- `StageReversalAsync_BuildsTheMirrorAndFlipsTheOriginal_WithoutCommitting` — R13.
+- `StageReversalAsync_OfAnAlreadyReversedEntry_Refuses` — R14.
+- `StageReversalAsync_WhenAMirrorAlreadyExists_Refuses` — R15.
+
+Journal (`Volterp.Tests/Services/JournalEntryServiceTests.cs`): the existing reversal tests stay green; add `ReverseAsync_StillCommitsOnce_AfterTheSeamRefactor` — R16.
+
+Controller (`Volterp.Tests/Controllers/SalesControllerAuthorizationTests.cs`): add `VoidSale_DeclaresTheAdminGuard` — R17. The reflection test that forbids `[AllowAnonymous]` (`:21-32`) already covers the new action.
+
+Integration (`Volterp.Tests/Integration/SaleCancellationIntegrationTests.cs`, new, on the SQLite in-memory harness): the void end to end (the entry is reversed, the stock is restored, the sale is `Voided`), a sale of another company is not found, and a second void is refused — R18.
+
+Differential check. The shared code is touched: `ReverseAsync`, the sale service and the dashboard feed. The characterization net is written and green **before** any production change, then replayed against the base commit — the commit that closes T3r — copied into a scratch directory outside the workspace with `git archive <base>` (**not** `git worktree add`, which writes `.git/worktrees/` inside the repository, `accounting.md:935`):
+
+- `DELETE /api/sales/{id}` on a pending sale — same status, body and exit code; the stock still untouched.
+- `PUT /api/sales/{id}/complete` — same status, body and exit code.
+- `POST /api/journal-entries/{id}/reverse` — same status, body and exit code; the mirror and the original's status are the same.
+- `GET /api/sales` and `GET /api/sales/status/{status}` — same for `Pending`, `Completed` and `Cancelled`.
+- `GET /api/dashboard` — the recent activities are the same apart from the new `Voided` branch.
+
+Any difference nobody asked for is a regression: fix it and pin it with a test.
+
+### Environment facts
+
+- The suite runs on **SQLite in-memory** (`ApiFactory.cs:14-46`); there is **no** Postgres/Testcontainers harness. The migrations are exercised only by the explicit Postgres step, so the new columns are verified there, not by the suite.
+- Migrations are applied at startup except in the `Testing` environment (`Volterp.Api/Program.cs:55-60`).
+- Always build and test `-c Release`: the owner's live Rider session holds `Volterp.Api\bin\Debug\net10.0\*.dll` (`accounting.md:676, 772`).
+- `dotnet ef database update --startup-project Volterp.Api --no-build` loads the assembly from `Volterp.Api\bin`; a stale copy registered a migration in `__EFMigrationsHistory` without running its `Up()` (`odd/tasks/demo-seed-data.md:137`). **Build the API before applying.**
+- Scratch directories live outside the worktree and are removed by the parent.
+
+Allowed edit surfaces:
+
+    Volterp.Domain/Entities/Sale.cs
+    Volterp.Domain/Enums/SaleStatus.cs
+    Volterp.Application/Interfaces/IJournalEntryStagerService.cs
+    Volterp.Application/Services/JournalEntryStagerService.cs
+    Volterp.Application/Services/JournalEntryService.cs
+    Volterp.Application/Interfaces/IJournalEntryRepository.cs
+    Volterp.Infrastructure/Repositories/JournalEntryRepository.cs
+    Volterp.Application/Interfaces/ISaleService.cs
+    Volterp.Application/Services/SaleService.cs
+    Volterp.Application/DTOs/SaleDtos/VoidSaleRequest.cs
+    Volterp.Application/DTOs/SaleDtos/SaleDto.cs
+    Volterp.Application/Helpers/Constants.cs
+    Volterp.Infrastructure/Data/Configurations/SaleConfiguration.cs
+    Volterp.Infrastructure/Repositories/DashboardRepository.cs
+    Volterp.Api/Controllers/SalesController.cs
+    Volterp.Tests/Domain/SaleBehaviorTests.cs
+    Volterp.Tests/Services/SaleServiceTests.cs
+    Volterp.Tests/Services/JournalEntryServiceTests.cs
+    Volterp.Tests/Services/JournalEntryStagerServiceTests.cs
+    Volterp.Tests/Controllers/SalesControllerAuthorizationTests.cs
+    Volterp.Tests/Integration/SaleCancellationIntegrationTests.cs
+    Volterp.Infrastructure/Migrations/
+
+Read-only references: `Volterp.Domain/Entities/JournalEntry.cs`, `Volterp.Domain/Exceptions/InvalidSaleStateTransitionException.cs`, `Volterp.Infrastructure/Data/Configurations/JournalEntryConfiguration.cs`, `Volterp.Infrastructure/Repositories/RepositoryBase.cs`, `Volterp.Infrastructure/Repositories/SaleRepository.cs`, `Volterp.Application/Services/PurchaseService.cs`, `Volterp.Application/Interfaces/IUnitOfWork.cs`, `Volterp.Api/Controllers/BaseController.cs`, `NET-API-SKELETON-TEMPLATE.md`, `odd/tasks/accounting.md`.
+
+Verification, in this order:
+
+    dotnet test Volterp.Tests -c Release --filter "FullyQualifiedName~Sale"
+    dotnet test Volterp.Tests -c Release --filter "FullyQualifiedName~Journal"
+    dotnet test Volterp.Tests -c Release --filter "FullyQualifiedName~Dashboard"
+    dotnet test Volterp.Tests -c Release
+    dotnet build Volterp.slnx -c Release
+    dotnet ef migrations has-pending-model-changes --startup-project Volterp.Api --configuration Release --no-build
+    dotnet ef database update --startup-project Volterp.Api --configuration Release --no-build
+
+then a readback on the local PostgreSQL (`volterp-db`): the three columns exist on `Sales`, are nullable, and a voided sale carries its reason, its actor and its timestamp.
+
+RED first: one test per rule, through the public interface, asserting the return value, the error message, and that a rejected request changes nothing — no commit, no stock movement, no entry. A void that writes half of what it promises is the exact failure this unit exists to prevent.
+
+**Risk: item 1 (the migration adds columns to `Sales`) + item 2 (the new endpoint carries an authorization guard).** Both are high-risk items, so the unit closes with one independent verifier after its own checks.
+
+Route: **delegated** (`gentle-ai-worker`), one bounded writer, one unit. The owner's directive at L78 ("*delega toda la implementacion, delega el plan delega todo*") and the route evidence at `:174-176` ("*T4b onward goes through a delegated writer*") decide the route; the unit's shape agrees — it touches the domain, the seam, the service, the endpoint, the migration and the tests, and it is **one behavior**, so it is never split into a domain writer, a service writer and a test writer. The mapping ran in a read-only explorer (`gentle-ai-explore`); the parent decides, verifies and commits.
+
+**Dependency:** T3r is in flight and **uncommitted** in the working tree (`SaleService.cs`, `SaleRepository.cs`, `SaleRepositoryTests.cs`, `accounting.md`). T9 touches the same source files. **T9 starts from a clean tree**: T3r is committed first, and T9's base is the commit that closes it.
 
 ## Log
 
@@ -1214,5 +1510,64 @@ Decisions taken on 2026-11-10 (the owner's decision closes the fork, and the pla
 - **The chart guard shrinks to one flag.** `IsPostable` is **structural identity** ("a group or a memorandum account", `Account.cs:19`): flipping it on an account that carries postings would say those postings went to a group account, so it stays guarded. `IsActive` does not. The delete guard is untouched and remains the only thing that stops the history from being destroyed.
 - **The unit is now one new rule and four pins.** R1 (an account with journal lines cannot be made non-postable) is the only RED. R2–R5 pin the decision: deactivating an account with history is allowed, editing it is allowed, and **a reversal of an entry whose account was closed afterwards still succeeds**. The mutation proof includes M3 — *the reversal starts validating the accounts' eligibility* — which nobody would write today and which is exactly the regression the decision must prevent.
 - **One precision the owner confirmed:** an inactive account can still be used **for the correction of its own history**, not for new postings. The stager keeps rejecting new entries against an inactive account; otherwise closing an account would close nothing.
+
+L78 (2026-11-10, verbatim): "perfecto trabajemos con T3r pero delega toda la implementacion, delega el plan delega todo porque solo para iniciar gastamos 101,574 tokens"
+
+Decisions taken on 2026-11-10 (the session that opened T3r):
+
+- **The plan was delegated, not written inline.** The owner's directive was explicit: *"delega toda la implementacion, delega el plan delega todo porque solo para iniciar gastamos 101,574 tokens"*. The mapping ran in a read-only explorer (`gentle-ai-explore`) and the implementation runs in a bounded writer (`gentle-ai-worker`); the parent decides, verifies and commits.
+- **The fix shape is the journal's, not a new one.** A tracked load plus a root-only `EntityState.Modified` (`JournalEntryRepository.cs:18-22,30-34`) — the shape the owner already verified for the journal's update (`accounting.md:567`). The two rejected alternatives are recorded in the brief.
+- **The task row's symptom was stale and is corrected.** The stock falls 5, not 2+5: the sale stopped deducting at creation (`BuildSaleAsync`, `SaleService.cs:125-148`). What duplicates is the `SaleItem` rows, and those rows reach the dashboard (`DashboardRepository.cs:159,186`).
+- **The defect is empirically live in the local database.** Three completed sales (`Vent-003` ×2, `Vent-007`) carry six persisted lines each while their header holds the sum of three — the exact duplication the unit removes. The rows are seed-derived dev data, so no product migration is involved; the dev cleanup is not part of this unit.
+- **The unit needs no owner decision.** No contract change, no entity, no migration, no DTO.
+- **C7 is re-run.** The sale is the stager's second caller (`SaleService.cs:223`) and C7 (`SaleServiceTests.cs:2010`) is the only net on it.
+
+L79 (2026-11-10, verbatim): "champ en el backend implementamos una regla para cuando una venta es completada no se pueda borrar [Image 1] pero basicamente si yo la quiero borrar debe permitir no un borrado duro sino un borrado logico porque basicamente esto puede servir como cancelar la venta supongamos que un cliente hace una devolucion debemos permitir borrar esa venta como un softdelete y que los items de dicha venta vuelvan al inventario en dado caso, ahora bien investiga porque pasa la regla cual fue el criterio que usamos y como podemos mejorar eso."
+
+L80 (2026-11-10, verbatim): "Agreguemos un nuevo endpoint pero haz un plan detallado tdd para eso, sigue el patron del codigo lee el template como estan estructura mi codigo nada que no siga los lineamientos 0 ia slop"
+
+Decisions taken on 2026-11-10 (the investigation of the delete rule, and the T9 plan):
+
+- **The criterion behind the rule is a criterion of the ledger, not of the inventory.** `SaleService.DeleteSaleAsync` refuses a completed sale (`SaleService.cs:112-113`) because the sale's entry is posted, and a posted entry is reversed, never deleted — the journal says so itself (`JournalEntryService.cs:113-114`: "*A posted entry cannot be deleted; reverse it instead.*"). The rule is binding decision #3 of this document, written on 2026-11-07 and landed in `3708749` with T3. **The rule is correct and stays.**
+- **What was actually missing is the path, and the message never says there is one.** The journal's message names the alternative; the sale's does not. The owner hit a dead end and read it as "this cannot be done" instead of "this cannot be done *that way*". That is a product defect in the error message, and the fix is the annulment operation, not a softer message.
+- **The repo had already designed the operation, under a different name.** `odd/tasks/roles-permissions.md:175` reserves `VoidReason`/`VoidedBy`/`VoidedAt` on `Sale`, and its L9 says: "*anular una venta cobrada es un caso nuevo de dominio (`Void` + motivo + actor)*". `Sale.Cancel()` (`Sale.cs:57-63`) already means "a pending sale that was abandoned" and is **dead code** — the application layer never produces `Cancelled`. So the annulment of a completed sale is a `Void`, distinct from a `Cancel`, and T9 uses the repo's own vocabulary instead of inventing one.
+- **There is no logical delete in this repo, and there does not need to be one.** Verified across Infrastructure: no `IsDeleted`, no `DeletedAt`, no `IsArchived`; the `HasQueryFilter` in `VolterpDbContext.cs:54, 59, 83` is tenant isolation only. The soft delete the owner asked for is the **status**, which the repo already speaks: the revenue, the chart and the category breakdown filter on `Status == Completed` (`DashboardRepository.cs:69, 106, 160, 187`), so a voided sale leaves them by itself. A real `IsDeleted` flag would have meant a new column, a new global filter and a new read path in every repository — for a concept the status already carries.
+- **The pieces of the void already existed in the sibling module.** `PurchaseService.DeletePurchaseAsync` (`:133-167`) already returns the stock on delete; `JournalEntryService.ReverseAsync` (`:125-163`) already reverses a posted entry; `Product.IncrementStock` (`Product.cs:47`) is the restore primitive; `JournalEntry.ReversalOf` (`JournalEntry.cs:49-67`) already builds the mirror; and the unique index on `(CompanyId, Source, SourceId)` (`JournalEntryConfiguration.cs:13`) already guarantees one reversal per entry. **The only real gap was the commit**: `ReverseAsync` commits internally (`:158`), so it cannot run inside the sale's transaction. The reversal moves to the stager — the same seam `CreateAsync`/`CreateUncommittedAsync` already share — and `ReverseAsync` is re-implemented on it with its behavior unchanged.
+- **The endpoint is new and `DELETE` is untouched.** The owner chose it: "*Agreguemos un nuevo endpoint*". `DELETE /api/sales/{id}` keeps its contract for a pending sale; `PUT /api/sales/{id}/void` annuls a completed one. Giving `DELETE` a second meaning would have changed a public contract for every existing client for no gain.
+- **The plan is in the brief above**, following this document's format: binding decisions, the flow, the surface, the tests (RED first, one per rule), the differential check, the environment facts, the allowed edit surfaces and the verification commands. The route is delegated (`gentle-ai-worker`), one bounded writer, one unit — L78 and the route evidence at `:174-176`.
+- **T9 depends on T3r being committed first**: both touch `SaleService.cs`, `SaleRepository.cs` and `SaleRepositoryTests.cs`, and T3r is currently uncommitted in the working tree.
+- **The scope boundary is explicit**: a void annuls the sale inside the ledger. It is **not** the credit note — `EcfDocumentType.CreditNote = 34` is a fiscal type with no entity, no service and no endpoint (S3), and the inventory ledger (`Product.Stock` is a bare counter with no movement history) stays out of scope. A void without those two is a ledger-level annulment, not a fiscal credit note, and the user must be told that.
+
+L81 (2026-11-10, verbatim): "ok dale"
+
+Closure of T3r (2026-11-10):
+
+- **The fix landed as `05f3e09`** — the journal's shape, not a new one: `SaleRepository.GetSaleByIdAsync` loads tracked and `UpdateSaleAsync` marks the root only. On save, DetectChanges deletes the orphaned lines and inserts the new ones.
+- **The three tests the fix adds are R1, R2 and R3** (`SaleRepositoryTests.cs:52-106`) and they are the only new tests: 698 → 701.
+- **Verification on the committed tree** (parent): `~Sale` 119/119 · `~Dashboard` 35/35 · `~Journal` 63/63 · suite **701/701** · `dotnet build Volterp.slnx -c Release` → 0 errors · `dotnet ef migrations has-pending-model-changes` → no pending changes (T3r changes no schema).
+- **The independent verifier found no blockers.** R1-R3, the pins C1-C5 and C7 all hold; the data hash is identical before and after every rejection on both sides; 15 HTTP cells + 6 DB state blocks, no regression cell. **The mutation proof corrected the brief**: with a tracked load, `Set().Update` and a no-op `UpdateSaleAsync` both stay green, so **the tracked load is the load-bearing part** and the brief's mutation table (`:924-933`) overstates M1 and M3.
+- **The native assessment**: `medium` / `under_budget` → the native review of this slice stays pending.
+
+L82 (2026-11-10, verbatim): "termina esto ya"
+
+Closure of T9 (2026-11-10):
+
+- **The void landed as `8b50b8b`** — `PUT /api/sales/{id}/void` reverses the posted entry, returns the items to the inventory and marks the sale `Voided` with the reason, the actor and the timestamp, **in one commit**, fail-closed. `DELETE /api/sales/{id}` keeps its contract for a pending sale.
+- **The reversal moved to the seam** — `IJournalEntryStagerService.StageReversalAsync` builds the mirror with `JournalEntry.ReversalOf` and writes nothing; `JournalEntryService.ReverseAsync` is re-implemented on it and keeps its own commit, and **its public behavior did not change**.
+- **RED observed**: the surface-only build failed to compile (58 errors), then **22 failures were exactly the unimplemented rules** (4 domain + 8 service + 5 integration + 1 controller + 4 stager). **GREEN**: `~Sale` 137/137 · `~Journal` 68/68 · `~Dashboard` 35/35 · suite **724/724** (701 + 23).
+- **The parent's correction**: `JournalEntryService` kept an unread `codes` parameter after the refactor (a new CS9113). The parent dropped it from the constructor and from `ServiceManager.cs:19`, and fixed the `new(...)` in `JournalEntryServiceTests.cs:116` that the change broke. The rebuild shows the 44 pre-existing warnings and no new one.
+- **The migration `20261110230930_AddSaleVoidFields`** adds three nullable columns to `Sales` (`VoidReason` varchar(200), `VoidedBy` uuid, `VoidedAt` timestamptz), was applied to the local Postgres and read back: 44 sales, 0 carrying a void — no existing row was touched.
+- **The independent verifier found no blockers**: R5-R18 all hold under its own probes, the 17 HTTP cells differ only by the three new nullable DTO fields and the dashboard's third label (by design), and 4/4 mutations were caught.
+- **The native review was declined by the owner** for this candidate ("Skip this time"): `action: declined`, `consent: declined_this_candidate`. The candidate stays unreviewed and the next candidate asks again.
+
+Advisories left open (not blockers, not fixed here):
+
+- **The new endpoint answers 404 with `{message}` for every refusal**, including "the reason is required" — consistent with `{id}/complete` and with the controller's siblings, but the template maps `Error` to 400. It is the wart to fix when `SalesController` is regularized.
+- **`GET /api/journal-entries` has no `ORDER BY`**: the entry and line order changes between identical runs **at the baseline**, so a raw-JSON differential on it reports false regressions. Both verifiers hit it.
+- **A cancelled sale falls into the "only a completed sale can be voided" message.** It is unreachable today (the application layer never produces `Cancelled`), so no test was added.
+- **The verifiers' supplementary probe files were not committed.** They were evidence tools inside their scratch copies; the scratch was removed after the verdict. Every rule is already pinned by the units' own tests (R1-R3 + C7 for T3r, R5-R18 for T9) and by the mutation proofs.
+- **The owner's live Rider session holds `Volterp.Api/bin/Debug`; the first `dotnet ef migrations add` built in Debug and died against the locked output.** The failing build may have left mixed binaries in that folder until the next Debug build.
+- **The local Postgres still carries T3r's duplicated `SaleItem` rows** (the defect's dev data). The units change no stored data by design; the dev cleanup is not part of them.
+- **The void is a ledger annulment, not the fiscal credit note** — `EcfDocumentType.CreditNote = 34` still has no entity, no service and no endpoint, and `Product.Stock` is still a bare counter with no movement history.
 
 
