@@ -38,7 +38,8 @@ public class AuthorizationContractTests : IClassFixture<ApiFactory>
 
         // ASSERT — the client reads this body: an empty 403 leaves it with nothing to show.
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden, $"the body was: {body}");
-        body.Should().Contain("Admin or SuperAdmin");
+        body.Should().Contain("Forbidden.");
+        body.Should().Contain("contabilidad.delete");
     }
 
     [Fact]
@@ -54,7 +55,8 @@ public class AuthorizationContractTests : IClassFixture<ApiFactory>
 
         // ASSERT
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden, $"the body was: {body}");
-        body.Should().Contain("cannot create accounts");
+        body.Should().Contain("Forbidden.");
+        body.Should().Contain("contabilidad.write");
     }
 
     [Fact]
@@ -95,7 +97,7 @@ public class AuthorizationContractTests : IClassFixture<ApiFactory>
 
         // ASSERT
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
-        body.Should().Contain("session");
+        body.Should().Contain("Unauthorized.");
     }
 
     // The completion of a sale posts the entry of the journal: the chart of

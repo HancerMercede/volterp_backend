@@ -138,6 +138,11 @@ public class SaleCancellationIntegrationTests : IClassFixture<ApiFactory>
         };
         sale.AddItem(productId, "Producto", quantity, 100m, TaxCode.Exento);
 
+        // The creation of the sale reserves the stock: the completion turns the
+        // reservation into a sale, it does not deduct it again.
+        var product = await db.Products.FindAsync(productId);
+        product!.DeductStock(quantity);
+
         db.Sales.Add(sale);
         await db.SaveChangesAsync();
 
