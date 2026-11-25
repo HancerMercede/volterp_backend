@@ -307,4 +307,8 @@ public class SaleCancellationIntegrationTests : IClassFixture<ApiFactory>
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await ReadTheSaleAsync(saleId)).Status.Should().Be(SaleStatus.Completed);
     }
+
+    // The completion of a sale posts the entry of the journal: the chart of
+    // accounts of the company is part of that path.
+
 }

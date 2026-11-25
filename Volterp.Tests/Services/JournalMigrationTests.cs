@@ -123,4 +123,8 @@ public class JournalMigrationTests
 
     private static string SourceDirectory([CallerFilePath] string sourceFile = "")
         => Path.GetDirectoryName(sourceFile)!;
+
+    // The completion of a sale posts the entry of the journal: the chart of
+    // accounts of the company is part of that path.
+
 }

@@ -272,6 +272,9 @@ public class ContingencyReplacementTests
             ContingencyEndsAt = Clock.GetUtcNow().UtcDateTime + (endsAfter ?? TimeSpan.FromHours(1));
 
             Context.Companies.Add(Company(emissionMode, inContingency));
+            // The company starts with the default chart, the way the service does when it creates one.
+            foreach (var account in DefaultChart.CreateFor(CompanyId, null))
+                Context.Accounts.Add(account);
             Context.Sales.Add(Sale());
 
             // The range of the paper documents is a range of its own: the
@@ -488,4 +491,8 @@ public class ContingencyReplacementTests
             .ReturnsAsync("Vent-001");
         return codes;
     }
+
+    // The completion of a sale posts the entry of the journal: the chart of
+    // accounts of the company is part of that path.
+
 }

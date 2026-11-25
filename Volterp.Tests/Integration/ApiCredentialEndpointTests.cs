@@ -335,4 +335,8 @@ public class ApiCredentialEndpointTests : IClassFixture<ApiFactory>
     }
 
     private static readonly Guid SaleOfCompanyB = Guid.CreateVersion7();
+
+    // The completion of a sale posts the entry of the journal: the chart of
+    // accounts of the company is part of that path.
+
 }

@@ -97,4 +97,8 @@ public class AuthorizationContractTests : IClassFixture<ApiFactory>
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         body.Should().Contain("session");
     }
+
+    // The completion of a sale posts the entry of the journal: the chart of
+    // accounts of the company is part of that path.
+
 }

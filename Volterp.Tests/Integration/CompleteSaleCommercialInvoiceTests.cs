@@ -163,6 +163,9 @@ public class CompleteSaleCommercialInvoiceTests
                 Email = "facturacion@distribuidora.do",
                 EmissionMode = emissionMode
             });
+            // The company starts with the default chart, the way the service does when it creates one.
+            foreach (var account in DefaultChart.CreateFor(CompanyId, null))
+                Context.Accounts.Add(account);
 
             Context.NormalFiscalSequences.Add(new NormalFiscalSequence
             {
@@ -240,6 +243,10 @@ public class CompleteSaleCommercialInvoiceTests
             .ReturnsAsync("Vent-001");
         return codes;
     }
+
+    // The completion of a sale posts the entry of the journal: the chart of
+    // accounts of the company is part of that path.
+
 }
 
 // The wire: the flag arrives in the body of the completion, and a body that

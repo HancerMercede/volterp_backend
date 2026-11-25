@@ -82,4 +82,8 @@ public class ControllerErrorEnvelopeTests : IClassFixture<ApiFactory>
         var token = JwtTestHelper.MintToken(_factory, companyId, Guid7TestValues.UserA, role);
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
     }
+
+    // The completion of a sale posts the entry of the journal: the chart of
+    // accounts of the company is part of that path.
+
 }

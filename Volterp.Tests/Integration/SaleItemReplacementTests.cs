@@ -133,6 +133,9 @@ public class SaleItemReplacementTests
                 Email = "facturacion@distribuidora.do",
                 EmissionMode = CompanyEmissionMode.Normal
             });
+            // The company starts with the default chart, the way the service does when it creates one.
+            foreach (var account in DefaultChart.CreateFor(CompanyId, null))
+                Context.Accounts.Add(account);
 
             // A created sale reserves its stock: the lines it carries are
             // already taken out of the inventory. The seeded sale has to keep

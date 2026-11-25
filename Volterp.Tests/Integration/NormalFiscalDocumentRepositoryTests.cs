@@ -370,6 +370,12 @@ public class NormalFiscalDocumentRepositoryTests
             Context.Companies.AddRange(
                 Company(CompanyId, IssuerRnc),
                 Company(OtherCompanyId, "10100000102"));
+                // The company starts with the default chart, the way the service does when it creates one.
+                foreach (var account in DefaultChart.CreateFor(CompanyId, null))
+                    Context.Accounts.Add(account);
+                // The company starts with the default chart, the way the service does when it creates one.
+                foreach (var account in DefaultChart.CreateFor(OtherCompanyId, null))
+                    Context.Accounts.Add(account);
 
             Sale = SaleOf(SaleId, CompanyId, documentType);
             Context.Sales.Add(Sale);
@@ -526,4 +532,8 @@ public class NormalFiscalDocumentRepositoryTests
             .ReturnsAsync("Vent-001");
         return codes;
     }
+
+    // The completion of a sale posts the entry of the journal: the chart of
+    // accounts of the company is part of that path.
+
 }

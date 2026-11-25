@@ -85,6 +85,9 @@ public class SalesControllerTests : IClassFixture<ApiFactory>
             Phone = "809-555-1234",
             Email = "facturacion@distribuidora.do"
         });
+        // The company starts with the default chart, the way the service does when it creates one.
+        foreach (var account in DefaultChart.CreateFor(companyId, null))
+            db.Accounts.Add(account);
 
         db.Products.Add(new Product
         {

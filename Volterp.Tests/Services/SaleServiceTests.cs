@@ -297,6 +297,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
+        Chart(mockUnitOfWork);
         var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
 
         // ACT
@@ -434,6 +435,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
+        Chart(mockUnitOfWork);
         var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
 
         // ACT: the cashier chose a sale without a document.
@@ -1294,6 +1296,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
 
+        Chart(mockUnitOfWork);
         var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
 
         // ACT
@@ -1339,6 +1342,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
+        Chart(mockUnitOfWork);
         var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
 
         // ACT
@@ -1876,6 +1880,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
+        Chart(mockUnitOfWork);
         var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, normalDocuments: mockNormalDocuments.Object, Stager().Object, Codes().Object);
 
         // ACT
@@ -1934,6 +1939,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
+        Chart(mockUnitOfWork);
         var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, normalDocuments: mockNormalDocuments.Object, Stager().Object, Codes().Object);
 
         // ACT
@@ -2170,4 +2176,26 @@ public class  SaleServiceTests
             .ReturnsAsync("Vent-001");
         return codes;
     }
+
+    // The completion of a sale posts the entry of the journal: the chart of
+    // accounts of the company is part of that path.
+    private static Mock<IAccountRepository> Chart(Mock<IUnitOfWork> unitOfWork)
+    {
+        var accounts = new Mock<IAccountRepository>();
+        accounts.Setup(a => a.GetByCodeAsync(It.IsAny<Guid>(), "1102", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Account("1102"));
+        accounts.Setup(a => a.GetByCodeAsync(It.IsAny<Guid>(), "4011", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Account("4011"));
+        unitOfWork.Setup(u => u.Accounts).Returns(accounts.Object);
+        return accounts;
+    }
+
+    private static Account Account(string code) => new()
+    {
+        Id = Guid.CreateVersion7(),
+        CompanyId = Guid7TestValues.CompanyA,
+        Code = code,
+        IsPostable = true,
+        IsActive = true
+    };
 }

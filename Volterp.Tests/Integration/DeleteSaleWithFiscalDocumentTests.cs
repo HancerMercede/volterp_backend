@@ -134,6 +134,9 @@ public class DeleteSaleWithFiscalDocumentTests
                 Email = "facturacion@distribuidora.do",
                 EmissionMode = CompanyEmissionMode.Normal
             });
+            // The company starts with the default chart, the way the service does when it creates one.
+            foreach (var account in DefaultChart.CreateFor(CompanyId, null))
+                Context.Accounts.Add(account);
 
             Context.Products.Add(new Product
             {
@@ -232,4 +235,8 @@ public class DeleteSaleWithFiscalDocumentTests
             .ReturnsAsync("Vent-001");
         return codes;
     }
+
+    // The completion of a sale posts the entry of the journal: the chart of
+    // accounts of the company is part of that path.
+
 }
