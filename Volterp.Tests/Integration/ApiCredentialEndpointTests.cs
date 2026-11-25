@@ -296,6 +296,12 @@ public class ApiCredentialEndpointTests : IClassFixture<ApiFactory>
                 Phone = "555-0002",
                 IsActive = true
             });
+        // The company starts with the default chart, the way the service does when it creates one.
+        foreach (var account in DefaultChart.CreateFor(Guid7TestValues.CompanyA, null))
+            db.Accounts.Add(account);
+        // The company starts with the default chart, the way the service does when it creates one.
+        foreach (var account in DefaultChart.CreateFor(Guid7TestValues.CompanyB, null))
+            db.Accounts.Add(account);
 
         db.Clients.AddRange(
             new Client
