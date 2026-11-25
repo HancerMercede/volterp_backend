@@ -23,6 +23,9 @@ public record SaleDto:IMapFrom<Sale>
     public string? Notes { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
+    public string? VoidReason { get; set; }
+    public Guid? VoidedBy { get; set; }
+    public DateTime? VoidedAt { get; set; }
     public List<SaleItemDto>? Items { get; set; }
 
     // The caller needs the document to show its state and to ask for it to
@@ -56,7 +59,15 @@ public record SaleDto:IMapFrom<Sale>
         Notes = source.Notes;
         CreatedAt = source.CreatedAt;
         UpdatedAt = source.UpdatedAt;
-        Items = MapToSaleItemDto(source.Items.ToList());
+        VoidReason = source.VoidReason;
+        VoidedBy = source.VoidedBy;
+        VoidedAt = source.VoidedAt;
+        Items = source.Items.Select(i =>
+        {
+            var dto = new SaleItemDto();
+            dto.MapFrom(i);
+            return dto;
+        }).ToList();
 
         var invoice = source.ElectronicInvoices.FirstOrDefault();
 
@@ -69,19 +80,4 @@ public record SaleDto:IMapFrom<Sale>
         FiscalNote = invoice is null ? null : RawResponseSanitizer.Redact(invoice.VerdictNote);
     }
 
-    private static List<SaleItemDto> MapToSaleItemDto(List<SaleItem> sources)
-    {   
-        return sources.Map(x =>
-            new SaleItemDto(
-                x.Id,
-                x.ProductId,
-                x.ProductName,
-                x.ProductCategory,
-                x.ProductCode,
-                x.ProductImageUrl,
-                x.Quantity,
-                x.UnitPrice,
-                x.Subtotal,
-                x.TaxCode));
-    }
 }

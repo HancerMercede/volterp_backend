@@ -14,6 +14,7 @@ using Volterp.Api.Http;
 using Volterp.Api.Configuration;
 using Volterp.Api.Workers;
 using Volterp.Application.Exceptions.AppErrors;
+using Volterp.Application.DTOs.JournalEntryDtos;
 using Volterp.Application.Interfaces;
 using Volterp.Application.Services;
 using Volterp.Domain.Entities;
@@ -156,6 +157,34 @@ public class SalesControllerTests : IClassFixture<ApiFactory>
 
         return digits + checkDigit;
     }
+
+    // The journal and the code generator are collaborators of the service:
+    // the tests that do not care about them get a stub that answers.
+    internal static Mock<IJournalEntryStagerService> Stager()
+    {
+        var stager = new Mock<IJournalEntryStagerService>();
+        stager
+            .Setup(s => s.StageAsync(It.IsAny<CreateJournalEntryRequest>(), It.IsAny<Guid>(),
+                It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Either<Error, JournalEntry>.ToRight(new JournalEntry
+            {
+                Id = Guid.NewGuid(),
+                Source = JournalSource.Sale
+            }));
+        stager
+            .Setup(s => s.StageReversalAsync(It.IsAny<JournalEntry>(), It.IsAny<Guid>(),
+                It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Either<Error, JournalEntry>.ToRight(new JournalEntry { Id = Guid.NewGuid() }));
+        return stager;
+    }
+
+    internal static Mock<ICodeGeneratorService> Codes()
+    {
+        var codes = new Mock<ICodeGeneratorService>();
+        codes.Setup(c => c.NextAsync(It.IsAny<Guid>(), It.IsAny<CodeEntityType>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync("Vent-001");
+        return codes;
+    }
 }
 
 // The worker of the pending sales: it calls the sweep with the lifetime
@@ -283,10 +312,7 @@ public class PendingSalesExpiryTests
             await using var context = new VolterpDbContext(_options, new HttpTenantContext(new HttpContextAccessor()));
 
             var unitOfWork = new UnitOfWork(context);
-            var service = new SaleService(
-                unitOfWork,
-                new Mock<IElectronicInvoiceService>().Object,
-                new Mock<INormalFiscalDocumentService>().Object);
+            var service = new SaleService(unitOfWork, new Mock<IElectronicInvoiceService>().Object, new Mock<INormalFiscalDocumentService>().Object, SalesControllerTests.Stager().Object, SalesControllerTests.Codes().Object);
 
             var result = await service.ExpirePendingSalesAsync(TimeSpan.FromHours(24));
 

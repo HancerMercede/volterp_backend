@@ -2,6 +2,7 @@ using EitherWay;
 using FluentAssertions;
 using Moq;
 using Volterp.Application.DTOs;
+using Volterp.Application.DTOs.DashboardDtos;
 using Volterp.Application.Exceptions.AppErrors;
 using Volterp.Application.Interfaces;
 using Volterp.Application.Services;
@@ -58,8 +59,8 @@ public class DashboardServiceTests
         var result = await service.GetDashboardDataAsync(DashboardScope.Month, ChartWindow.Week);
 
         // ASSERT
-        result.Should().BeOfType<Either<Error, DashboardResponse>.Right>();
-        var response = ((Either<Error, DashboardResponse>.Right)result).Value;
+        result.Should().BeOfType<Either<Error, DashboardResponseDto>.Right>();
+        var response = ((Either<Error, DashboardResponseDto>.Right)result).Value;
         response.Should().BeSameAs(expected);
     }
 
@@ -81,12 +82,12 @@ public class DashboardServiceTests
         var result = await service.GetDashboardDataAsync(DashboardScope.Month, ChartWindow.Week);
 
         // ASSERT
-        result.Should().BeOfType<Either<Error, DashboardResponse>.Left>();
-        var error = ((Either<Error, DashboardResponse>.Left)result).Value;
+        result.Should().BeOfType<Either<Error, DashboardResponseDto>.Left>();
+        var error = ((Either<Error, DashboardResponseDto>.Left)result).Value;
         error.Message.Should().Be("the dashboard could not be read");
     }
 
-    private static DashboardResponse BuildResponse() => new(
+    private static DashboardResponseDto BuildResponse() => new(
         Data: new DashboardDataDto(100m, 40m, 3, 60m, 10m, -5m, null, null),
         SalesChart: [new SalesChartDto("Lun", 10m, 5m)],
         Categories: [new CategoryDataDto("Bebidas", 100, "#FACC15", 100m)],

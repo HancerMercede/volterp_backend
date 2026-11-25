@@ -9,7 +9,7 @@ using Volterp.Domain.Enums;
 
 namespace Volterp.Application.Services;
 
-public class CategoryService(IUnitOfWork unitOfWork) : ICategoryService
+public class CategoryService(IUnitOfWork unitOfWork, ICodeGeneratorService codes) : ICategoryService
 {
     private const string CodeAlreadyInUseMessage = "The code is already in use.";
 
@@ -120,7 +120,7 @@ public class CategoryService(IUnitOfWork unitOfWork) : ICategoryService
     {
         var trimmed = requestedCode?.Trim();
         if (string.IsNullOrEmpty(trimmed))
-            return await unitOfWork.Codes.NextAsync(companyId, CodeEntityType.Category, ct);
+            return await codes.NextAsync(companyId, CodeEntityType.Category, ct);
 
         if (await unitOfWork.Categories.ExistsCodeAsync(companyId, trimmed, null, ct))
             throw new Exception(CodeAlreadyInUseMessage);

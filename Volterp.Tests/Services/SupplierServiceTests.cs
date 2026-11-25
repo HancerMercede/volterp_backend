@@ -27,9 +27,8 @@ public class SupplierServiceTests
             .Callback<Supplier, CancellationToken>((s, _) => capturedSupplier = s)
             .ReturnsAsync((Supplier s, CancellationToken _) => s);
         mockUnitOfWork.Setup(u => u.Suppliers).Returns(mockSuppliersRepo.Object);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(mockCodes.Object);
 
-        var service = new SupplierService(mockUnitOfWork.Object);
+        var service = new SupplierService(mockUnitOfWork.Object, mockCodes.Object);
         var request = new SupplierCreateDto
         {
             Name = "Acme Corp",
@@ -69,9 +68,8 @@ public class SupplierServiceTests
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
         mockUnitOfWork.Setup(u => u.Suppliers).Returns(mockSuppliersRepo.Object);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(mockCodes.Object);
 
-        var service = new SupplierService(mockUnitOfWork.Object);
+        var service = new SupplierService(mockUnitOfWork.Object, mockCodes.Object);
         var request = new SupplierCreateDto
         {
             Name = "Acme Corp",
@@ -106,9 +104,8 @@ public class SupplierServiceTests
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
         mockUnitOfWork.Setup(u => u.Suppliers).Returns(mockSuppliersRepo.Object);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(BuildCodeGenerator("Prov-001").Object);
 
-        var service = new SupplierService(mockUnitOfWork.Object);
+        var service = new SupplierService(mockUnitOfWork.Object, BuildCodeGenerator("Prov-001").Object);
         var request = new SupplierCreateDto
         {
             Name = "Acme Corp",
@@ -157,7 +154,7 @@ public class SupplierServiceTests
             .Returns(Task.CompletedTask);
         mockUnitOfWork.Setup(u => u.Suppliers).Returns(mockSuppliersRepo.Object);
 
-        var service = new SupplierService(mockUnitOfWork.Object);
+        var service = new SupplierService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
         var request = new UpdateSupplierRequest
         {
             Name = "Acme Corp",
@@ -208,7 +205,7 @@ public class SupplierServiceTests
             .Returns(Task.CompletedTask);
         mockUnitOfWork.Setup(u => u.Suppliers).Returns(mockSuppliersRepo.Object);
 
-        var service = new SupplierService(mockUnitOfWork.Object);
+        var service = new SupplierService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
         var request = new UpdateSupplierRequest
         {
             Name = "Acme Corp",
@@ -258,7 +255,7 @@ public class SupplierServiceTests
             .ReturnsAsync(true);
         mockUnitOfWork.Setup(u => u.Suppliers).Returns(mockSuppliersRepo.Object);
 
-        var service = new SupplierService(mockUnitOfWork.Object);
+        var service = new SupplierService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
         var request = new UpdateSupplierRequest
         {
             Name = "Acme Corp",

@@ -1,7 +1,7 @@
 ﻿using EitherWay;
 using FluentAssertions;
 using Moq;
-using Volterp.Application.DTOs;
+using Volterp.Application.DTOs.PurchaseDtos;
 using Volterp.Application.Exceptions.AppErrors;
 using Volterp.Application.Helpers;
 using Volterp.Application.Interfaces;
@@ -36,31 +36,81 @@ public class PurchaseServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new PurchaseService(mockUnitOfWork.Object);
-        SetupCodes(mockUnitOfWork);
-        var request = new PurchaseDto
-        {
-            Id = Guid.Empty,
-            SupplierId = Guid7TestValues.PurchaseA,
-            SupplierName = "Test Supplier",
-            Status = EntityStatus.Pending,
-            Total = 500,
-            Notes = "Test",
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = null,
-            CreatedBy = Guid7TestValues.UserA,
-            UpdatedBy = null,
-            Items = new List<PurchaseItemDto>
+        var mockCodes = BuildCodeGenerator();
+        var service = new PurchaseService(mockUnitOfWork.Object, mockCodes.Object);
+        var request = new CreatePurchaseRequest(
+            Guid7TestValues.PurchaseA,
+            "Test Supplier",
+            EntityStatus.Pending,
+            500,
+            "Test",
+            new List<CreatePurchaseItemRequest>
             {
-                new() { Id = Guid.Empty, ProductId = Guid7TestValues.ProductA, ProductName = "Test Product", ProductCode = "CODE123", Quantity = 5, UnitPrice = 100, Subtotal = 500 }
-            }
-        };
+                new(Guid7TestValues.ProductA, "Test Product", "CODE123", 5, 100, 500)
+            });
 
         // ACT
         await service.CreatePurchaseAsync(request, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
 
         // ASSERT - EF change tracker handles persistence; verify stock was incremented
         product.Stock.Should().Be(15);
+    }
+
+    [Fact]
+    public async Task CreatePurchaseAsync_PersistsTheRequestFieldsAndItems()
+    {
+        // ARRANGE
+        var mockUnitOfWork = new Mock<IUnitOfWork>();
+        var mockPurchasesRepo = new Mock<IPurchaseRepository>();
+        var mockProductsRepo = new Mock<IProductRepository>();
+
+        Purchase? persisted = null;
+        mockPurchasesRepo.Setup(r => r.AddPurchaseAsync(It.IsAny<Purchase>(), It.IsAny<CancellationToken>()))
+            .Callback<Purchase, CancellationToken>((p, _) => persisted = p)
+            .ReturnsAsync((Purchase p, CancellationToken ct) => p);
+
+        mockProductsRepo.Setup(r => r.GetProductsByIdsAsync(It.IsAny<IEnumerable<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<Product>());
+
+        mockUnitOfWork.Setup(u => u.Purchases).Returns(mockPurchasesRepo.Object);
+        mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
+        mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var mockCodes = BuildCodeGenerator();
+        var service = new PurchaseService(mockUnitOfWork.Object, mockCodes.Object);
+        var request = new CreatePurchaseRequest(
+            Guid7TestValues.SupplierA,
+            "Test Supplier",
+            EntityStatus.Pending,
+            500,
+            "Test",
+            new List<CreatePurchaseItemRequest>
+            {
+                new(Guid7TestValues.ProductA, "Test Product", "CODE123", 5, 100, 500)
+            });
+
+        // ACT
+        await service.CreatePurchaseAsync(request, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+
+        // ASSERT
+        persisted.Should().NotBeNull();
+        persisted!.CompanyId.Should().Be(Guid7TestValues.CompanyA);
+        persisted.SupplierId.Should().Be(Guid7TestValues.SupplierA);
+        persisted.SupplierName.Should().Be("Test Supplier");
+        persisted.Status.Should().Be(EntityStatus.Pending);
+        persisted.Total.Should().Be(500);
+        persisted.Notes.Should().Be("Test");
+        persisted.CreatedBy.Should().Be(Guid7TestValues.UserA);
+        persisted.Code.Should().NotBeEmpty();
+
+        persisted.Items.Should().ContainSingle();
+        var item = persisted.Items.Single();
+        item.ProductId.Should().Be(Guid7TestValues.ProductA);
+        item.ProductName.Should().Be("Test Product");
+        item.ProductCode.Should().Be("CODE123");
+        item.Quantity.Should().Be(5);
+        item.UnitPrice.Should().Be(100);
+        item.Subtotal.Should().Be(500);
     }
 
     [Fact]
@@ -101,24 +151,17 @@ public class PurchaseServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new PurchaseService(mockUnitOfWork.Object);
-        var updateRequest = new PurchaseDto
-        {
-            Id = Guid7TestValues.PurchaseA,
-            SupplierId = Guid7TestValues.PurchaseA,
-            SupplierName = "Updated",
-            Status = EntityStatus.Pending,
-            Total = 800,
-            Notes = "",
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = null,
-            CreatedBy = Guid7TestValues.UserA,
-            UpdatedBy = null,
-            Items = new List<PurchaseItemDto>
+        var service = new PurchaseService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
+        var updateRequest = new UpdatePurchaseRequest(
+            Guid7TestValues.PurchaseA,
+            "Updated",
+            EntityStatus.Pending,
+            800,
+            "",
+            new List<CreatePurchaseItemRequest>
             {
-                new() { Id = Guid.Empty, ProductId = Guid7TestValues.ProductA, ProductName = "Test", ProductCode = "CODE", Quantity = 8, UnitPrice = 100, Subtotal = 800 }
-            }
-        };
+                new(Guid7TestValues.ProductA, "Test", "CODE", 8, 100, 800)
+            });
 
         // ACT
         await service.UpdatePurchaseAsync(Guid7TestValues.PurchaseA, Guid7TestValues.CompanyA, updateRequest, Guid7TestValues.UserA);
@@ -152,7 +195,7 @@ public class PurchaseServiceTests
             .ReturnsAsync(purchases);
         mockUnitOfWork.Setup(u => u.Purchases).Returns(mockPurchasesRepo.Object);
 
-        var service = new PurchaseService(mockUnitOfWork.Object);
+        var service = new PurchaseService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         var result = await service.GetAllPurchasesAsync(1, 10);
@@ -183,7 +226,7 @@ public class PurchaseServiceTests
             .ReturnsAsync(purchase);
         mockUnitOfWork.Setup(u => u.Purchases).Returns(mockPurchasesRepo.Object);
 
-        var service = new PurchaseService(mockUnitOfWork.Object);
+        var service = new PurchaseService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         var result = await service.GetPurchaseByIdAsync(Guid7TestValues.PurchaseA);
@@ -207,7 +250,7 @@ public class PurchaseServiceTests
             .ReturnsAsync((Purchase?)null);
         mockUnitOfWork.Setup(u => u.Purchases).Returns(mockPurchasesRepo.Object);
 
-        var service = new PurchaseService(mockUnitOfWork.Object);
+        var service = new PurchaseService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         var result = await service.GetPurchaseByIdAsync(Guid.NewGuid());
@@ -229,18 +272,17 @@ public class PurchaseServiceTests
             .ReturnsAsync((Purchase?)null);
         mockUnitOfWork.Setup(u => u.Purchases).Returns(mockPurchasesRepo.Object);
 
-        var service = new PurchaseService(mockUnitOfWork.Object);
-        var updateRequest = new PurchaseDto
-        {
-            Id = Guid7TestValues.PurchaseA, SupplierId = Guid7TestValues.PurchaseA, SupplierName = "Updated",
-            Status = EntityStatus.Pending, Total = 800, Notes = "",
-            CreatedAt = DateTime.UtcNow, UpdatedAt = null,
-            CreatedBy = Guid7TestValues.UserA, UpdatedBy = null,
-            Items = new List<PurchaseItemDto>
+        var service = new PurchaseService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
+        var updateRequest = new UpdatePurchaseRequest(
+            Guid7TestValues.PurchaseA,
+            "Updated",
+            EntityStatus.Pending,
+            800,
+            "",
+            new List<CreatePurchaseItemRequest>
             {
-                new() { Id = Guid.Empty, ProductId = Guid7TestValues.ProductA, ProductName = "Test", ProductCode = "CODE", Quantity = 5, UnitPrice = 100, Subtotal = 500 }
-            }
-        };
+                new(Guid7TestValues.ProductA, "Test", "CODE", 5, 100, 500)
+            });
 
         // ACT
         var result = await service.UpdatePurchaseAsync(Guid.NewGuid(), Guid7TestValues.CompanyA, updateRequest, Guid7TestValues.UserA);
@@ -262,7 +304,7 @@ public class PurchaseServiceTests
             .ReturnsAsync((Purchase?)null);
         mockUnitOfWork.Setup(u => u.Purchases).Returns(mockPurchasesRepo.Object);
 
-        var service = new PurchaseService(mockUnitOfWork.Object);
+        var service = new PurchaseService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         var result = await service.DeletePurchaseAsync(Guid.NewGuid(), Guid7TestValues.CompanyA);
@@ -298,7 +340,7 @@ public class PurchaseServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new PurchaseService(mockUnitOfWork.Object);
+        var service = new PurchaseService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         await service.DeletePurchaseAsync(Guid7TestValues.PurchaseA, Guid7TestValues.CompanyA);
@@ -327,19 +369,19 @@ public class PurchaseServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new PurchaseService(mockUnitOfWork.Object);
-        SetupCodes(mockUnitOfWork);
-        var request = new PurchaseDto
-        {
-            Id = Guid.Empty, SupplierId = Guid7TestValues.PurchaseA, SupplierName = "Supplier",
-            Status = EntityStatus.Pending, Total = 1500, Notes = "",
-            CreatedAt = DateTime.UtcNow, UpdatedAt = null, CreatedBy = Guid7TestValues.UserA, UpdatedBy = null,
-            Items = new List<PurchaseItemDto>
+        var mockCodes = BuildCodeGenerator();
+        var service = new PurchaseService(mockUnitOfWork.Object, mockCodes.Object);
+        var request = new CreatePurchaseRequest(
+            Guid7TestValues.PurchaseA,
+            "Supplier",
+            EntityStatus.Pending,
+            1500,
+            "",
+            new List<CreatePurchaseItemRequest>
             {
-                new() { Id = Guid.Empty, ProductId = Guid7TestValues.ProductA, ProductName = "Product A", ProductCode = "CODE1", Quantity = 15, UnitPrice = 100, Subtotal = 1500 },
-                new() { Id = Guid.Empty, ProductId = product2Id, ProductName = "Product B", ProductCode = "CODE2", Quantity = 10, UnitPrice = 100, Subtotal = 1000 }
-            }
-        };
+                new(Guid7TestValues.ProductA, "Product A", "CODE1", 15, 100, 1500),
+                new(product2Id, "Product B", "CODE2", 10, 100, 1000)
+            });
 
         // ACT
         await service.CreatePurchaseAsync(request, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -368,18 +410,18 @@ public class PurchaseServiceTests
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("Database connection failed"));
 
-        var service = new PurchaseService(mockUnitOfWork.Object);
-        SetupCodes(mockUnitOfWork);
-        var request = new PurchaseDto
-        {
-            Id = Guid.Empty, SupplierId = Guid7TestValues.PurchaseA, SupplierName = "Supplier",
-            Status = EntityStatus.Pending, Total = 500, Notes = "",
-            CreatedAt = DateTime.UtcNow, UpdatedAt = null, CreatedBy = Guid7TestValues.UserA, UpdatedBy = null,
-            Items = new List<PurchaseItemDto>
+        var mockCodes = BuildCodeGenerator();
+        var service = new PurchaseService(mockUnitOfWork.Object, mockCodes.Object);
+        var request = new CreatePurchaseRequest(
+            Guid7TestValues.PurchaseA,
+            "Supplier",
+            EntityStatus.Pending,
+            500,
+            "",
+            new List<CreatePurchaseItemRequest>
             {
-                new() { Id = Guid.Empty, ProductId = Guid7TestValues.ProductA, ProductName = "Test Product", ProductCode = "CODE", Quantity = 5, UnitPrice = 100, Subtotal = 500 }
-            }
-        };
+                new(Guid7TestValues.ProductA, "Test Product", "CODE", 5, 100, 500)
+            });
 
         // ACT
         var result = await service.CreatePurchaseAsync(request, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -412,7 +454,7 @@ public class PurchaseServiceTests
             .ReturnsAsync(purchases);
         mockUnitOfWork.Setup(u => u.Purchases).Returns(mockPurchasesRepo.Object);
 
-        var service = new PurchaseService(mockUnitOfWork.Object);
+        var service = new PurchaseService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         var result = await service.GetAllPurchasesAsync(1, 10);
@@ -441,19 +483,19 @@ public class PurchaseServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new PurchaseService(mockUnitOfWork.Object);
-        SetupCodes(mockUnitOfWork);
-        var request = new PurchaseDto
-        {
-            Id = Guid.Empty, SupplierId = Guid7TestValues.PurchaseA, SupplierName = "Supplier",
-            Status = EntityStatus.Pending, Total = 500, Notes = "",
-            CreatedAt = DateTime.UtcNow, UpdatedAt = null, CreatedBy = Guid7TestValues.UserA, UpdatedBy = null,
-            Items = new List<PurchaseItemDto>
+        var mockCodes = BuildCodeGenerator();
+        var service = new PurchaseService(mockUnitOfWork.Object, mockCodes.Object);
+        var request = new CreatePurchaseRequest(
+            Guid7TestValues.PurchaseA,
+            "Supplier",
+            EntityStatus.Pending,
+            500,
+            "",
+            new List<CreatePurchaseItemRequest>
             {
-                new() { Id = Guid.Empty, ProductId = Guid7TestValues.ProductA, ProductName = "Test Product", ProductCode = "CODE", Quantity = 3, UnitPrice = 100, Subtotal = 300 },
-                new() { Id = Guid.Empty, ProductId = Guid7TestValues.ProductA, ProductName = "Test Product", ProductCode = "CODE", Quantity = 2, UnitPrice = 100, Subtotal = 200 } // Same ProductId, should group to 5
-            }
-        };
+                new(Guid7TestValues.ProductA, "Test Product", "CODE", 3, 100, 300),
+                new(Guid7TestValues.ProductA, "Test Product", "CODE", 2, 100, 200) // Same ProductId, should group to 5
+            });
 
         // ACT
         await service.CreatePurchaseAsync(request, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -480,19 +522,19 @@ public class PurchaseServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new PurchaseService(mockUnitOfWork.Object);
-        SetupCodes(mockUnitOfWork);
-        var request = new PurchaseDto
-        {
-            Id = Guid.Empty, SupplierId = Guid7TestValues.PurchaseA, SupplierName = "Supplier",
-            Status = EntityStatus.Pending, Total = 800, Notes = "",
-            CreatedAt = DateTime.UtcNow, UpdatedAt = null, CreatedBy = Guid7TestValues.UserA, UpdatedBy = null,
-            Items = new List<PurchaseItemDto>
+        var mockCodes = BuildCodeGenerator();
+        var service = new PurchaseService(mockUnitOfWork.Object, mockCodes.Object);
+        var request = new CreatePurchaseRequest(
+            Guid7TestValues.PurchaseA,
+            "Supplier",
+            EntityStatus.Pending,
+            800,
+            "",
+            new List<CreatePurchaseItemRequest>
             {
-                new() { Id = Guid.Empty, ProductId = Guid7TestValues.ProductA, ProductName = "Existing Product", ProductCode = "CODE1", Quantity = 3, UnitPrice = 100, Subtotal = 300 },
-                new() { Id = Guid.Empty, ProductId = Guid.NewGuid(), ProductName = "NonExistent", ProductCode = "CODE999", Quantity = 5, UnitPrice = 100, Subtotal = 500 } // Product not in DB
-            }
-        };
+                new(Guid7TestValues.ProductA, "Existing Product", "CODE1", 3, 100, 300),
+                new(Guid.NewGuid(), "NonExistent", "CODE999", 5, 100, 500) // Product not in DB
+            });
 
         // ACT - should not throw, just skip the non-existent product
         await service.CreatePurchaseAsync(request, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -531,7 +573,7 @@ public class PurchaseServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new PurchaseService(mockUnitOfWork.Object);
+        var service = new PurchaseService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         await service.DeletePurchaseAsync(Guid7TestValues.PurchaseA, Guid7TestValues.CompanyA);
@@ -570,7 +612,7 @@ public class PurchaseServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new PurchaseService(mockUnitOfWork.Object);
+        var service = new PurchaseService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
 
         // ACT - should not throw, just skip gracefully
         var act = () => service.DeletePurchaseAsync(Guid7TestValues.PurchaseA, Guid7TestValues.CompanyA);
@@ -611,7 +653,7 @@ public class PurchaseServiceTests
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("Database connection failed"));
 
-        var service = new PurchaseService(mockUnitOfWork.Object);
+        var service = new PurchaseService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         var result = await service.DeletePurchaseAsync(Guid7TestValues.PurchaseA, Guid7TestValues.CompanyA);
@@ -643,21 +685,18 @@ public class PurchaseServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new PurchaseService(mockUnitOfWork.Object);
-        SetupCodes(mockUnitOfWork);
-        var request = new PurchaseDto
-        {
-            Id = Guid.Empty,
-            SupplierId = Guid7TestValues.SupplierA,
-            SupplierName = "Test Supplier",
-            Status = EntityStatus.Pending,
-            Total = 500,
-            Notes = "Test",
-            Items = new List<PurchaseItemDto>
+        var mockCodes = BuildCodeGenerator();
+        var service = new PurchaseService(mockUnitOfWork.Object, mockCodes.Object);
+        var request = new CreatePurchaseRequest(
+            Guid7TestValues.SupplierA,
+            "Test Supplier",
+            EntityStatus.Pending,
+            500,
+            "Test",
+            new List<CreatePurchaseItemRequest>
             {
-                new() { Id = Guid.Empty, ProductId = Guid7TestValues.ProductA, ProductName = "Test Product", ProductCode = "CODE123", Quantity = 5, UnitPrice = 100, Subtotal = 500 }
-            }
-        };
+                new(Guid7TestValues.ProductA, "Test Product", "CODE123", 5, 100, 500)
+            });
 
         // ACT
         var result = await service.CreatePurchaseAsync(request, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -686,22 +725,19 @@ public class PurchaseServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new PurchaseService(mockUnitOfWork.Object);
-        SetupCodes(mockUnitOfWork);
-        var request = new PurchaseDto
-        {
-            Id = Guid.Empty,
-            Code = "  MY-COMP-1  ",
-            SupplierId = Guid7TestValues.SupplierA,
-            SupplierName = "Test Supplier",
-            Status = EntityStatus.Pending,
-            Total = 500,
-            Notes = "Test",
-            Items = new List<PurchaseItemDto>
+        var mockCodes = BuildCodeGenerator();
+        var service = new PurchaseService(mockUnitOfWork.Object, mockCodes.Object);
+        var request = new CreatePurchaseRequest(
+            Guid7TestValues.SupplierA,
+            "Test Supplier",
+            EntityStatus.Pending,
+            500,
+            "Test",
+            new List<CreatePurchaseItemRequest>
             {
-                new() { Id = Guid.Empty, ProductId = Guid7TestValues.ProductA, ProductName = "Test Product", ProductCode = "CODE123", Quantity = 5, UnitPrice = 100, Subtotal = 500 }
-            }
-        };
+                new(Guid7TestValues.ProductA, "Test Product", "CODE123", 5, 100, 500)
+            },
+            "  MY-COMP-1  ");
 
         // ACT
         var result = await service.CreatePurchaseAsync(request, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -735,22 +771,19 @@ public class PurchaseServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new PurchaseService(mockUnitOfWork.Object);
-        SetupCodes(mockUnitOfWork);
-        var request = new PurchaseDto
-        {
-            Id = Guid.Empty,
-            Code = "DUP-1",
-            SupplierId = Guid7TestValues.SupplierA,
-            SupplierName = "Test Supplier",
-            Status = EntityStatus.Pending,
-            Total = 500,
-            Notes = "Test",
-            Items = new List<PurchaseItemDto>
+        var mockCodes = BuildCodeGenerator();
+        var service = new PurchaseService(mockUnitOfWork.Object, mockCodes.Object);
+        var request = new CreatePurchaseRequest(
+            Guid7TestValues.SupplierA,
+            "Test Supplier",
+            EntityStatus.Pending,
+            500,
+            "Test",
+            new List<CreatePurchaseItemRequest>
             {
-                new() { Id = Guid.Empty, ProductId = Guid7TestValues.ProductA, ProductName = "Test Product", ProductCode = "CODE123", Quantity = 5, UnitPrice = 100, Subtotal = 500 }
-            }
-        };
+                new(Guid7TestValues.ProductA, "Test Product", "CODE123", 5, 100, 500)
+            },
+            "DUP-1");
 
         // ACT
         var result = await service.CreatePurchaseAsync(request, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -794,20 +827,17 @@ public class PurchaseServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new PurchaseService(mockUnitOfWork.Object);
-        var updateRequest = new PurchaseDto
-        {
-            Id = Guid7TestValues.PurchaseA,
-            SupplierId = Guid7TestValues.SupplierA,
-            SupplierName = "Updated",
-            Status = EntityStatus.Pending,
-            Total = 800,
-            Notes = "",
-            Items = new List<PurchaseItemDto>
+        var service = new PurchaseService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
+        var updateRequest = new UpdatePurchaseRequest(
+            Guid7TestValues.SupplierA,
+            "Updated",
+            EntityStatus.Pending,
+            800,
+            "",
+            new List<CreatePurchaseItemRequest>
             {
-                new() { Id = Guid.Empty, ProductId = Guid7TestValues.ProductA, ProductName = "Test", ProductCode = "CODE", Quantity = 8, UnitPrice = 100, Subtotal = 800 }
-            }
-        };
+                new(Guid7TestValues.ProductA, "Test", "CODE", 8, 100, 800)
+            });
 
         // ACT
         var result = await service.UpdatePurchaseAsync(Guid7TestValues.PurchaseA, Guid7TestValues.CompanyA, updateRequest, Guid7TestValues.UserA);
@@ -853,21 +883,18 @@ public class PurchaseServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new PurchaseService(mockUnitOfWork.Object);
-        var updateRequest = new PurchaseDto
-        {
-            Id = Guid7TestValues.PurchaseA,
-            Code = "Comp-007",
-            SupplierId = Guid7TestValues.SupplierA,
-            SupplierName = "Updated",
-            Status = EntityStatus.Pending,
-            Total = 800,
-            Notes = "",
-            Items = new List<PurchaseItemDto>
+        var service = new PurchaseService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
+        var updateRequest = new UpdatePurchaseRequest(
+            Guid7TestValues.SupplierA,
+            "Updated",
+            EntityStatus.Pending,
+            800,
+            "",
+            new List<CreatePurchaseItemRequest>
             {
-                new() { Id = Guid.Empty, ProductId = Guid7TestValues.ProductA, ProductName = "Test", ProductCode = "CODE", Quantity = 8, UnitPrice = 100, Subtotal = 800 }
-            }
-        };
+                new(Guid7TestValues.ProductA, "Test", "CODE", 8, 100, 800)
+            },
+            "Comp-007");
 
         // ACT
         var result = await service.UpdatePurchaseAsync(Guid7TestValues.PurchaseA, Guid7TestValues.CompanyA, updateRequest, Guid7TestValues.UserA);
@@ -916,21 +943,18 @@ public class PurchaseServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new PurchaseService(mockUnitOfWork.Object);
-        var updateRequest = new PurchaseDto
-        {
-            Id = Guid7TestValues.PurchaseA,
-            Code = "DUP-1",
-            SupplierId = Guid7TestValues.SupplierA,
-            SupplierName = "Updated",
-            Status = EntityStatus.Pending,
-            Total = 800,
-            Notes = "",
-            Items = new List<PurchaseItemDto>
+        var service = new PurchaseService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
+        var updateRequest = new UpdatePurchaseRequest(
+            Guid7TestValues.SupplierA,
+            "Updated",
+            EntityStatus.Pending,
+            800,
+            "",
+            new List<CreatePurchaseItemRequest>
             {
-                new() { Id = Guid.Empty, ProductId = Guid7TestValues.ProductA, ProductName = "Test", ProductCode = "CODE", Quantity = 8, UnitPrice = 100, Subtotal = 800 }
-            }
-        };
+                new(Guid7TestValues.ProductA, "Test", "CODE", 8, 100, 800)
+            },
+            "DUP-1");
 
         // ACT
         var result = await service.UpdatePurchaseAsync(Guid7TestValues.PurchaseA, Guid7TestValues.CompanyA, updateRequest, Guid7TestValues.UserA);
@@ -945,11 +969,11 @@ public class PurchaseServiceTests
 
     // The purchase service asks the generator for the code when the request does
     // not bring one.
-    private static void SetupCodes(Mock<IUnitOfWork> mockUnitOfWork, string code = "Comp-001")
+    private static Mock<ICodeGeneratorService> BuildCodeGenerator(string code = "Comp-001")
     {
         var mockCodes = new Mock<ICodeGeneratorService>();
         mockCodes.Setup(c => c.NextAsync(It.IsAny<Guid>(), It.IsAny<CodeEntityType>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(code);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(mockCodes.Object);
+        return mockCodes;
     }
 }

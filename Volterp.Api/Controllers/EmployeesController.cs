@@ -58,7 +58,7 @@ public class EmployeesController(IServiceManager serviceManager) : BaseControlle
     }
 
     [HttpDelete("{id}")]
-    [Authorize(Roles = "SuperAdmin")]
+    [Authorize(Roles = "Admin,SuperAdmin")]
     public async Task<ActionResult> DeleteEmployee(Guid id, CancellationToken ct = default)
     {
         var companyId = GetCurrentUserCompanyId();

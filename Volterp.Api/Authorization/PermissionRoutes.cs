@@ -56,6 +56,17 @@ public static class PermissionRoutes
             ["AccountingTransactions:PUT"] = Permission.AccountingWrite,
             ["AccountingTransactions:DELETE"] = Permission.AccountingDelete,
 
+            // El plan de cuentas, el libro mayor y los reportes.
+            ["Accounts:GET"] = Permission.AccountingRead,
+            ["Accounts:POST"] = Permission.AccountingWrite,
+            ["Accounts:PUT"] = Permission.AccountingWrite,
+            ["Accounts:DELETE"] = Permission.AccountingDelete,
+            ["JournalEntries:GET"] = Permission.AccountingRead,
+            ["JournalEntries:POST"] = Permission.AccountingPost,
+            ["JournalEntries:PUT"] = Permission.AccountingWrite,
+            ["JournalEntries:DELETE"] = Permission.AccountingDelete,
+            ["AccountingReports:GET"] = Permission.AccountingRead,
+
             // Recursos humanos.
             ["Employees:GET"] = Permission.EmployeesRead,
             ["Employees:POST"] = Permission.EmployeesWrite,

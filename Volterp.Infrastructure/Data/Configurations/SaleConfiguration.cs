@@ -21,6 +21,7 @@ public class SaleConfiguration : IEntityTypeConfiguration<Sale>
         entity.Property(e => e.Itbis).HasPrecision(18, 2);
         entity.Property(e => e.Total).HasPrecision(18, 2);
         entity.Property(e => e.Notes).HasColumnType("text");
+        entity.Property(e => e.VoidReason).HasMaxLength(200);
         entity.Property(e => e.Status).HasConversion<int>();
         entity.Property(e => e.DocumentType).HasConversion<int>();
         entity.Property(e => e.ReceptorTaxId).HasMaxLength(20);

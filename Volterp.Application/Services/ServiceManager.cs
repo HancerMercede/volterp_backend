@@ -2,37 +2,49 @@ using Volterp.Application.Interfaces;
 
 namespace Volterp.Application.Services;
 
-public class ServiceManager(IUnitOfWork unitOfWork, IPasswordHasher passwordHasher, ICurrentUserService currentUserService, ICredentialProtector credentialProtector, IElectronicInvoiceService electronicInvoices) : IServiceManager
+public class ServiceManager(IUnitOfWork unitOfWork, 
+    IPasswordHasher passwordHasher, 
+    ICurrentUserService currentUserService, 
+    ICredentialProtector credentialProtector, 
+    ICodeGeneratorService codes, 
+    IJournalEntryStagerService stager,
+    IElectronicInvoiceService electronicInvoices) : IServiceManager
 {
     private IProductService? _products;
-    public IProductService Products => _products ??= new ProductService(unitOfWork);
+    public IProductService Products => _products ??= new ProductService(unitOfWork, codes);
+
+    private IAccountService? _accounts;
+    public IAccountService Accounts => _accounts ??= new AccountService(unitOfWork);
+
+    private IJournalEntryService? _journalEntries;
+    public IJournalEntryService JournalEntries => _journalEntries ??= new JournalEntryService(unitOfWork, stager);
 
     private ICategoryService? _categories;
-    public ICategoryService Categories => _categories ??= new CategoryService(unitOfWork);
+    public ICategoryService Categories => _categories ??= new CategoryService(unitOfWork, codes);
 
     private IUserService? _users;
-    public IUserService Users => _users ??= new UserService(unitOfWork, passwordHasher, currentUserService);
-    
+    public IUserService Users => _users ??= new UserService(unitOfWork, passwordHasher, currentUserService, codes);
+
     private ICompanyService? _companies;
     public ICompanyService Companies => _companies  ??= new CompanyService(unitOfWork);
 
     private ISaleService? _sales;
-    public ISaleService Sales => _sales ??= new SaleService(unitOfWork, electronicInvoices, NormalFiscalDocuments);
+    public ISaleService Sales => _sales ??= new SaleService(unitOfWork, electronicInvoices, NormalFiscalDocuments, stager, codes);
 
     private ISupplierService? _suppliers;
-    public ISupplierService Suppliers => _suppliers ??= new SupplierService(unitOfWork);
+    public ISupplierService Suppliers => _suppliers ??= new SupplierService(unitOfWork, codes);
 
     private IPurchaseService? _purchases;
-    public IPurchaseService Purchases => _purchases ??= new PurchaseService(unitOfWork);
+    public IPurchaseService Purchases => _purchases ??= new PurchaseService(unitOfWork, codes);
 
     private IEmployeeService? _employees;
-    public IEmployeeService Employees => _employees ??= new EmployeeService(unitOfWork);
+    public IEmployeeService Employees => _employees ??= new EmployeeService(unitOfWork, codes);
 
     private IAccountingTransactionService? _accountingTransactions;
-    public IAccountingTransactionService AccountingTransactions => _accountingTransactions ??= new AccountingTransactionService(unitOfWork);
+    public IAccountingTransactionService AccountingTransactions => _accountingTransactions ??= new AccountingTransactionService(unitOfWork, codes);
 
     private IClientService? _clients;
-    public IClientService Clients => _clients ??= new ClientService(unitOfWork);
+    public IClientService Clients => _clients ??= new ClientService(unitOfWork, codes);
 
     private ICompanyCertificateService? _companyCertificates;
     public ICompanyCertificateService CompanyCertificates => _companyCertificates ??= new CompanyCertificateService(unitOfWork, credentialProtector);
@@ -47,7 +59,6 @@ public class ServiceManager(IUnitOfWork unitOfWork, IPasswordHasher passwordHash
 
     private IDashboardService? _dashboard;
     public IDashboardService Dashboard => _dashboard ??= new DashboardService(unitOfWork);
-
     private IApiCredentialService? _apiCredentials;
     public IApiCredentialService ApiCredentials => _apiCredentials ??= new ApiCredentialService(unitOfWork);
 
@@ -65,4 +76,7 @@ public class ServiceManager(IUnitOfWork unitOfWork, IPasswordHasher passwordHash
 
     private ICompanyEmissionModeService? _companyEmissionModes;
     public ICompanyEmissionModeService CompanyEmissionModes => _companyEmissionModes ??= new CompanyEmissionModeService(unitOfWork);
+
+    private IAccountingReportService? _accountingReports;
+    public IAccountingReportService AccountingReports => _accountingReports ??= new AccountingReportService(unitOfWork);
 }

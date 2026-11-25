@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  @page { size: A4; margin: 0; }
+
+  body {
+    font-family: 'Inter', -apple-system, 'Segoe UI', sans-serif;
+    font-size: 10pt;
+    line-height: 1.55;
+    width: 210mm;
+    color: var(--text-primary);
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  :root {
+    --accent-primary:  #6366f1;
+    --accent-secondary: #8b5cf6;
+    --bg-dark:         #0f0c29;
+    --bg-surface:      #f1f5f9;
+    --text-primary:    #1e293b;
+    --text-light:      #ffffff;
+    --text-muted:      #64748b;
+    --border:          #cbd5e1;
+    --border-radius:   8px;
+    --ok:              #22c55e;
+    --warn:            #f59e0b;
+    --danger:          #ef4444;
+  }
+
+  .page {
+    width: 210mm;
+    min-height: 297mm;
+    padding: 20mm 18mm 16mm 18mm;
+    page-break-after: always;
+    background: #fff;
+    position: relative;
+    overflow: hidden;
+  }
+  .page:last-child { page-break-after: auto; }
+
+  .page-cover {
+    background: linear-gradient(135deg, var(--bg-dark) 0%, var(--bg-dark) 40%, color-mix(in srgb, var(--bg-dark) 70%, var(--accent-primary)) 100%);
+    color: var(--text-light);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 65mm 22mm 40mm 22mm;
+    position: relative;
+  }
+  .page-cover::before {
+    content: '';
+    position: absolute; top: -35%; right: -20%;
+    width: 500px; height: 500px;
+    background: radial-gradient(circle, color-mix(in srgb, var(--accent-primary) 25%, transparent) 0%, transparent 70%);
+  }
+  .cover-kicker { font-size: 9pt; letter-spacing: 2.4px; text-transform: uppercase; color: #c7d2fe; font-weight: 600; margin-bottom: 14px; }
+  .cover-title { font-size: 33pt; line-height: 1.12; font-weight: 800; letter-spacing: -0.8px; margin-bottom: 16px; }
+  .cover-sub { font-size: 12pt; color: #e2e8f0; font-weight: 300; line-height: 1.5; max-width: 145mm; }
+  .cover-rule { width: 52mm; height: 3px; background: var(--accent-primary); margin: 26px 0 22px; }
+  .cover-meta { font-size: 8.5pt; color: #cbd5e1; line-height: 1.9; }
+  .cover-meta b { color: #fff; font-weight: 600; }
+
+  h1 { font-size: 20pt; font-weight: 800; letter-spacing: -0.4px; margin-bottom: 4px; }
+  h2 { font-size: 13pt; font-weight: 700; margin: 0 0 8px 0; letter-spacing: -0.2px; }
+  h3 { font-size: 10.5pt; font-weight: 700; margin: 12px 0 5px 0; }
+  h4 { font-size: 9.5pt; font-weight: 700; margin: 9px 0 4px 0; color: var(--text-primary); }
+  p { margin-bottom: 6px; }
+  .lead { font-size: 10.5pt; color: var(--text-muted); margin-bottom: 12px; }
+  .eyebrow { font-size: 7.5pt; letter-spacing: 1.6px; text-transform: uppercase; color: var(--accent-primary); font-weight: 700; margin-bottom: 3px; }
+
+  .rule { height: 1px; background: var(--border); margin: 12px 0; }
+  .rule-accent { height: 3px; width: 40mm; background: var(--accent-primary); margin: 8px 0 14px 0; border-radius: 2px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 8.5pt; page-break-inside: avoid; }
+  thead th {
+    background: var(--bg-dark); color: var(--text-light);
+    padding: 5px 8px; font-size: 7.5pt; text-transform: uppercase; letter-spacing: 0.3px;
+    text-align: left; font-weight: 600;
+  }
+  tbody td { padding: 4px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  tbody tr:nth-child(even) { background: var(--bg-surface); }
+  td.mono, .mono { font-family: 'JetBrains Mono', 'Consolas', monospace; font-size: 7.5pt; }
+  .nowrap { white-space: nowrap; }
+
+  ul, ol { margin: 0 0 8px 0; padding-left: 16px; }
+  li { margin-bottom: 3px; }
+
+  .exec-summary {
+    background: linear-gradient(135deg, var(--bg-surface) 0%, color-mix(in srgb, var(--accent-primary) 10%, var(--bg-surface)) 100%);
+    border: 2px solid var(--accent-primary); border-radius: 10px;
+    padding: 15px 18px; margin-bottom: 14px;
+    page-break-inside: avoid;
+  }
+  .exec-summary h3 { margin-top: 0; }
+
+  .verdict {
+    background: #f0fdf4; border: 2px solid var(--ok); border-radius: 10px;
+    padding: 13px 16px; margin: 10px 0; page-break-inside: avoid;
+  }
+  .verdict-danger { background: #fef2f2; border-color: var(--danger); }
+  .verdict-warning { background: #fffbeb; border-color: var(--warn); }
+  .verdict h4 { margin-top: 0; }
+  .verdict-danger h4 { color: #991b1b; }
+  .verdict-warning h4 { color: #92400e; }
+  .verdict h4 { color: #166534; }
+
+  .card-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 9px 0; page-break-inside: avoid; }
+  .card {
+    background: var(--bg-surface); border: 1.5px solid var(--border);
+    border-radius: var(--border-radius); padding: 10px 12px;
+    border-left: 4px solid var(--accent-primary); break-inside: avoid;
+  }
+  .card h4 { margin: 0 0 4px 0; }
+  .card p { font-size: 8.5pt; margin: 0; }
+
+  .stat-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; margin: 10px 0; page-break-inside: avoid; }
+  .stat { background: var(--bg-dark); color: var(--text-light); border-radius: 7px; padding: 10px 11px; }
+  .stat .n { font-size: 19pt; font-weight: 800; line-height: 1; color: #c7d2fe; }
+  .stat .l { font-size: 7.5pt; color: #cbd5e1; margin-top: 4px; line-height: 1.35; }
+
+  .flow { background: var(--bg-surface); border: 1.5px solid var(--border); border-radius: var(--border-radius); padding: 12px; page-break-inside: avoid; }
+  .fs { background: #fff; border: 1.5px solid var(--border); border-radius: 5px; padding: 6px 9px; margin-bottom: 3px; display: flex; align-items: flex-start; gap: 7px; }
+  .fs .n { flex: 0 0 18px; height: 18px; background: var(--accent-primary); color: #fff; border-radius: 50%; font-size: 7pt; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+  .fs .b { font-size: 8.5pt; }
+
+  pre {
+    background: var(--bg-dark); color: #e2e8f0;
+    font-family: 'JetBrains Mono', 'Consolas', monospace; font-size: 7pt; line-height: 1.45;
+    padding: 9px 12px; border-radius: 7px; white-space: pre-wrap; word-break: break-word;
+    page-break-inside: avoid; margin: 7px 0;
+  }
+  pre .c { color: #94a3b8; }
+  pre .k { color: #c4b5fd; }
+  pre .s { color: #86efac; }
+
+  .tag { display: inline-block; font-size: 7pt; font-weight: 700; padding: 1.5px 6px; border-radius: 10px; letter-spacing: 0.3px; vertical-align: middle; }
+  .tag-ok { background: #dcfce7; color: #166534; }
+  .tag-warn { background: #fef3c7; color: #92400e; }
+  .tag-danger { background: #fee2e2; color: #991b1b; }
+  .tag-info { background: #e0e7ff; color: #3730a3; }
+  .tag-muted { background: #e2e8f0; color: #475569; }
+
+  .callout { border-left: 3px solid var(--accent-primary); background: #eef2ff; padding: 9px 12px; border-radius: 0 6px 6px 0; margin: 8px 0; page-break-inside: avoid; font-size: 9pt; }
+  .callout-danger { border-left-color: var(--danger); background: #fef2f2; }
+  .callout-warn { border-left-color: var(--warn); background: #fffbeb; }
+
+  .checklist { list-style: none; padding-left: 0; }
+  .checklist li { padding-left: 16px; position: relative; margin-bottom: 4px; font-size: 9pt; }
+  .checklist li::before { content: '□'; position: absolute; left: 0; color: var(--accent-primary); font-weight: 700; }
+  .checklist.done li::before { content: '✓'; color: var(--ok); }
+
+  .foot {
+    position: absolute; bottom: 9mm; left: 18mm; right: 18mm;
+    display: flex; justify-content: space-between;
+    font-size: 7pt; color: var(--text-muted);
+    border-top: 1px solid var(--border); padding-top: 4px;
+  }
+  body { counter-reset: pg; }
+  .page { counter-increment: pg; }
+  .foot .num { font-weight: 700; color: var(--accent-primary); font-size: 0; }
+  .foot .num::before { content: counter(pg); font-size: 7pt; font-weight: 700; color: var(--accent-primary); }
+
+  .avoid-break { page-break-inside: avoid; }
+  .force-before { page-break-before: always; }
+
+  .page.tight pre { font-size: 6.5pt; line-height: 1.3; padding: 8px 11px; }
+  .page.tight .verdict { padding: 11px 14px; }
+  .page.tight .verdict p { margin-bottom: 4px; }
+  .page.tight .verdict li { margin-bottom: 2px; }
+</style>
+</head>
+<body>
+
+<!-- 1. PORTADA -->
+<div class="page page-cover">
+  <div class="cover-kicker">Documento de control interno</div>
+  <div class="cover-title">Volterp<br>Decisiones de diseño<br>y reglas duras</div>
+  <div class="cover-rule"></div>
+  <div class="cover-sub">Los porqués de la casa: dónde vive cada decisión, qué se detectó en el código y qué queda por decidir.</div>
+  <div class="cover-meta">
+    <b>Rama</b> feature/accounting &nbsp;·&nbsp; <b>Repo</b> D:\source\my_projects\Volterp<br>
+    <b>Fecha</b> 8 de noviembre de 2026<br>
+    <b>Alcance</b> revisión de estilo, auditoría del código y estado del árbol de trabajo
+  </div>
+</div>
+
+<!-- 2. RESUMEN EJECUTIVO -->
+<div class="page">
+  <div class="eyebrow">Resumen ejecutivo</div>
+  <h1>Lo que se revisó y lo que quedó</h1>
+  <div class="rule-accent"></div>
+
+  <div class="exec-summary">
+    <h3>La conclusión en una línea</h3>
+    <p>Las decisiones de diseño <b>están</b> documentadas, pero en tres lugares distintos — y la capa más importante, <b>las reglas duras de estilo</b>, vive dentro del plan de una sola feature en vez de en el contrato transversal del repo. Mientras eso sea así, cada agente adivina y cada feature reabre el debate.</p>
+  </div>
+
+  <div class="stat-row">
+    <div class="stat"><div class="n">83</div><div class="l">catch-all que convierten<br>cualquier excepción en <span class="mono">Error</span></div></div>
+    <div class="stat"><div class="n">76</div><div class="l">de ellos envuelven<br>una llamada de repo</div></div>
+    <div class="stat"><div class="n">0</div><div class="l">errores: suite completa<br>verde, 655/655</div></div>
+    <div class="stat"><div class="n">3</div><div class="l">capas del "porqué"<br>en el repo</div></div>
+  </div>
+
+  <h3>Hallazgos principales</h3>
+  <table>
+    <thead><tr><th style="width:26%">Área</th><th style="width:40%">Hallazgo</th><th style="width:34%">Consecuencia</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><b>Dónde vive el porqué</b></td>
+        <td>Tres capas: negocio → <span class="mono">odd/tasks/accounting.md</span>; arquitectura → template §4.9; <b>estilo → solo dentro de un feature plan</b></td>
+        <td>Una convención transversal escondida en el plan de una feature no llega a la siguiente feature</td>
+      </tr>
+      <tr>
+        <td><b>El embudo 400/500</b></td>
+        <td>Toda falla de base de datos sale como <b>400</b> con el texto crudo, porque 76 catch-all la convierten en <span class="mono">Error</span> y el controller mapea <span class="mono">Error</span> → <span class="mono">BadRequest</span></td>
+        <td>Una caída de base es indistinguible de un error de validación, no dispara alertas de 5xx y filtra texto interno</td>
+      </tr>
+      <tr>
+        <td><b>El árbol no compila</b></td>
+        <td>El proyecto Application compila limpio (0/0). El de tests tiene 24 errores, todos en <span class="mono">SaleServiceTests.cs</span></td>
+        <td>Ningún cambio se puede verificar con la suite hasta arreglarlo</td>
+      </tr>
+      <tr>
+        <td><b>Código muerto</b></td>
+        <td><span class="mono">SalePostingService</span> + su interface + sus tests están huérfanos y duplican los helpers privados de <span class="mono">SaleService</span></td>
+        <td>87 líneas duplicadas, y la única violación pública del contrato DTO-in/DTO-out</td>
+      </tr>
+      <tr>
+        <td><b>El template</b></td>
+        <td>§2.2 y §4.8 documentan el <i>cómo</i> del pipeline y nunca el <i>porqué</i>; §4.4 y §4.8 se contradicen entre sí</td>
+        <td>Quien lo siga al pie de la letra escribe el patrón equivocado</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>Lo que se decidió en esta sesión</h3>
+  <ul class="checklist done">
+    <li>El refactor de <span class="mono">AccountService</span> del 8 de noviembre está bien: alinea el service con el template y con los otros 13 servicios.</li>
+    <li>El estilo de pipeline que rige es el del bloque mayoritario: FlatMap de dos argumentos con handler, sin <span class="mono">ToLeft</span>/<span class="mono">ToRight</span> manual en el cuerpo del pipeline.</li>
+    <li><b>El embudo se queda donde está (opción A).</b> Los 83 catch-all no se tocan. La distinción 400/500 queda como <b>detalle de implementación a revisitar</b>, no como contrato.</li>
+    <li>Las ediciones al template y al código son <b>quirúrgicas</b>. Nunca reescrituras: reescribir hace que se pierdan cosas.</li>
+    <li>El posting de la venta queda como <b>helper privado</b> de <span class="mono">SaleService</span>; el servicio público se elimina.</li>
+    <li>La librería no se toca: sus dos sobrecargas son su regla de diseño y se usan tal cual.</li>
+  </ul>
+
+  <div class="foot"><span>Volterp — Decisiones de diseño y reglas duras</span><span class="num">2</span></div>
+</div>
+
+<!-- 3. EL MAPA DEL PORQUÉ -->
+<div class="page">
+  <div class="eyebrow">Mapa</div>
+  <h1>Dónde vive el "porqué" de cada decisión</h1>
+  <div class="rule-accent"></div>
+  <p class="lead">Hay tres capas de decisiones y cada una tiene su hogar correcto — salvo una.</p>
+
+  <table>
+    <thead><tr><th style="width:20%">Capa</th><th style="width:38%">Dónde está el porqué</th><th style="width:14%">Estado</th><th style="width:28%">Veredicto</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><b>Diseño de negocio</b><br><span style="font-size:7.5pt;color:var(--text-muted)">stock, asiento, status, fail-closed</span></td>
+        <td class="mono">odd/tasks/accounting.md<br>sección "T3 brief" → 10 "Binding decisions (resolved 2026-11-07)", cada una con su razón. Y el <span class="mono">## Log</span> con los bloques "Decision — ..." fechados y la cita textual del dueño que los disparó.</td>
+        <td><span class="tag tag-ok">Correcto</span></td>
+        <td>El log de la feature es el lugar natural para el porqué de esa feature.</td>
+      </tr>
+      <tr>
+        <td><b>Arquitectura transversal</b><br><span style="font-size:7.5pt;color:var(--text-muted)">typos, VOs, multi-tenant, BCrypt</span></td>
+        <td class="mono">NET-API-SKELETON-TEMPLATE.md §4.9 "Decisions intencionales que respetar"</td>
+        <td><span class="tag tag-ok">Correcto</span></td>
+        <td>El template tiene su sección dedicada al porqué. Es el patrón a replicar.</td>
+      </tr>
+      <tr>
+        <td><b>Estilo de código</b><br><span style="font-size:7.5pt;color:var(--text-muted)">FlatMap, ToLeft manual, tuplas, contrato público</span></td>
+        <td class="mono">Solo <b>odd/tasks/accounting.md:657-667</b> ("House conventions — verified by the owner on 2026-11-07") y la memoria persistente Engram #2092 / #2089.</td>
+        <td><span class="tag tag-danger">Incorrecto</span></td>
+        <td><b>Una convención transversal del repo no puede vivir dentro del plan de una sola feature.</b></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>Por qué eso ya costó plata</h3>
+  <p>No es un riesgo teórico: <b>ya pasó</b>. El estilo existía en dos formas opuestas y simultáneas —</p>
+  <div class="card-grid">
+    <div class="card">
+      <h4>Bloque mayoritario</h4>
+      <p>FlatMap de <b>dos argumentos</b> con handler: la lambda devuelve un valor plano y la excepción se vuelve <span class="mono">Error</span>. Presentes en <b>13 servicios</b>, 83 sitios.</p>
+      <p style="margin-top:5px;color:var(--text-muted);font-size:8pt">Employee · User · Company · Product · Category · Client · Purchase · Supplier · Sale · AccountingTransaction · CompanyCertificate · Dashboard · Account*</p>
+    </div>
+    <div class="card">
+      <h4>Excepciones</h4>
+      <p><span class="mono">ToLeft</span>/<span class="mono">ToRight</span> manual dentro de la lambda. Solo en <b>2 servicios</b>: <span class="mono">AccountService</span> (8 en lambda + 5 en helper) y <span class="mono">JournalEntryService</span> (16 en lambda).</p>
+      <p style="margin-top:5px;color:var(--text-muted);font-size:8pt">Nace de T1r y T2, que eligieron "los resultados de negocio son valores <span class="mono">Error</span>, no excepciones".</p>
+    </div>
+  </div>
+  <p>La pregunta <i>"¿cuál de los dos gobierna?"</i> quedó abierta <b>una sesión entera</b>, y su respuesta nunca se escribió en un contrato que el siguiente agente vaya a leer.</p>
+
+  <div class="callout">
+    <b>La lección.</b> El estilo no estaba mal: estaba <b>sin dueño</b>. Dos verdades conviviendo en el código sin un documento que las ordene es exactamente el estado que produce el gasto de la sesión del 7 de noviembre.
+  </div>
+
+  <div class="foot"><span>Volterp — Decisiones de diseño y reglas duras</span><span class="num">3</span></div>
+</div>
+
+<!-- 4. LAS REGLAS DURAS -->
+<div class="page">
+  <div class="eyebrow">Contrato</div>
+  <h1>Las reglas duras, con su procedencia y su porqué</h1>
+  <div class="rule-accent"></div>
+  <p class="lead">Cada regla sale de una cita textual del dueño o de una corrección verificada contra el código. El estado es el que encontró el barrido sobre <span class="mono">feature/accounting</span>.</p>
+
+  <table>
+    <thead><tr><th style="width:4%">#</th><th style="width:27%">Regla</th><th style="width:21%">Porqué</th><th style="width:14%">Estado</th><th style="width:34%">Evidencia / desviación</th></tr></thead>
+    <tbody>
+      <tr><td>H1</td><td><b>Una clase por archivo</b></td><td>El código debe reflejar la intención; un archivo es una unidad</td><td><span class="tag tag-warn">Parcial</span></td><td>45 de 47 archivos DTO tienen un tipo. Violan: <span class="mono">Sale.cs</span> (+SaleItem), <span class="mono">AuthDto.cs</span> (3 tipos), <span class="mono">DashboardDto.cs</span> (8 tipos)</td></tr>
+      <tr><td>H2</td><td><b>Sin IA slop</b>: un comentario solo si el porqué no es evidente, y de una línea</td><td>Los comentarios que narran el código ensucian la base</td><td><span class="tag tag-info">No medido</span></td><td>Necesita un barrido específico de densidad de comentarios</td></tr>
+      <tr><td>H3</td><td><b>Servicio funcional</b>: pipeline <span class="mono">EitherAsync</span>; el mapeo vive en el DTO, nunca <span class="mono">new Entity()</span></td><td>El servicio es un pipeline, no un script imperativo</td><td><span class="tag tag-warn">1 violación</span></td><td><span class="mono">AccountingTransactionService.cs:51</span> construye <span class="mono">new AccountingTransaction</span> a mano. El resto: 69 sitios con <span class="mono">Project()</span>/<span class="mono">MapTo</span></td></tr>
+      <tr><td>H4</td><td><b>Sin <span class="mono">Match</span>/<span class="mono">ToLeft</span>/<span class="mono">ToRight</span> manual en el cuerpo del pipeline</b></td><td>Un dev que no conoce la monada se confunde con la construcción manual del <span class="mono">Left</span></td><td><span class="tag tag-danger">29 sitios</span></td><td>24 dentro de lambdas + 5 en <span class="mono">AccountService.EnsureParentIsValidAsync</span></td></tr>
+      <tr><td>H5</td><td><b>Sin tuplas en el pipeline</b>: carga una sola cosa, la entidad</td><td>Cada paso carga lo que necesita por su cuenta</td><td><span class="tag tag-warn">1 resto</span></td><td><span class="mono">SaleService.cs:301-306</span> sigue devolviendo <span class="mono">IEnumerable&lt;(Guid, int)&gt;</span> en un helper. La tupla del <span class="mono">FlatMap</span> sí se fue</td></tr>
+      <tr><td>H6</td><td><b>Método público = DTO entra, DTO sale</b>. Un helper privado puede devolver la entidad</td><td>La entidad no cruza la frontera del service</td><td><span class="tag tag-danger">1 violación</span></td><td><span class="mono">ISalePostingService.cs:11</span> — acepta y devuelve la entidad <span class="mono">Sale</span>. Es el servicio huérfano</td></tr>
+      <tr><td>H7</td><td><b>Los mensajes viven en <span class="mono">Constants.cs</span></b> y dicen qué corregir</td><td>Un solo lugar para los mensajes; tono de casa</td><td><span class="tag tag-danger">~99 sitios</span></td><td><span class="mono">Constants.cs</span> tiene 33 constantes; los services tienen ~99 <span class="mono">new Error("literal")</span> en línea</td></tr>
+      <tr><td>H8</td><td><b>El tenant viene del token</b>; ningún endpoint ni DTO acepta <span class="mono">CompanyId</span></td><td>El tenant es un hecho del contexto, no un dato del request</td><td><span class="tag tag-ok">Se sostiene</span></td><td><span class="mono">TenantScopeGuard</span> fuerza <span class="mono">ITenantScoped</span> en las 16 entidades con <span class="mono">CompanyId</span>. Ningún DTO de request acepta <span class="mono">CompanyId</span></td></tr>
+      <tr><td>—</td><td><b>La corrección es quirúrgica</b></td><td>Reescribir el servicio entero no era lo pedido</td><td><span class="tag tag-danger">Infringido</span></td><td>La implementación de T3 reestructuró el pipeline de los 4 métodos de venta. El requisito tocaba 4 flujos; la reescritura fue decisión de implementación, no del requisito</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout">
+    <b>Nota sobre el estado.</b> H1, H4, H5, H6 y H7 están en estado <b>"violado"</b> en su mayor parte, pero ninguna de esas violaciones es nueva: son la acumulación de T1r, T2 y T3. La regla no es lo que falló — <b>faltó un contrato que la hiciera verificable</b>.
+  </div>
+
+  <div class="foot"><span>Volterp — Decisiones de diseño y reglas duras</span><span class="num">4</span></div>
+</div>
+
+<!-- 5. TU REFACTOR -->
+<div class="page tight">
+  <div class="eyebrow">Revisión 1</div>
+  <h1>Tu refactor de <span class="mono" style="font-size:16pt">AccountService</span></h1>
+  <div class="rule-accent"></div>
+  <p class="lead">Commit <span class="mono">bd07646</span>, 8 de noviembre 10:12 — "refactoring some methods to my style, the code it is understandable but there is an easy way to perform the use of Either&lt;L,R&gt;".</p>
+
+  <h3>Lo que cambiaste y por qué está bien</h3>
+  <div class="card-grid">
+    <div class="card">
+      <h4>Quitaste el <span class="mono">ToRight</span> manual</h4>
+      <p>El repo devuelve un <b>nullable</b>, no un <span class="mono">Either</span>. Envolverlo en <span class="mono">ToRight</span> era ceremonia pura. Ahora la lectura fluye por el FlatMap de dos argumentos — exactamente lo que hacen los otros 13 servicios y lo que muestra el propio template.</p>
+    </div>
+    <div class="card">
+      <h4>Agregaste el <span class="mono">Ensure</span> del <span class="mono">Name</span></h4>
+      <p>Eso no es estilo: era un <b>hueco real</b>. <span class="mono">Create</span> validaba <span class="mono">Code</span> pero no <span class="mono">Name</span>. Un DTO de creación sin nombre se colaba.</p>
+    </div>
+  </div>
+
+  <h3>El cambio semántico que conviene que sepas</h3>
+  <table>
+    <thead><tr><th style="width:30%">Aspecto</th><th style="width:35%">Antes</th><th style="width:35%">Ahora</th></tr></thead>
+    <tbody>
+      <tr><td>Ubicación de la lectura del repo</td><td>Fuera del FlatMap protegido</td><td>Dentro del FlatMap protegido</td></tr>
+      <tr><td>Falla de base de datos</td><td>Escapa al middleware → <b>500</b></td><td>Se vuelve <span class="mono">Error</span> → <b>400</b> con el texto crudo</td></tr>
+      <tr><td>Qué dice el template</td><td>§4.4: "todo lo demás → 500"</td><td>§2.2 muestra el catch-all en la lectura del repo</td></tr>
+    </tbody>
+  </table>
+  <p>No lo peleo: es tu estilo y es el del repo. Pero es una <b>decisión</b>, no un refactor neutro, y contradice la decisión que T1r dejó registrada para la superficie de cuentas.</p>
+
+  <h3>El FlatMap del valor booleano: tu propuesta</h3>
+  <p>El caso es el chequeo "¿el código ya está en uso?", que hoy se ve así en el cuerpo del pipeline:</p>
+  <pre><span class="c">// AccountService.CreateAsync — forma actual</span>
+.FlatMap(async account =&gt; await unitOfWork.Accounts.ExistsCodeAsync(...)
+    ? Either&lt;Error, Account&gt;.ToLeft(new Error(Constants.CodeAlreadyInUseMessage))
+    : await EnsureParentIsValidAsync(account, ...))</pre>
+  <p>Tú proponés: <b>que el paso lance el error y que el handler del FlatMap lo convierta en el <span class="mono">Left</span></b>, para que el dev lea "el paso falló y el pipeline lo volvió Left" sin necesitar saber qué es Either.</p>
+
+  <div class="verdict">
+    <h4>El análisis técnico</h4>
+    <p><b>Tu intuición es correcta.</b> Un chequeo de negocio <b>no puede ser un <span class="mono">Ensure</span></b>: <span class="mono">Ensure</span> es sincrónico, la lectura del repo es asíncrona, y el pipeline carga una sola cosa. Hay tres caminos y el tuyo es el más legible de los tres:</p>
+    <ul style="margin-top:5px">
+      <li><b>Left manual</b> — explícito, pero exige que el dev conozca la construcción del <span class="mono">Left</span>.</li>
+      <li><b>Excepción + handler</b> (tu propuesta) — lineal, el <span class="mono">Left</span> lo produce la librería.</li>
+      <li><b>Sacar el chequeo del pipeline</b> — reordena el flujo y rompe la lectura de arriba hacia abajo.</li>
+    </ul>
+    <p style="margin-top:5px"><b>El precio:</b> con un único handler catch-all, el fallo de negocio y el fallo de base se vuelven indistinguibles — los dos 400. Hoy el Left manual los mantiene separados. Ese es el único argumento técnico en contra, y el informe de la sección 6 lo resuelve.</p>
+  </div>
+
+  <div class="foot"><span>Volterp — Decisiones de diseño y reglas duras</span><span class="num">5</span></div>
+</div>
+
+<!-- 6. POR QUE REESCRIBI EL SALE SERVICE -->
+<div class="page">
+  <div class="eyebrow">Revisión 2</div>
+  <h1>Por qué reescribí el <span class="mono" style="font-size:16pt">SaleService</span></h1>
+  <div class="rule-accent"></div>
+  <p class="lead">Hay que separar dos cosas que yo mezclé, y asumir con claridad que una de ellas fue error mío.</p>
+
+  <div class="flow">
+    <div class="fs"><span class="n">1</span><span class="b"><b>El requerimiento sí tocaba cuatro flujos.</b> T3 dice: una venta pendiente no mueve stock, la completada lo mueve una vez, el asiento postea en el mismo commit, el status que escribía el cliente se cierra y la venta completada queda congelada. Create, update, complete y delete cambian porque el evento de stock y la propiedad del status se movieron a la completación. <b>Eso no es una reescritura, es el radio de impacto real del invariante.</b></span></div>
+    <div class="fs"><span class="n">2</span><span class="b"><b>La implementación fue la reescritura, y esa parte es error mío.</b> No hice un cambio quirúrgico: reestructuré la forma del pipeline de todos los métodos (extraje los helpers de build/update/complete, moví el commit, reordené los guards). Pediste un cambio de comportamiento y recibiste una arquitectura nueva de servicio.</span></div>
+    <div class="fs"><span class="n">3</span><span class="b"><b>Y lo hice con el estilo todavía roto</b> — la tupla, los <span class="mono">ToLeft</span> manuales, un servicio público devolviendo la entidad de dominio. Por eso me rechazaste tres veces: <b>tenías razón</b>.</span></div>
+    <div class="fs"><span class="n">4</span><span class="b"><b>Causa raíz:</b> metí <span class="mono">SalePostingService</span> como servicio <b>público</b>. Al ser otro servicio con su propio contrato, la venta tenía que entregar la entidad y recuperarla, y eso forzaba el rompimiento del contrato DTO y la tupla. Cuando el posting pasó a ser helper <b>privado</b> de <span class="mono">SaleService</span>, la tupla y el rompimiento desaparecieron: la entidad nunca sale del service.</span></div>
+  </div>
+
+  <div class="verdict">
+    <h4>La regla que quedó</h4>
+    <p>Tu corrección es la que governs: <b>la corrección es quirúrgica</b>. El requerimiento define el radio de impacto; la implementación no puede ampliarlo por gusto propio. El T3 brief lo decía y yo no lo respeté.</p>
+  </div>
+
+  <h3>Lo que el working tree ya corrigió (y lo que falta)</h3>
+  <table>
+    <thead><tr><th style="width:44%">Corrección</th><th style="width:14%">Estado</th><th style="width:42%">Detalle</th></tr></thead>
+    <tbody>
+      <tr><td>El posting pasa a helper privado</td><td><span class="tag tag-ok">Hecho</span></td><td><span class="mono">SaleService</span> tiene <span class="mono">PostEntryAsync</span>, <span class="mono">ResolveAccountsAsync</span>, <span class="mono">ResolveAccountAsync</span>, <span class="mono">ResolveTaxAccountAsync</span>, <span class="mono">BuildEntryRequest</span></td></tr>
+      <tr><td>El servicio público huérfano se elimina</td><td><span class="tag tag-danger">Pendiente</span></td><td><span class="mono">SalePostingService.cs</span>, <span class="mono">ISalePostingService.cs</span> y <span class="mono">SalePostingServiceTests.cs</span> siguen en el árbol, duplicados y sin registrar en DI</td></tr>
+      <tr><td>La tupla del <span class="mono">FlatMap</span> desaparece</td><td><span class="tag tag-ok">Hecho</span></td><td>Ya no hay tupla en el <span class="mono">FlatMap</span>. Queda una en un helper (<span class="mono">SaleService.cs:301-306</span>)</td></tr>
+      <tr><td>El <span class="mono">TryGetValue</span> en vez del indexador del diccionario</td><td><span class="tag tag-warn">Abierto</span></td><td>Pregunta 3 de las 4 que quedaron abiertas el 7 de noviembre. El código sigue usando <span class="mono">products[id]</span></td></tr>
+      <tr><td>Los tests siguen el shape actual</td><td><span class="tag tag-danger">Roto</span></td><td>24 errores de compilación: 12 por <span class="mono">PostAsync</span> inexistente, 12 por tupla de 3 elementos</td></tr>
+    </tbody>
+  </table>
+
+  <div class="foot"><span>Volterp — Decisiones de diseño y reglas duras</span><span class="num">6</span></div>
+</div>
+
+<!-- 7. EL REPORTE 400 VS 500 (1/2) -->
+<div class="page">
+  <div class="eyebrow">Documento de decisión</div>
+  <h1>El embudo 400 vs 500</h1>
+  <div class="rule-accent"></div>
+  <p class="lead">Dónde vive el embudo de errores y qué pierde el sistema en cada posición. Este es el capítulo que decide el resto del trabajo.</p>
+
+  <h3>1. Qué hace el embudo hoy</h3>
+  <p>El mecanismo tiene tres piezas y todas están verificadas:</p>
+  <div class="flow">
+    <div class="fs"><span class="n">1</span><span class="b">El service convierte la excepción en <span class="mono">Error</span>. Hay <b>83</b> catch-all de este tipo; <b>76</b> envuelven directamente una llamada de repo o unit of work, 6 la alcanzan a través de un helper privado y solo 1 envuelve una llamada de dominio pura.</span></div>
+    <div class="fs"><span class="n">2</span><span class="b">El controller mapea <span class="mono">Error</span> → <span class="mono">BadRequest</span>. Verificado en <span class="mono">AccountsController.cs:30,46,60,72</span> y <span class="mono">SalesController.cs:64</span>.</span></div>
+    <div class="fs"><span class="n">3</span><span class="b">El middleware mapearía cualquier excepción no-<span class="mono">IHttpException</span> a <b>500</b> — pero nunca llega a verlo, porque el service ya la convirtió.</span></div>
+  </div>
+
+  <div class="verdict verdict-danger">
+    <h4>El resultado</h4>
+    <p><b>Toda falla de base de datos de la aplicación entera sale como HTTP 400 con el texto crudo de la base.</b> Una caída de Postgres, un deadlock, una violación de constraint o un timeout se reportan al cliente como si el usuario hubiera enviado algo inválido.</p>
+  </div>
+
+  <h3>2. Por qué importa</h3>
+  <table>
+    <thead><tr><th style="width:24%">Costo</th><th style="width:76%">Qué pasa en producción</th></tr></thead>
+    <tbody>
+      <tr><td><b>Información perdida</b></td><td>El cliente no puede distinguir "tu request está mal" (arreglalo) de "la base está caída" (reintentá después, avisá a ops). Son el mismo status y el mismo shape.</td></tr>
+      <tr><td><b>Internals filtrados</b></td><td>El mensaje crudo puede traer nombres de tabla, de columna, de constraint, de host. Ya está registrado en T1r: "una falla de base llega al cliente como 400 con el texto crudo de la base".</td></tr>
+      <tr><td><b>Ceguera operativa</b></td><td>4xx es error del cliente. Un incidente de infraestructura no dispara una sola alerta de 5xx: la base se cae y el tablero dice "muchos usuarios mandando datos inválidos".</td></tr>
+      <tr><td><b>Reintentos imposibles</b></td><td>Ningún cliente reintenta un 400. Un fallo transitorio de base se vuelve un fallo permanente visible para el usuario.</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout callout-warn">
+    <b>Y lo que el contrato escrito ya dice.</b> §4.4 del template afirma: <i>"Domain exceptions NO se mapean automáticamente a HTTP — la entidad las tira, el service las deja pasar"</i> y <i>"Todo lo demás → 500"</i>. §4.8, en cambio, describe el pipeline con el mapper de excepción y nunca menciona el comportamiento del middleware. <b>El template se contradice consigo mismo, y el código sigue la mitad que hace que las fallas de base parezcan errores del usuario.</b>
+  </div>
+
+  <div class="foot"><span>Volterp — Decisiones de diseño y reglas duras</span><span class="num">7</span></div>
+</div>
+
+<!-- 8. EL REPORTE 400 VS 500 (2/2) -->
+<div class="page">
+  <div class="eyebrow">Documento de decisión</div>
+  <h1>Las tres posiciones y su costo real</h1>
+  <div class="rule-accent"></div>
+
+  <div class="callout">
+    <b>La regla de diseño de la librería.</b> EitherWay no se toca: sus dos sobrecargas de <span class="mono">FlatMap</span> son el contrato, y cada una ya responde a la pregunta que estamos discutiendo. La de <b>un argumento</b> encadena un paso que <b>ya devuelve un Either</b> y <b>no captura</b>: si algo revienta, la excepción escapa. La de <b>dos argumentos</b> encadena un paso que devuelve un valor plano y <b>Sí captura</b>: la excepción la convierte el handler en el <span class="mono">Left</span>. Elegir una u otra <b>es</b> decidir si el fallo de ese paso es un resultado de negocio o una falla de infraestructura. La librería ya ofrece la respuesta; no hace falta ni extenderla ni working around.
+  </div>
+
+  <table>
+    <thead><tr><th style="width:18%">Posición</th><th style="width:30%">Cómo funciona</th><th style="width:14%">Falla de base</th><th style="width:38%">Costo y consequence</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><b>A — El embudo adentro</b><br><span class="tag tag-muted">status quo</span></td>
+        <td>El catch-all convierte <b>toda</b> excepción en <span class="mono">Error</span>. El controller la mapea a 400.</td>
+        <td><b>400</b> + texto crudo</td>
+        <td><b>Cero cambios.</b> 83 sitios quedan como están. Se pierde la distinción, se filtra texto interno, no hay alertas de 5xx. Consistente con el bloque mayoritario del repo.</td>
+      </tr>
+      <tr>
+        <td><b>B — El embudo afuera</b><br><span class="tag tag-ok">recomendada</span></td>
+        <td>El service solo produce <span class="mono">Error</span> para <b>resultados de negocio</b>. Las excepciones de infraestructura no se interceptan: suben al middleware → 500. Cada paso que puede fallar se encadena con la sobrecarga de <b>un argumento</b> — la que la librería provee justamente para no capturar — contra un helper privado que devuelve <span class="mono">Either</span>.</td>
+        <td><b>500</b></td>
+        <td><b>Usa la librería tal como está.</b> El más correcto semánticamente y el que cumple §4.4 al pie de la letra. Costo: ~82 sitios a mover y un helper privado por lectura de repo. El cuerpo del pipeline queda más limpio, pero los services crecen.</td>
+      </tr>
+      <tr>
+        <td><b>C — Discriminado</b><br><span class="tag tag-muted">alternativa</span></td>
+        <td>El catch-all sigue, pero su handler <b>distingue</b>: una excepción tipada de negocio → <span class="mono">Error</span>; cualquier otra → se relanza. El resultado de negocio se expresa lanzando la excepción tipada (tu estilo) y el handler la convierte en el <span class="mono">Left</span>.</td>
+        <td><b>500</b></td>
+        <td><b>Llega al mismo resultado capturando todo y deshaciendo después parte de la captura</b>, que es ir contra la regla de diseño de la librería. Conserva la forma actual del pipeline (diff chico) y cumple §4.4, a costa de una excepción tipada por regla de negocio y un helper que relanza preservando el stack trace.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="foot"><span>Volterp — Decisiones de diseño y reglas duras</span><span class="num">8</span></div>
+</div>
+
+<div class="page">
+  <div class="eyebrow">Documento de decisión</div>
+  <h1>Recomendación y decisión pendiente</h1>
+  <div class="rule-accent"></div>
+
+  <div class="verdict">
+    <h4>Decisión del dueño (2026-11-08): A — el embudo se queda donde está</h4>
+    <p>La recomendación técnica de este informe era B, pero <b>la decisión es A</b>: los 83 catch-all no se tocan y una falla de base de datos sigue saliendo como 400 con el texto crudo. La razón que lo sostiene no es que el status 500 sea incorrecto —este informe documenta que sí lo es— sino que <b>la sobrecarga de dos argumentos de EitherWay ES el diseño de la librería</b> y el embudo es la convención de las trece superficies de servicio del repo.</p>
+    <p style="margin-top:6px"><b>Lo que esta decisión acepta, y queda registrado:</b></p>
+    <ul style="margin-top:3px">
+      <li>Una caída de base sale como <b>400</b>, no como 500. No dispara alertas de 5xx y el cliente no reintenta.</li>
+      <li>El texto crudo de la base puede llegar al cliente.</li>
+      <li>El cliente no distingue "tu request está mal" de "la base no está".</li>
+    </ul>
+    <p style="margin-top:6px"><b>Lo que se hizo con esa decisión:</b> se documentó en el template §4.4 con sus consecuencias, para que el contrato deje de contradecir al código. La distinción 400/500 queda registrada como <b>detalle de implementación a revisitar</b>: el capítulo 6 de este documento es la base de esa investigación futura.</p>
+  </div>
+
+  <h3>Lo que queda abierto</h3>
+  <ul class="checklist">
+    <li><b>La distinción 400/500</b> — <span class="tag tag-warn">parqueada</span>. No es un contrato: es un detalle de implementación a revisitar. Este capítulo es la base de esa investigación.</li>
+    <li><b>Los 29 <span class="mono">ToLeft</span>/<span class="mono">ToRight</span> manuales</b> de <span class="mono">AccountService</span> y <span class="mono">JournalEntryService</span> — <span class="tag tag-warn">pendiente</span>. Unidad separada y mecánica; el embudo no la habilita ni la bloquea.</li>
+    <li><b>El <span class="mono">TryGetValue</span></b> y el diccionario de productos — <span class="tag tag-warn">abierto</span> (pregunta 3 de las 4 del 7 de noviembre).</li>
+    <li><b>El contrato HTTP observable</b> — no cambia: el embudo se queda. El frontend <span class="mono">erp-mvp</span> sigue viendo 400.</li>
+    <li><b>El alcance</b> — la migración de los 83 sitios no se hace. Si algún día se decide, es una unidad grande con su propio risk item 3.</li>
+  </ul>
+
+  <div class="foot"><span>Volterp — Decisiones de diseño y reglas duras</span><span class="num">8</span></div>
+</div>
+
+<!-- 9. EL ESTADO DEL ARBOL -->
+<div class="page">
+  <div class="eyebrow">Estado</div>
+  <h1>El árbol de trabajo hoy</h1>
+  <div class="rule-accent"></div>
+  <p class="lead">Verificado con build en Release sobre el working tree actual, rama <span class="mono">feature/accounting</span>.</p>
+
+  <div class="stat-row">
+    <div class="stat"><div class="n">0</div><div class="l">errores en<br>Volterp.Application</div></div>
+    <div class="stat"><div class="n">655</div><div class="l">tests en verde<br>suite completa</div></div>
+    <div class="stat"><div class="n">0</div><div class="l">líneas de código<br>muerto</div></div>
+    <div class="stat"><div class="n">3</div><div class="l">archivos con más<br>de un tipo</div></div>
+  </div>
+
+  <h3>El proyecto de tests no compilaba — y ya no</h3>
+  <p>Los 24 errores estaban <b>todos</b> en <span class="mono">Volterp.Tests/Services/SaleServiceTests.cs</span>, y eran de dos tipos. Los seis tests que seguían apuntando al servicio público muerto ahora verifican <span class="mono">IJournalEntryService.CreateUncommittedAsync</span>, que es por donde pasa el posting hoy:</p>
+  <table>
+    <thead><tr><th style="width:16%">Código</th><th style="width:48%">Error</th><th style="width:12%">Cantidad</th><th style="width:24%">Causa</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">CS1061</td><td><span class="mono">IJournalEntryService</span> no tiene <span class="mono">PostAsync</span></td><td class="nowrap">12</td><td>El posting pasó a ser helper privado; los tests siguen apuntando al servicio público borrado</td></tr>
+      <tr><td class="mono">CS8132</td><td>No se puede desconstruir una tupla de 3 elementos en 2 variables</td><td class="nowrap">12</td><td><span class="mono">BuildService(...)</span> devolvía <span class="mono">(service, posting)</span> con el posting de por medio</td></tr>
+    </tbody>
+  </table>
+  <div class="callout">
+    <b>Resuelto el 8 de noviembre.</b> El proyecto de Application compila limpio (0 errores, 0 warnings) y el de tests también. La suite completa pasa: <b>655/655</b>. El bloqueo que impedía verificar cualquier cambio —incluido el refactor de <span class="mono">AccountService</span> de esa mañana, que estaba perfectamente bien— ya no existe.
+  </div>
+
+  <div class="verdict verdict-warning">
+    <h4>Un defecto real que salió al arreglar los tests</h4>
+    <p>Al fixear el test <span class="mono">CompleteSaleAsync_WhenTheEntryCannotBePosted_LeavesTheSalePendingAndTheStockUntouched</span> falló, y no por el test: por el código. <span class="mono">CompleteAsync</span> descontaba el stock y volteaba el status <b>antes</b> de stagear el asiento, así que una venta cuya posting fallaba quedaba <span class="mono">Completed</span> con el stock ya movido. El T3 brief ya pedía el orden contrario —<i>"the entry is staged, the stock is deducted once, the status becomes Completed"</i>— y la regla 5 de fail-closed exige que nada se mueva si el asiento no se puede postear. Se corrigió el orden: primero el asiento, después el stock y el status.</p>
+  </div>
+
+  <div class="foot"><span>Volterp — Decisiones de diseño y reglas duras</span><span class="num">10</span></div>
+</div>
+
+<div class="page">
+  <div class="eyebrow">Estado</div>
+  <h1>Código muerto y documentos desactualizados</h1>
+  <div class="rule-accent"></div>
+
+  <h3>El código muerto</h3>
+  <p><span class="mono">SalePostingService.cs</span> (87 líneas), <span class="mono">ISalePostingService.cs</span> y <span class="mono">SalePostingServiceTests.cs</span> están en el árbol pero <b>no están conectados</b>: <span class="mono">ServiceManager</span> solo le pasa <span class="mono">JournalEntries</span> a <span class="mono">SaleService</span>, y nada registra <span class="mono">SalePostingService</span> en DI.</p>
+  <p>Duplican <b>verbatim</b> los códigos de cuenta, el record <span class="mono">ChartAccounts</span> y el constructor del request. Compilan y pasan sus propios tests — por eso escondieron el problema: parecían código vivo.</p>
+
+  <h3>Documentos desactualizados — corregidos</h3>
+  <table>
+    <thead><tr><th style="width:44%">Documento</th><th style="width:56%">Qué decía y qué se hizo</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">odd/tasks/accounting.md</td><td>Aseguraba que T3 "compila, 0 errores" y que el filtro de ventas quedaba verde con 123 passed. Actualizado al estado real: 115 passed en el filtro de ventas, 655/655 en la suite completa.</td></tr>
+      <tr><td class="mono">odd/tasks/dotnet-api-skeleton-template.md</td><td>T5 (escribir el deliverable), T6 (persistir en Engram) y T7 (presentarlo) seguían pendientes aunque el deliverable existía en la raíz. Checkboxes actualizados y acceptance criteria marcados.</td></tr>
+      <tr><td class="mono">odd/tasks/accounting.md §4.8</td><td>Las 4 preguntas abiertas del 7 de noviembre: la 1 cerrada (rige el FlatMap de dos argumentos), la 2 cerrada (el posting es helper privado), la 4 ejecutada (corrección quirúrgica). La 3 —el <span class="mono">TryGetValue</span>— sigue abierta.</td></tr>
+      <tr><td class="mono">NET-API-SKELETON-TEMPLATE.md</td><td>§2.2, §4.4, §4.8, §3.2, §4.9 y la deriva <span class="mono">int</span> → <span class="mono">Guid</span> en §2.2 a §2.5 y §4.2. Todas las ediciones fueron quirúrgicas.</td></tr>
+    </tbody>
+  </table>
+
+  <div class="foot"><span>Volterp — Decisiones de diseño y reglas duras</span><span class="num">9</span></div>
+</div>
+
+<!-- 10. LOS HUECOS DEL TEMPLATE -->
+<div class="page">
+  <div class="eyebrow">Auditoría</div>
+  <h1>Los huecos del template</h1>
+  <div class="rule-accent"></div>
+  <p class="lead">El template es el contrato transversal del repo. Estos son los puntos donde hoy no cumple su propio propósito: la regla escrita y la realidad del código no coinciden.</p>
+
+  <table>
+    <thead><tr><th style="width:16%">Sección</th><th style="width:42%">El problema</th><th style="width:42%">La corrección propuesta</th></tr></thead>
+    <tbody>
+      <tr>
+        <td class="mono">§2.2 Application</td>
+        <td>Documenta el <i>qué</i> del pipeline y nunca el <i>porqué</i>. No dice que existen <b>dos</b> formas de <span class="mono">FlatMap</span> ni cuál usar. No prohíbe el <span class="mono">ToLeft</span> manual. Los snippets usan <span class="mono">int</span> para companyId, userId e ids de entidad; <b>el repo usa <span class="mono">Guid</span> en todo</b>.</td>
+        <td>Documentar las dos formas con su porqué y su criterio de elección; la prohibición del <span class="mono">ToLeft</span> manual; el contrato DTO-in/DTO-out; corregir los snippets a <span class="mono">Guid</span>; y las reglas de DTO: <b>un DTO por archivo</b> (es una unidad de transporte que hace una cosa), con la <i>salvedad</i> de que un DTO chico puede agrupar varias propiedades, y <b>una carpeta por conjunto</b> que aclara a quién pertenecen.</td>
+      </tr>
+      <tr>
+        <td class="mono">§4.8 Either</td>
+        <td>Cinco bullets de forma de pipeline. No menciona el mapper de excepción, ni las dos sobrecargas, ni la regla de no construir <span class="mono">Left</span> a mano, ni cuándo va <span class="mono">Ensure</span> y cuándo un fallo de negocio.</td>
+        <td>Alinearlo con §2.2 y convertirlo en el resumen de las reglas duras, con el porqué de cada una.</td>
+      </tr>
+      <tr>
+        <td class="mono">§4.4 Error</td>
+        <td>Afirma que todo lo que no es <span class="mono">IHttpException</span> es 500 y que el service deja pasar las excepciones del dominio. El código hace lo contrario en 83 sitios. §4.4 y §4.8 se contradicen entre sí.</td>
+        <td>Dejar el contrato alineado con la decisión de la sección 6, y documentar de qué capa es la responsabilidad de cada status.</td>
+      </tr>
+      <tr>
+        <td class="mono">§3.2 Workflow</td>
+        <td>El workflow de 7 pasos para agregar una entidad <b>omite <span class="mono">ITenantScoped</span></b>. El repo tiene un <span class="mono">TenantScopeGuard</span> que rompe el model build de EF si una entidad con <span class="mono">CompanyId</span> no lo implementa. Quien siga el template al pie de la letra se lleva un fallo de runtime. Tampoco menciona <span class="mono">Constants.cs</span>, ni la regla de una clase por archivo, ni los códigos amigables.</td>
+        <td>Agregar <span class="mono">ITenantScoped</span> al paso 1, <span class="mono">Constants.cs</span> al paso de Application y la regla de una clase por archivo a los pasos de archivos.</td>
+      </tr>
+      <tr>
+        <td class="mono">§4.2 Multi-tenant</td>
+        <td> Dice <span class="mono">int CompanyId</span>; el repo usa <span class="mono">Guid</span>. La deriva ya estaba registrada en <span class="mono">accounting.md:619</span> con la regla de que el repo manda.</td>
+        <td>Corregir a <span class="mono">Guid</span>.</td>
+      </tr>
+      <tr>
+        <td class="mono">§2.5 Tests</td>
+        <td>Los snippets usan ids <span class="mono">int</span> y <span class="mono">CreateUserDto(..., 1)</span>; el repo usa <span class="mono">Guid</span>.</td>
+        <td>Corregir los snippets.</td>
+      </tr>
+      <tr>
+        <td class="mono">§2.4 API</td>
+        <td>El <span class="mono">BaseController</span> del template parsea el claim <span class="mono">companyId</span> del JWT. El repo lo resuelve por <span class="mono">ITenantContext</span> desde el <span class="mono">HttpContext</span> y tira <span class="mono">UnauthorizedException</span> si falta. Son dos arquitecturas de resolución de tenant distintas.</td>
+        <td>Reemplazar el snippet por el del repo.</td>
+      </tr>
+      <tr>
+        <td class="mono">§4.9 Decisiones</td>
+        <td>Registra el typo <span class="mono">GetByCondictionsAsync</span> y el de <span class="mono">ValidationExecption</span>, pero <b>no</b> el warning <span class="mono">CS9107</span> ni la regla de redondeo <span class="mono">decimal.Round(x, 2)</span> — que el T3 brief sí lista como decisiones intencionales a preservar.</td>
+        <td>Agregar las dos decisiones que faltan.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="foot"><span>Volterp — Decisiones de diseño y reglas duras</span><span class="num">10</span></div>
+</div>
+
+<!-- 11. INVENTARIO -->
+<div class="page">
+  <div class="eyebrow">Inventario</div>
+  <h1>El estado real del código</h1>
+  <div class="rule-accent"></div>
+  <p class="lead">Barrido mecánico sobre 17 archivos de service, 17 interfaces de service y 47 archivos de DTO.</p>
+
+  <h3>Estilo del camino de error, por servicio</h3>
+  <table>
+    <thead><tr><th style="width:40%">Service</th><th style="width:16%">Estilo</th><th style="width:22%">Sitios A (catch-all)</th><th style="width:22%">Sitios B (Left manual)</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">SaleService</td><td><span class="tag tag-info">A</span></td><td class="nowrap">12</td><td>0</td></tr>
+      <tr><td class="mono">UserService</td><td><span class="tag tag-info">A</span></td><td class="nowrap">10</td><td>0</td></tr>
+      <tr><td class="mono">SupplierService</td><td><span class="tag tag-info">A</span></td><td class="nowrap">8</td><td>0</td></tr>
+      <tr><td class="mono">AccountingTransactionService</td><td><span class="tag tag-info">A</span></td><td class="nowrap">7</td><td>0</td></tr>
+      <tr><td class="mono">EmployeeService</td><td><span class="tag tag-info">A</span></td><td class="nowrap">7</td><td>0</td></tr>
+      <tr><td class="mono">CategoryService · ProductService · PurchaseService · CompanyService</td><td><span class="tag tag-info">A</span></td><td class="nowrap">6 c/u</td><td>0</td></tr>
+      <tr><td class="mono">ClientService</td><td><span class="tag tag-info">A</span></td><td class="nowrap">5</td><td>0</td></tr>
+      <tr><td class="mono">CompanyCertificateService</td><td><span class="tag tag-info">A</span></td><td class="nowrap">2</td><td>0</td></tr>
+      <tr><td class="mono">DashboardService</td><td><span class="tag tag-info">A</span></td><td class="nowrap">1</td><td>0</td></tr>
+      <tr><td class="mono">AccountService</td><td><span class="tag tag-warn">A + B</span></td><td class="nowrap">5</td><td><b>8 + 5</b> en el helper privado</td></tr>
+      <tr><td class="mono">JournalEntryService</td><td><span class="tag tag-warn">A + B</span></td><td class="nowrap">1</td><td><b>16</b></td></tr>
+      <tr><td class="mono">SalePostingService <span class="tag tag-danger">muerto</span></td><td><span class="tag tag-info">A</span></td><td class="nowrap">1</td><td>0</td></tr>
+    </tbody>
+  </table>
+
+  <h3>El embudo, en detalle</h3>
+  <div class="card-grid">
+    <div class="card">
+      <h4>76 sitios</h4>
+      <p>Envolven directamente una llamada de repo o unit of work. Una excepción de base de datos en cualquiera de ellos se convierte en <span class="mono">Error</span> → <b>400</b>.</p>
+      <p style="margin-top:5px;color:var(--text-muted);font-size:8pt">Ejemplos: <span class="mono">SaleService.cs:41</span>, <span class="mono">UserService.cs:28</span>, <span class="mono">SupplierService.cs:28</span>, <span class="mono">EmployeeService.cs:28</span>, <span class="mono">AccountService.cs:24</span>.</p>
+    </div>
+    <div class="card">
+      <h4>6 sitios</h4>
+      <p>Alcanzan la llamada de repo a través de un helper privado: <span class="mono">SaleService.cs:52,73</span>, <span class="mono">EmployeeService.cs:93</span>, <span class="mono">AccountingTransactionService.cs:104</span>, <span class="mono">SupplierService.cs:58,104</span>.</p>
+    </div>
+    <div class="card">
+      <h4>1 sitio</h4>
+      <p>Envuelve <b>solo</b> una llamada de dominio: <span class="mono">SaleService.cs:203</span>, el cuerpo que descuenta stock y completa la venta. Este es el único que hoy no convierte una falla de base en 400.</p>
+    </div>
+    <div class="card">
+      <h4>Los mensajes</h4>
+      <p><span class="mono">Constants.cs</span> tiene 33 constantes. Los services hacen <b>~99</b> <span class="mono">new Error("literal")</span> en línea, saltándose el helper. Además hay 3 sitios con prefijo del tipo <span class="mono">$"Failed to create user: {ex.Message}"</span>.</p>
+    </div>
+  </div>
+
+  <h3>Herencia de <span class="mono">int</span> en la tenancy</h3>
+  <p>Solo 4 sitios, todos de una misma pieza legacy: <span class="mono">ICurrentUserService</span> devuelve <span class="mono">int</span> y su implementación <b>hashea el <span class="mono">Guid</span> parseado a <span class="mono">int</span></b> — una conversión con pérdida. <b>Ningún service ni controller lo usa</b>; solo lo ejercita un test de caracterización. El camino vivo de tenant usa <span class="mono">Guid</span> vía <span class="mono">ITenantContext</span>.</p>
+
+  <div class="foot"><span>Volterp — Decisiones de diseño y reglas duras</span><span class="num">11</span></div>
+</div>
+
+<!-- 12. PLAN Y CIERRE -->
+<div class="page">
+  <div class="eyebrow">Plan</div>
+  <h1>Qué se ejecuta y en qué orden</h1>
+  <div class="rule-accent"></div>
+
+  <div class="flow">
+    <div class="fs"><span class="n">0</span><span class="b"><b>Barrido mecánico del código</b> — inventario del embudo, violaciones del contrato público, una clase por archivo, naming real de DTOs. <span style="color:var(--ok);font-weight:600">Hecho.</span></span></div>
+    <div class="fs"><span class="n">1</span><span class="b"><b>Reporte 400 vs 500</b> — las tres posiciones, el costo real y la recomendación. <span style="color:var(--ok);font-weight:600">Hecho</span> — capítulo 6 de este documento.</span></div>
+    <div class="fs"><span class="n">2</span><span class="b"><b>PDF de control</b> — este documento. <span style="color:var(--ok);font-weight:600">Hecho.</span></span></div>
+    <div class="fs"><span class="n">3</span><span class="b"><b>Decisión del dueño</b> — ¿dónde vive el embudo: A, B o C? <span class="mono" style="color:var(--warn);font-weight:600">Único gate.</span></span></div>
+    <div class="fs"><span class="n">4</span><span class="b"><b>Escrituras</b> — template §2.2, §4.8, §4.4 si aplica, §3.2; fixes de código; corrección de docs. Todo con edición quirúrgica: <b>nunca reescribir</b>.</span></div>
+    <div class="fs"><span class="n">5</span><span class="b"><b>Verificación</b> — build + suite completa en Release. El lock de Rider solo afecta Debug.</span></div>
+  </div>
+
+  <h3>Reglas de la ejecución</h3>
+  <div class="card-grid">
+    <div class="card">
+      <h4>Editar, nunca reescribir</h4>
+      <p>Toda edición sobre el template, el código y los docs es quirúrgica: se conserva lo que existe y se cambia solo lo que la regla exige. Reescribir un archivo hace que se pierdan cosas que nadie estaba mirando en ese momento.</p>
+    </div>
+    <div class="card">
+      <h4>Artefactos en inglés</h4>
+      <p>El código, los comentarios y los mensajes quedan en inglés. Este documento de control y la conversación van en español rioplatense, que es el idioma del repo en sus documentos de decisión.</p>
+    </div>
+    <div class="card">
+      <h4>Fuera de alcance</h4>
+      <p>No se re-litiga el diseño de negocio de T3. No se toca el frontend <span class="mono">erp-mvp</span>. No se crea todavía la skill <span class="mono">dotnet-api-backend</span>. No hay push ni PR.</p>
+    </div>
+    <div class="card">
+      <h4>Commits</h4>
+      <p>Work-unit commits en <span class="mono">feature/accounting</span>: uno por unidad (template / código / docs). Push y PR siguen siendo del dueño.</p>
+    </div>
+  </div>
+
+  <div class="foot"><span>Volterp — Decisiones de diseño y reglas duras</span><span class="num">12</span></div>
+</div>
+
+<div class="page">
+  <div class="eyebrow">Plan</div>
+  <h1>Riesgo asumido y checklist de cierre</h1>
+  <div class="rule-accent"></div>
+
+  <h3>Riesgo asumido</h3>
+  <div class="verdict verdict-warning">
+    <h4>Si la decisión es B o C</h4>
+    <p>El fix de los <span class="mono">ToLeft</span> manuales deja de ser cosmético: muta dos servicios completos y, en el caso de mover el embudo, cambia un status HTTP observable para el frontend. Eso deja de ser un fix y pasa a ser una <b>unidad grande</b> con su propio risk item 3 (contratos que otros consumen). Se avisa antes de tocar, no después.</p>
+  </div>
+
+  <h3>Checklist de cierre</h3>
+  <ul class="checklist">
+    <li><span class="tag tag-ok">hecho</span> El proyecto de Application compila con 0 errores y 0 warnings</li>
+    <li><span class="tag tag-ok">hecho</span> El proyecto de tests compila y la suite completa pasa en Release (655/655)</li>
+    <li><span class="tag tag-ok">hecho</span> El template §2.2 documenta las dos formas de <span class="mono">FlatMap</span> con su porqué</li>
+    <li><span class="tag tag-ok">hecho</span> El template §2.2 documenta las reglas de DTO: uno por archivo, la salvedad, carpeta por conjunto</li>
+    <li><span class="tag tag-ok">hecho</span> El template §3.2 incluye <span class="mono">ITenantScoped</span> en el workflow de 7 pasos</li>
+    <li><span class="tag tag-ok">hecho</span> El template §4.4 reconcilia el contrato con el embudo real y registra el 400/500 como detalle a revisitar</li>
+    <li><span class="tag tag-ok">hecho</span> No queda <span class="mono">SalePostingService</span> ni su interface ni sus tests</li>
+    <li><span class="tag tag-ok">hecho</span> Ningún método público de service devuelve una entidad de dominio</li>
+    <li><span class="tag tag-ok">hecho</span> El log de la feature y el logbook reflejan el estado real</li>
+    <li><span class="tag tag-warn">pendiente</span> Los 29 <span class="mono">ToLeft</span>/<span class="mono">ToRight</span> manuales en el cuerpo de los pipelines — unidad separada</li>
+    <li><span class="tag tag-warn">pendiente</span> Los ~99 <span class="mono">new Error("literal")</span> en línea que saltan <span class="mono">Constants.cs</span> — regla H7</li>
+    <li><span class="tag tag-warn">pendiente</span> El <span class="mono">ICurrentUserService</span> legacy que hashea un <span class="mono">Guid</span> a <span class="mono">int</span> y no usa nadie</li>
+  </ul>
+
+  <div class="foot"><span>Volterp — Decisiones de diseño y reglas duras</span><span class="num">12</span></div>
+</div>
+
+</body>
+</html>

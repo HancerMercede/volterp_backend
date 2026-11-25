@@ -75,6 +75,61 @@ public class SaleRepositoryTests
         sale.Should().BeNull();
     }
 
+    [Fact]
+    public async Task UpdateSaleAsync_OfASaleWithReplacedItems_ReplacesThePersistedLines()
+    {
+        await using var fixture = new SaleFixture();
+        await fixture.InitializeAsync();
+
+        await fixture.ReplaceTheItemsAsync();
+
+        var persisted = await fixture.ReadThePersistedItemsAsync();
+
+        persisted.Should().ContainSingle("the replaced line is not persisted next to the new one.");
+        persisted[0].ProductName.Should().Be("Otro producto");
+        persisted[0].Quantity.Should().Be(3);
+        persisted[0].UnitPrice.Should().Be(50m);
+        persisted[0].Subtotal.Should().Be(150m);
+    }
+
+    [Fact]
+    public async Task UpdateSaleAsync_PersistsTheHeaderThatMatchesItsLines()
+    {
+        await using var fixture = new SaleFixture();
+        await fixture.InitializeAsync();
+
+        await fixture.ReplaceTheItemsAsync();
+
+        var persisted = await fixture.ReadThePersistedItemsAsync();
+        var header = await fixture.ReadThePersistedHeaderAsync();
+
+        header.Subtotal.Should().Be(SumOfSubtotals(persisted),
+            "the header totals the lines that are persisted.");
+        header.Itbis.Should().Be(SumOfTaxes(persisted));
+        header.Total.Should().Be(SumOfSubtotals(persisted) + SumOfTaxes(persisted));
+    }
+
+    [Fact]
+    public async Task GetSaleByIdAsync_AfterAReplacingUpdate_ReturnsOnlyTheCurrentLines()
+    {
+        await using var fixture = new SaleFixture();
+        await fixture.InitializeAsync();
+
+        await fixture.ReplaceTheItemsAsync();
+
+        var sale = await fixture.ReadThroughTheReadPathAsync();
+
+        sale.Should().NotBeNull();
+        sale!.Items.Should().ContainSingle("the read path answers with the lines the sale has now.");
+        sale.Items.First().ProductName.Should().Be("Otro producto");
+        sale.Total.Should().Be(SumOfSubtotals(sale.Items) + SumOfTaxes(sale.Items));
+    }
+
+    private static decimal SumOfSubtotals(IEnumerable<SaleItem> items) => items.Sum(item => item.Subtotal);
+
+    private static decimal SumOfTaxes(IEnumerable<SaleItem> items)
+        => decimal.Round(items.Sum(item => decimal.Round(item.Subtotal * EcfTaxRates.FractionOf(item.TaxCode), 2)), 2);
+
     private sealed class SaleFixture : IAsyncDisposable
     {
         private readonly SqliteConnection _connection;
@@ -133,8 +188,53 @@ public class SaleRepositoryTests
             _context.Sales.Add(otherSale);
             await _context.SaveChangesAsync();
 
+            // The seeded sale belongs to the database, not to this tracker: the
+            // read path must find it the way a request scope finds it.
+            _context.ChangeTracker.Clear();
+
             SaleId = sale.Id;
             Repository = new SaleRepository(_context);
+        }
+
+        /// <summary>The update a pending sale receives when its lines are replaced.</summary>
+        public async Task ReplaceTheItemsAsync()
+        {
+            var sale = await Repository.GetSaleByIdAsync(SaleId);
+
+            sale!.Items = new List<SaleItem>
+            {
+                new()
+                {
+                    ProductId = Guid.CreateVersion7(),
+                    ProductName = "Otro producto",
+                    Quantity = 3,
+                    UnitPrice = 50m,
+                    Subtotal = 150m,
+                    TaxCode = TaxCode.NoFacturable
+                }
+            };
+            sale.CalculateTotals();
+
+            await Repository.UpdateSaleAsync(sale);
+            await _context.SaveChangesAsync();
+        }
+
+        public async Task<List<SaleItem>> ReadThePersistedItemsAsync()
+        {
+            _context.ChangeTracker.Clear();
+            return await _context.SaleItems.Where(item => item.SaleId == SaleId).ToListAsync();
+        }
+
+        public async Task<Sale> ReadThePersistedHeaderAsync()
+        {
+            _context.ChangeTracker.Clear();
+            return await _context.Sales.FirstAsync(sale => sale.Id == SaleId);
+        }
+
+        public async Task<Sale?> ReadThroughTheReadPathAsync()
+        {
+            _context.ChangeTracker.Clear();
+            return await Repository.GetSaleByIdAsync(SaleId);
         }
 
         public async ValueTask DisposeAsync()

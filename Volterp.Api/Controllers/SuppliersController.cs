@@ -69,7 +69,7 @@ public class SuppliersController(IServiceManager serviceManager) : BaseControlle
     }
 
     [HttpDelete("{id}")]
-    [Authorize(Roles = "SuperAdmin")]
+    [Authorize(Roles = "Admin,SuperAdmin")]
     public async Task<IActionResult> DeleteSupplier(Guid id, CancellationToken ct = default)
     {
         var companyId = GetCurrentUserCompanyId();

@@ -8,7 +8,7 @@ using Volterp.Domain.Enums;
 
 namespace Volterp.Application.Services;
 
-public class UserService(IUnitOfWork unitOfWork, IPasswordHasher passwordHasher, ICurrentUserService currentUserService) : IUserService
+public class UserService(IUnitOfWork unitOfWork, IPasswordHasher passwordHasher, ICurrentUserService currentUserService, ICodeGeneratorService codes) : IUserService
 {
     private const string CodeAlreadyInUseMessage = "The code is already in use.";
     private const string AtLeastOneRoleMessage = "A user needs at least one role.";
@@ -63,7 +63,7 @@ public class UserService(IUnitOfWork unitOfWork, IPasswordHasher passwordHasher,
                 user.PasswordHash = passwordHasher.Hash(request.Password);
                 user.Code = requestedCode.Length > 0
                     ? requestedCode
-                    : await unitOfWork.Codes.NextAsync(companyId, CodeEntityType.User, ct);
+                    : await codes.NextAsync(companyId, CodeEntityType.User, ct);
 
                 // The roles are assigned once the company is known: the
                 // assignment carries it and the tenant filter reads it.

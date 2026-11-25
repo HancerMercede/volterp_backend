@@ -40,6 +40,8 @@ var encryptionSettings = new EncryptionSettings
 
 ServiceExtensions.ConfigureDbContext(builder.Services, dbSettings);
 ServiceExtensions.ConfigureUnitOfWork(builder.Services);
+ServiceExtensions.ConfigureCodeGenerator(builder.Services);
+ServiceExtensions.ConfigureJournalEntryStager(builder.Services);
 ServiceExtensions.ConfigureServiceManager(builder.Services);
 ServiceExtensions.ConfigureJwt(builder.Services, jwtSettings);
 ServiceExtensions.ConfigureEncryption(builder.Services, encryptionSettings);

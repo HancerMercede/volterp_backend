@@ -5,6 +5,7 @@ using Volterp.Application.DTOs.ElectronicInvoiceDtos;
 using Volterp.Application.DTOs.NormalFiscalDocumentDtos;
 using Volterp.Application.Exceptions.AppErrors;
 using Volterp.Application.Helpers;
+using Volterp.Application.DTOs.JournalEntryDtos;
 using Volterp.Application.Interfaces;
 using Volterp.Application.Services;
 using Volterp.Domain.Entities;
@@ -92,7 +93,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Companies).Returns(mockCompaniesRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
 
         await service.CompleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
 
@@ -119,8 +120,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
-        SetupCodes(mockUnitOfWork);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test Client",
             Status: SaleStatus.Pending, Total: 500, Notes: null,
@@ -155,8 +155,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
-        SetupCodes(mockUnitOfWork);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test",
             Status: SaleStatus.Pending, Total: 1500, Notes: null,
@@ -195,8 +194,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
-        SetupCodes(mockUnitOfWork);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test Client",
             Status: SaleStatus.Pending, Total: 500, Notes: null,
@@ -249,8 +247,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Clients).Returns(mockClientsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
-        SetupCodes(mockUnitOfWork);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
         var request = new CreateSaleRequest(
             ClienteId: Guid7TestValues.ClientA, ClienteName: "Test Client",
             Status: SaleStatus.Pending, Total: 100, Notes: null,
@@ -300,7 +297,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
 
         // ACT
         var result = await service.CompleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -340,7 +337,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
         var updateRequest = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
             Total: 800, Notes: null,
@@ -388,7 +385,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
         var updateRequest = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
             Total: 2000, Notes: null,
@@ -437,7 +434,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
 
         // ACT: the cashier chose a sale without a document.
         await service.CompleteSaleAsync(
@@ -479,7 +476,7 @@ public class  SaleServiceTests
             .ReturnsAsync(sales);
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
 
         // ACT
         var result = await service.GetAllSalesAsync(1, 10);
@@ -512,7 +509,7 @@ public class  SaleServiceTests
             .ReturnsAsync(sales);
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
 
         // ACT
         var result = await service.GetSalesByStatusAsync(SaleStatus.Pending, 1, 10);
@@ -543,7 +540,7 @@ public class  SaleServiceTests
             .ReturnsAsync(sale);
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
 
         // ACT
         var result = await service.GetSaleByIdAsync(Guid7TestValues.SaleA);
@@ -567,7 +564,7 @@ public class  SaleServiceTests
             .ReturnsAsync((Sale?)null);
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
 
         // ACT
         var result = await service.GetSaleByIdAsync(Guid.NewGuid());
@@ -595,8 +592,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
-        SetupCodes(mockUnitOfWork);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test",
             Status: SaleStatus.Pending, Total: 500, Notes: null,
@@ -625,7 +621,7 @@ public class  SaleServiceTests
             .ReturnsAsync((Sale?)null);
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
         var updateRequest = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
             Total: 800, Notes: null,
@@ -655,7 +651,7 @@ public class  SaleServiceTests
             .ReturnsAsync((Sale?)null);
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
 
         // ACT
         var result = await service.CompleteSaleAsync(Guid.NewGuid(), Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -677,7 +673,7 @@ public class  SaleServiceTests
             .ReturnsAsync((Sale?)null);
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
 
         // ACT
         var result = await service.DeleteSaleAsync(Guid.NewGuid(), Guid7TestValues.CompanyA);
@@ -715,7 +711,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.NormalFiscalDocuments).Returns(new Mock<INormalFiscalDocumentRepository>().Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
 
         // ACT
         await service.DeleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA);
@@ -739,8 +735,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
-        SetupCodes(mockUnitOfWork);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test",
             Status: SaleStatus.Pending, Total: 1000, Notes: null,
@@ -783,7 +778,7 @@ public class  SaleServiceTests
             .ReturnsAsync(sales);
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
 
         // ACT
         var result = await service.GetAllSalesAsync(0, 10);
@@ -812,8 +807,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("Database connection failed"));
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
-        SetupCodes(mockUnitOfWork);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test",
             Status: SaleStatus.Pending, Total: 500, Notes: null,
@@ -859,8 +853,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
-        SetupCodes(mockUnitOfWork);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Bulk Client",
             Status: SaleStatus.Pending, Total: 3000, Notes: null,
@@ -909,7 +902,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("Commit failed"));
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
         var updateRequest = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
             Total: 800, Notes: null,
@@ -959,7 +952,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
         var updateRequest = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
             Total: 1000, Notes: null,
@@ -1009,7 +1002,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
         var updateRequest = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
             Total: 300, Notes: null,
@@ -1056,7 +1049,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
         var updateRequest = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
             Total: 800, Notes: null,
@@ -1093,8 +1086,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
-        SetupCodes(mockUnitOfWork);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test",
             Status: SaleStatus.Pending, Total: 500, Notes: null,
@@ -1127,8 +1119,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
-        SetupCodes(mockUnitOfWork);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test",
             Status: SaleStatus.Pending, Total: 100, Notes: null,
@@ -1168,7 +1159,7 @@ public class  SaleServiceTests
             .ReturnsAsync(emptyResult);
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
 
         // ACT
         var result = await service.GetSalesByStatusAsync(SaleStatus.Completed, 1, 10);
@@ -1207,7 +1198,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
 
         // ACT
         var result = await service.CompleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -1250,7 +1241,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.NormalFiscalDocuments).Returns(new Mock<INormalFiscalDocumentRepository>().Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
 
         // ACT
         await service.DeleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA);
@@ -1303,7 +1294,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
 
         // ACT
         var result = await service.CompleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -1348,7 +1339,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
 
         // ACT
         var result = await service.CompleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -1392,7 +1383,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.NormalFiscalDocuments).Returns(new Mock<INormalFiscalDocumentRepository>().Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
 
         // ACT - should not throw, just skip gracefully
         var act = () => service.DeleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA);
@@ -1435,7 +1426,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("Database connection failed"));
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
 
         // ACT
         var result = await service.DeleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA);
@@ -1469,8 +1460,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
-        SetupCodes(mockUnitOfWork);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test Client",
             Status: SaleStatus.Pending, Total: 100, Notes: null,
@@ -1527,7 +1517,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
         var updateRequest = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
             Total: 100, Notes: null,
@@ -1571,8 +1561,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
-        SetupCodes(mockUnitOfWork);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test Client",
             Status: SaleStatus.Pending, Total: 500, Notes: null,
@@ -1609,8 +1598,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
-        SetupCodes(mockUnitOfWork);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test Client",
             Status: SaleStatus.Pending, Total: 500, Notes: null,
@@ -1653,8 +1641,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
-        SetupCodes(mockUnitOfWork);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Test Client",
             Status: SaleStatus.Pending, Total: 500, Notes: null,
@@ -1706,7 +1693,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
         var updateRequest = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
             Total: 800, Notes: null,
@@ -1759,7 +1746,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
         var updateRequest = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
             Total: 800, Notes: null,
@@ -1816,7 +1803,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
         var updateRequest = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Updated", Status: SaleStatus.Pending,
             Total: 800, Notes: null,
@@ -1840,13 +1827,6 @@ public class  SaleServiceTests
 
     // The sale service asks the generator for the code when the request does not
     // bring one.
-    private static void SetupCodes(Mock<IUnitOfWork> mockUnitOfWork, string code = "Vent-001")
-    {
-        var mockCodes = new Mock<ICodeGeneratorService>();
-        mockCodes.Setup(c => c.NextAsync(It.IsAny<Guid>(), It.IsAny<CodeEntityType>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(code);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(mockCodes.Object);
-    }
 
     [Fact]
     public async Task CompleteSaleAsync_InNormalMode_RecordsTheNormalDocumentAndIssuesNoElectronicInvoice()
@@ -1896,8 +1876,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(
-            mockUnitOfWork.Object, _emissions.Object, normalDocuments: mockNormalDocuments.Object);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, normalDocuments: mockNormalDocuments.Object, Stager().Object, Codes().Object);
 
         // ACT
         var result = await service.CompleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -1955,8 +1934,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(
-            mockUnitOfWork.Object, _emissions.Object, normalDocuments: mockNormalDocuments.Object);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, normalDocuments: mockNormalDocuments.Object, Stager().Object, Codes().Object);
 
         // ACT
         var result = await service.CompleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -1997,7 +1975,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
 
         // ACT
         var result = await service.CancelSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -2037,7 +2015,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
 
         // ACT
         var result = await service.CancelSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -2076,7 +2054,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Sales).Returns(mockSalesRepo.Object);
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
 
-        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
 
         // ACT
         var result = await service.CancelSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -2142,8 +2120,7 @@ public class  SaleServiceTests
         mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SaleService(
-            mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, new FixedTimeProvider(now));
+        var service = new SaleService(mockUnitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object, new FixedTimeProvider(now));
 
         // ACT
         var result = await service.ExpirePendingSalesAsync(TimeSpan.FromHours(24));
@@ -2164,5 +2141,33 @@ public class  SaleServiceTests
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    // The journal and the code generator are collaborators of the service:
+    // the tests that do not care about them get a stub that answers.
+    private static Mock<IJournalEntryStagerService> Stager()
+    {
+        var stager = new Mock<IJournalEntryStagerService>();
+        stager
+            .Setup(s => s.StageAsync(It.IsAny<CreateJournalEntryRequest>(), It.IsAny<Guid>(),
+                It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Either<Error, JournalEntry>.ToRight(new JournalEntry
+            {
+                Id = Guid.NewGuid(),
+                Source = JournalSource.Sale
+            }));
+        stager
+            .Setup(s => s.StageReversalAsync(It.IsAny<JournalEntry>(), It.IsAny<Guid>(),
+                It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Either<Error, JournalEntry>.ToRight(new JournalEntry { Id = Guid.NewGuid() }));
+        return stager;
+    }
+
+    private static Mock<ICodeGeneratorService> Codes()
+    {
+        var codes = new Mock<ICodeGeneratorService>();
+        codes.Setup(c => c.NextAsync(It.IsAny<Guid>(), It.IsAny<CodeEntityType>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync("Vent-001");
+        return codes;
     }
 }

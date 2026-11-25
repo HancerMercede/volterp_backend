@@ -51,7 +51,7 @@ public class ElectronicInvoicePrintRepositoryTests : IAsyncDisposable
     {
         await SeedAsync();
 
-        var services = new ServiceManager(new UnitOfWork(_context), null!, null!, null!, null!);
+        var services = new ServiceManager(new UnitOfWork(_context), null!, null!, null!, null!, null!, null!);
 
         // The facade is the only way in: the service is the one the facade
         // builds, and it is the same one on every call.

@@ -11,7 +11,7 @@ using Volterp.ElectronicInvoicing;
 
 namespace Volterp.Application.Services;
 
-public class ProductService(IUnitOfWork unitOfWork) : IProductService
+public class ProductService(IUnitOfWork unitOfWork, ICodeGeneratorService codes) : IProductService
 {
     private const string CodeAlreadyInUseMessage = "The code is already in use.";
 
@@ -138,7 +138,7 @@ public class ProductService(IUnitOfWork unitOfWork) : IProductService
     {
         var trimmed = requestedCode?.Trim();
         if (string.IsNullOrEmpty(trimmed))
-            return await unitOfWork.Codes.NextAsync(companyId, CodeEntityType.Product, ct);
+            return await codes.NextAsync(companyId, CodeEntityType.Product, ct);
 
         if (await unitOfWork.Products.ExistsCodeAsync(companyId, trimmed, null, ct))
             throw new Exception(CodeAlreadyInUseMessage);

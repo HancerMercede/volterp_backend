@@ -4,6 +4,7 @@ using Moq;
 using Volterp.Application.DTOs.NormalFiscalDocumentDtos;
 using Volterp.Application.DTOs.SaleDtos;
 using Volterp.Application.Exceptions.AppErrors;
+using Volterp.Application.DTOs.JournalEntryDtos;
 using Volterp.Application.Interfaces;
 using Volterp.Application.Services;
 using Volterp.Domain.Entities;
@@ -40,8 +41,7 @@ public class SaleReceptorTaxIdTests
     public async Task CreateSaleAsync_WithTheTaxIdOfTheBuyer_KeepsItOnTheSale()
     {
         var (unitOfWork, _, _) = BuildUnitOfWork();
-        SetupCodes(unitOfWork);
-        var service = new SaleService(unitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(unitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
 
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Comprador de mostrador",
@@ -62,7 +62,6 @@ public class SaleReceptorTaxIdTests
     {
         // The sale carries its own buyer: the registry does not overwrite it.
         var (unitOfWork, _, clients) = BuildUnitOfWork();
-        SetupCodes(unitOfWork);
         clients.Setup(r => r.GetClientByIdAsync(Guid7TestValues.ClientA, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Client
             {
@@ -71,7 +70,7 @@ public class SaleReceptorTaxIdTests
                 Name = "Test Client",
                 TaxId = "999999999"
             });
-        var service = new SaleService(unitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(unitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
 
         var request = new CreateSaleRequest(
             ClienteId: Guid7TestValues.ClientA, ClienteName: "Test Client",
@@ -93,7 +92,6 @@ public class SaleReceptorTaxIdTests
         // The previous behavior: when the sale does not bring a buyer, the
         // one of the client fills the gap.
         var (unitOfWork, _, clients) = BuildUnitOfWork();
-        SetupCodes(unitOfWork);
         clients.Setup(r => r.GetClientByIdAsync(Guid7TestValues.ClientA, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Client
             {
@@ -102,7 +100,7 @@ public class SaleReceptorTaxIdTests
                 Name = "Test Client",
                 TaxId = "101010101"
             });
-        var service = new SaleService(unitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(unitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
 
         var request = new CreateSaleRequest(
             ClienteId: Guid7TestValues.ClientA, ClienteName: "Test Client",
@@ -121,8 +119,7 @@ public class SaleReceptorTaxIdTests
     public async Task CreateSaleAsync_WithTheTaxIdOfTheBuyer_TrimsTheSpaces()
     {
         var (unitOfWork, _, _) = BuildUnitOfWork();
-        SetupCodes(unitOfWork);
-        var service = new SaleService(unitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(unitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
 
         var request = new CreateSaleRequest(
             ClienteId: null, ClienteName: "Comprador de mostrador",
@@ -146,7 +143,7 @@ public class SaleReceptorTaxIdTests
         var (unitOfWork, sales, _) = BuildUnitOfWork();
         sales.Setup(r => r.GetSaleByIdAsync(Guid7TestValues.SaleA, It.IsAny<CancellationToken>()))
             .ReturnsAsync(CreateSale(receptorTaxId: "999999999"));
-        var service = new SaleService(unitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(unitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
 
         var request = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Comprador de mostrador",
@@ -170,7 +167,7 @@ public class SaleReceptorTaxIdTests
         var (unitOfWork, sales, _) = BuildUnitOfWork();
         sales.Setup(r => r.GetSaleByIdAsync(Guid7TestValues.SaleA, It.IsAny<CancellationToken>()))
             .ReturnsAsync(CreateSale(receptorTaxId: "999999999"));
-        var service = new SaleService(unitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(unitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
 
         var request = new UpdateSaleRequest(
             ClienteId: null, ClienteName: "Comprador de mostrador",
@@ -199,7 +196,7 @@ public class SaleReceptorTaxIdTests
                 Name = "Test Client",
                 TaxId = "101010101"
             });
-        var service = new SaleService(unitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(unitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
 
         var request = new UpdateSaleRequest(
             ClienteId: Guid7TestValues.ClientA, ClienteName: "Test Client",
@@ -224,7 +221,7 @@ public class SaleReceptorTaxIdTests
         var (unitOfWork, sales, _) = BuildUnitOfWork();
         sales.Setup(r => r.GetSaleByIdAsync(Guid7TestValues.SaleA, It.IsAny<CancellationToken>()))
             .ReturnsAsync(CreateSale(total: 250000m));
-        var service = new SaleService(unitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(unitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
 
         var result = await service.CompleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
 
@@ -241,7 +238,7 @@ public class SaleReceptorTaxIdTests
         var (unitOfWork, sales, _) = BuildUnitOfWork();
         sales.Setup(r => r.GetSaleByIdAsync(Guid7TestValues.SaleA, It.IsAny<CancellationToken>()))
             .ReturnsAsync(CreateSale(total: 249999.99m));
-        var service = new SaleService(unitOfWork.Object, _emissions.Object, _normalDocuments.Object);
+        var service = new SaleService(unitOfWork.Object, _emissions.Object, _normalDocuments.Object, Stager().Object, Codes().Object);
 
         var result = await service.CompleteSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
 
@@ -282,13 +279,6 @@ public class SaleReceptorTaxIdTests
         return (unitOfWork, sales, clients);
     }
 
-    private static void SetupCodes(Mock<IUnitOfWork> mockUnitOfWork, string code = "Vent-001")
-    {
-        var mockCodes = new Mock<ICodeGeneratorService>();
-        mockCodes.Setup(c => c.NextAsync(It.IsAny<Guid>(), It.IsAny<CodeEntityType>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(code);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(mockCodes.Object);
-    }
 
     private static Sale CreateSale(string? receptorTaxId = null, decimal total = 500m)
     {
@@ -321,5 +311,33 @@ public class SaleReceptorTaxIdTests
         };
 
         return sale;
+    }
+
+    // The journal and the code generator are collaborators of the service:
+    // the tests that do not care about them get a stub that answers.
+    private static Mock<IJournalEntryStagerService> Stager()
+    {
+        var stager = new Mock<IJournalEntryStagerService>();
+        stager
+            .Setup(s => s.StageAsync(It.IsAny<CreateJournalEntryRequest>(), It.IsAny<Guid>(),
+                It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Either<Error, JournalEntry>.ToRight(new JournalEntry
+            {
+                Id = Guid.NewGuid(),
+                Source = JournalSource.Sale
+            }));
+        stager
+            .Setup(s => s.StageReversalAsync(It.IsAny<JournalEntry>(), It.IsAny<Guid>(),
+                It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Either<Error, JournalEntry>.ToRight(new JournalEntry { Id = Guid.NewGuid() }));
+        return stager;
+    }
+
+    private static Mock<ICodeGeneratorService> Codes()
+    {
+        var codes = new Mock<ICodeGeneratorService>();
+        codes.Setup(c => c.NextAsync(It.IsAny<Guid>(), It.IsAny<CodeEntityType>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync("Vent-001");
+        return codes;
     }
 }

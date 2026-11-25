@@ -8,7 +8,7 @@ using Volterp.Domain.Enums;
 
 namespace Volterp.Application.Services;
 
-public class AccountingTransactionService(IUnitOfWork unitOfWork) : IAccountingTransactionService
+public class AccountingTransactionService(IUnitOfWork unitOfWork, ICodeGeneratorService codes) : IAccountingTransactionService
 {
     private const string CodeAlreadyInUseMessage = "The code is already in use.";
 
@@ -21,7 +21,7 @@ public class AccountingTransactionService(IUnitOfWork unitOfWork) : IAccountingT
     {
         var transactions = await unitOfWork
             .AccountingTransactions
-            .GetAllAsync(pageNumber, pageSize, ct);
+            .GetAllTransactionsAsync(pageNumber, pageSize, ct);
 
         return transactions.Map(MapToDto);
     }
@@ -31,7 +31,7 @@ public class AccountingTransactionService(IUnitOfWork unitOfWork) : IAccountingT
         return await EitherAsync<Error, Guid>
             .FromRight(id)
             .Ensure(x => x != Guid.Empty, new Error("id must not be empty."))
-            .FlatMap(async transactionId => await unitOfWork.AccountingTransactions.GetByIdAsync(transactionId, ct),
+            .FlatMap(async transactionId => await unitOfWork.AccountingTransactions.GetTransactionByIdAsync(transactionId, ct),
                 ex => new Error(ex.Message))
             .Map(transaction => transaction is null ? null : MapToDto(transaction))
             .Run();
@@ -77,7 +77,7 @@ public class AccountingTransactionService(IUnitOfWork unitOfWork) : IAccountingT
         return await EitherAsync<Error, Guid>
             .FromRight(id)
             .Ensure(x => x != Guid.Empty, new Error("id must not be empty."))
-            .FlatMap(async transactionId => await unitOfWork.AccountingTransactions.GetByIdAsync(transactionId, ct),
+            .FlatMap(async transactionId => await unitOfWork.AccountingTransactions.GetTransactionByIdAsync(transactionId, ct),
                 ex => new Error(ex.Message))
             .Ensure(transaction => transaction is not null, new Error("Accounting transaction not found."))
             .FlatMap(async transaction =>
@@ -117,7 +117,7 @@ public class AccountingTransactionService(IUnitOfWork unitOfWork) : IAccountingT
         return await EitherAsync<Error, Guid>
             .FromRight(id)
             .Ensure(x => x != Guid.Empty, new Error("id must not be empty."))
-            .FlatMap(async transactionId => await unitOfWork.AccountingTransactions.GetByIdAsync(transactionId, ct),
+            .FlatMap(async transactionId => await unitOfWork.AccountingTransactions.GetTransactionByIdAsync(transactionId, ct),
                 ex => new Error(ex.Message))
             .Ensure(transaction => transaction is not null, new Error("Accounting transaction not found."))
             .FlatMap(async transaction =>
@@ -137,7 +137,7 @@ public class AccountingTransactionService(IUnitOfWork unitOfWork) : IAccountingT
     {
         var trimmed = requestedCode?.Trim();
         if (string.IsNullOrEmpty(trimmed))
-            return await unitOfWork.Codes.NextAsync(companyId, CodeEntityType.AccountingTransaction, ct);
+            return await codes.NextAsync(companyId, CodeEntityType.AccountingTransaction, ct);
 
         if (await unitOfWork.AccountingTransactions.ExistsCodeAsync(companyId, trimmed, null, ct))
             throw new Exception(CodeAlreadyInUseMessage);

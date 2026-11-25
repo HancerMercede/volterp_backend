@@ -19,7 +19,7 @@ public class SupplierServiceTenantLeakTests
     private static readonly Guid SupplierId = Guid7TestValues.SupplierA;
     private static readonly Guid JwtUserId = Guid7TestValues.UserA;
 
-    private static (Mock<IUnitOfWork>, Mock<ISupplierRepository>) BuildUnitOfWork()
+    private static (Mock<IUnitOfWork>, Mock<ISupplierRepository>, Mock<ICodeGeneratorService>) BuildUnitOfWork()
     {
         var mockUnitOfWork = new Mock<IUnitOfWork>();
         var mockSuppliersRepo = new Mock<ISupplierRepository>();
@@ -28,8 +28,7 @@ public class SupplierServiceTenantLeakTests
             .Setup(c => c.NextAsync(It.IsAny<Guid>(), It.IsAny<CodeEntityType>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync("Prov-001");
         mockUnitOfWork.Setup(u => u.Suppliers).Returns(mockSuppliersRepo.Object);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(mockCodes.Object);
-        return (mockUnitOfWork, mockSuppliersRepo);
+        return (mockUnitOfWork, mockSuppliersRepo, mockCodes);
     }
 
     [Fact]
@@ -37,14 +36,14 @@ public class SupplierServiceTenantLeakTests
     {
         Supplier? capturedSupplier = null;
 
-        var (mockUnitOfWork, mockSuppliersRepo) = BuildUnitOfWork();
+        var (mockUnitOfWork, mockSuppliersRepo, mockCodes) = BuildUnitOfWork();
         mockSuppliersRepo
             .Setup(r => r.AddSupplierAsync(It.IsAny<Supplier>(), It.IsAny<CancellationToken>()))
             .Callback<Supplier, CancellationToken>((s, _) => capturedSupplier = s)
             .ReturnsAsync((Supplier s, CancellationToken _) => s);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SupplierService(mockUnitOfWork.Object);
+        var service = new SupplierService(mockUnitOfWork.Object, mockCodes.Object);
 
         var request = new SupplierCreateDto
         {
@@ -79,14 +78,14 @@ public class SupplierServiceTenantLeakTests
     {
         Supplier? capturedSupplier = null;
 
-        var (mockUnitOfWork, mockSuppliersRepo) = BuildUnitOfWork();
+        var (mockUnitOfWork, mockSuppliersRepo, mockCodes) = BuildUnitOfWork();
         mockSuppliersRepo
             .Setup(r => r.AddSupplierAsync(It.IsAny<Supplier>(), It.IsAny<CancellationToken>()))
             .Callback<Supplier, CancellationToken>((s, _) => capturedSupplier = s)
             .ReturnsAsync((Supplier s, CancellationToken _) => s);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new SupplierService(mockUnitOfWork.Object);
+        var service = new SupplierService(mockUnitOfWork.Object, mockCodes.Object);
 
         var request = new SupplierCreateDto
         {
@@ -120,7 +119,7 @@ public class SupplierServiceTenantLeakTests
             IsActive = true
         };
 
-        var (mockUnitOfWork, mockSuppliersRepo) = BuildUnitOfWork();
+        var (mockUnitOfWork, mockSuppliersRepo, mockCodes) = BuildUnitOfWork();
         mockSuppliersRepo
             .Setup(r => r.GetSupplierByIdAsync(SupplierId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(existingSupplier);
@@ -128,7 +127,7 @@ public class SupplierServiceTenantLeakTests
             .Setup(r => r.UpdateSupplierAsync(It.IsAny<Supplier>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
-        var service = new SupplierService(mockUnitOfWork.Object);
+        var service = new SupplierService(mockUnitOfWork.Object, mockCodes.Object);
 
         var updatePayload = new UpdateSupplierRequest
         {
@@ -173,7 +172,7 @@ public class SupplierServiceTenantLeakTests
             IsActive = true
         };
 
-        var (mockUnitOfWork, mockSuppliersRepo) = BuildUnitOfWork();
+        var (mockUnitOfWork, mockSuppliersRepo, mockCodes) = BuildUnitOfWork();
         mockSuppliersRepo
             .Setup(r => r.GetSupplierByIdAsync(SupplierId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(existingSupplier);
@@ -181,7 +180,7 @@ public class SupplierServiceTenantLeakTests
             .Setup(r => r.UpdateSupplierAsync(It.IsAny<Supplier>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
-        var service = new SupplierService(mockUnitOfWork.Object);
+        var service = new SupplierService(mockUnitOfWork.Object, mockCodes.Object);
 
         var updatePayload = new UpdateSupplierRequest
         {

@@ -16,6 +16,7 @@ using Microsoft.OpenApi.Models;
 using Volterp.Api.Authentication;
 using Volterp.Api.Authorization;
 using Volterp.Api.Configuration;
+using Volterp.Api.Extensions;
 using Volterp.Api.Http;
 using Volterp.Api.Workers;
 using Volterp.Application.Abstractions;
@@ -46,6 +47,12 @@ public static class ServiceExtensions
 
     public static void ConfigureUnitOfWork(IServiceCollection services)
         => services.AddScoped<IUnitOfWork, UnitOfWork>();
+
+    public static void ConfigureCodeGenerator(IServiceCollection services)
+        => services.AddScoped<ICodeGeneratorService, CodeGeneratorService>();
+
+    public static void ConfigureJournalEntryStager(IServiceCollection services)
+        => services.AddScoped<IJournalEntryStagerService, JournalEntryStagerService>();
 
     public static void ConfigureServiceManager(IServiceCollection services)
         => services.AddScoped<IServiceManager, ServiceManager>();

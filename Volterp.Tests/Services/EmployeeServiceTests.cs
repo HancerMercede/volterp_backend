@@ -83,10 +83,9 @@ public class EmployeeServiceTests
         mockEmployees.Setup(r => r.AddEmployeeAsync(It.IsAny<Employee>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((Employee e, CancellationToken ct) => e);
         mockUnitOfWork.Setup(u => u.Employees).Returns(mockEmployees.Object);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(mockCodes.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new EmployeeService(mockUnitOfWork.Object);
+        var service = new EmployeeService(mockUnitOfWork.Object, mockCodes.Object);
 
         // ACT
         var result = await service.CreateEmployeeAsync(CreateRequest(), Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -114,10 +113,9 @@ public class EmployeeServiceTests
             .Callback<Employee, CancellationToken>((e, _) => persisted = e)
             .ReturnsAsync((Employee e, CancellationToken ct) => e);
         mockUnitOfWork.Setup(u => u.Employees).Returns(mockEmployees.Object);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(mockCodes.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new EmployeeService(mockUnitOfWork.Object);
+        var service = new EmployeeService(mockUnitOfWork.Object, mockCodes.Object);
 
         // ACT — the code arrives padded, the service trims it
         var result = await service.CreateEmployeeAsync(CreateRequest("  EMP-42  "), Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -144,9 +142,8 @@ public class EmployeeServiceTests
         mockEmployees.Setup(r => r.ExistsCodeAsync(Guid7TestValues.CompanyA, "EMP-42", null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
         mockUnitOfWork.Setup(u => u.Employees).Returns(mockEmployees.Object);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(mockCodes.Object);
 
-        var service = new EmployeeService(mockUnitOfWork.Object);
+        var service = new EmployeeService(mockUnitOfWork.Object, mockCodes.Object);
 
         // ACT
         var result = await service.CreateEmployeeAsync(CreateRequest("EMP-42"), Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -176,7 +173,7 @@ public class EmployeeServiceTests
         mockUnitOfWork.Setup(u => u.Employees).Returns(mockEmployees.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new EmployeeService(mockUnitOfWork.Object);
+        var service = new EmployeeService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         var result = await service.UpdateEmployeeAsync(EmployeeId, Guid7TestValues.CompanyA, UpdateRequest(), Guid7TestValues.UserA);
@@ -208,7 +205,7 @@ public class EmployeeServiceTests
         mockUnitOfWork.Setup(u => u.Employees).Returns(mockEmployees.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new EmployeeService(mockUnitOfWork.Object);
+        var service = new EmployeeService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         var result = await service.UpdateEmployeeAsync(EmployeeId, Guid7TestValues.CompanyA, UpdateRequest("  EMP-99  "), Guid7TestValues.UserA);
@@ -237,7 +234,7 @@ public class EmployeeServiceTests
             .ReturnsAsync(true);
         mockUnitOfWork.Setup(u => u.Employees).Returns(mockEmployees.Object);
 
-        var service = new EmployeeService(mockUnitOfWork.Object);
+        var service = new EmployeeService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         var result = await service.UpdateEmployeeAsync(EmployeeId, Guid7TestValues.CompanyA, UpdateRequest("EMP-42"), Guid7TestValues.UserA);
@@ -262,9 +259,8 @@ public class EmployeeServiceTests
         var mockCodes = new Mock<ICodeGeneratorService>();
 
         mockUnitOfWork.Setup(u => u.Employees).Returns(mockEmployees.Object);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(mockCodes.Object);
 
-        var service = new EmployeeService(mockUnitOfWork.Object);
+        var service = new EmployeeService(mockUnitOfWork.Object, mockCodes.Object);
         var request = CreateRequest() with { FirstName = "  " };
 
         // ACT
@@ -288,7 +284,7 @@ public class EmployeeServiceTests
             .ReturnsAsync((Employee?)null);
         mockUnitOfWork.Setup(u => u.Employees).Returns(mockEmployees.Object);
 
-        var service = new EmployeeService(mockUnitOfWork.Object);
+        var service = new EmployeeService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         var result = await service.UpdateEmployeeAsync(EmployeeId, Guid7TestValues.CompanyA, UpdateRequest(), Guid7TestValues.UserA);

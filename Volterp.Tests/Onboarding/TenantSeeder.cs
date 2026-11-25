@@ -17,7 +17,7 @@ public static class TenantSeeder
         => new TenantOnboardingService(
             unitOfWork,
             new CompanyService(unitOfWork),
-            new UserService(unitOfWork, new PasswordHasher(), new DeploymentCurrentUserService()),
+            new UserService(unitOfWork, new PasswordHasher(), new DeploymentCurrentUserService(), new CodeGeneratorService(unitOfWork)),
             new PasswordGenerator());
 
     public static async Task<TenantOnboardingOutcome> SeedAsync(VolterpDbContext context)

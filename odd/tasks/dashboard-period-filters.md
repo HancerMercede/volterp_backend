@@ -222,6 +222,15 @@ Decisions taken without a further question round, each recorded here so it can b
 
 Risk: item 1 (migration adds a column to existing tables and rewrites demo rows) and item 3 (`GET /api/dashboard` response semantics change for existing consumers). High risk — an independent verifier runs after the seam check.
 
-### L1 — 2026-11-25 — reconciliación: la tabla de tareas queda solo con lo que falta
+L7 (2026-11-08, verbatim): "Si dejemos eso pendiente como detalle de implementacion para mas tarde porque el back es en ingles no en espanol y el front debe acoplarse a las reglas"
+
+Decisions taken on 2026-11-08 (the session that split the dashboard DTOs):
+
+- **The dashboard read model is now eight files with the `Dto` suffix** (commit `e2ef18b`): `DashboardDto.cs` held eight types; they live in `Volterp.Application/DTOs/DashboardDtos/`, one per file, each named after its type, and `DashboardResponse` is `DashboardResponseDto`. Only the C# names moved — every property name stayed, so the JSON did not change and `WireContractTests` pins it.
+- **The Spanish property names stay for now, and the reason is the front's, not the back's.** `DashboardDataDto` carries `Ventas`, `Compras`, `Clientes`, `Utilidad` and the four `*ChangePercent`; the frontend reads them by those names (`erp-mvp/src/application/hooks/useDashboard.ts:24-29`) and its own `DashboardApiData` type mirrors them. The owner decided that **the backend is in English and the front adapts to the rules**, so the migration of the contract is a cross-repo change in lockstep — recorded as **T13** and left pending as an implementation detail. The rule is now in `NET-API-SKELETON-TEMPLATE.md` §4.1: the identifiers, the DTO property names and the API contract are in English; the visible UI text may be Spanish through i18n.
+- **Three properties are the backend deciding the UI's paint** and are part of T13: `CategoryDataDto.Color` and `TopProductDto.RankColor` come from hardcoded palettes in `DashboardRepository` (`:16-17`) and `ReminderDto.BadgeColor` from fixed hexes. They belong to the front.
+- **Two properties do not say what they carry**, also part of T13: `SalesChartDto.Day` holds the short month name when the bucket is monthly (the name was kept for compatibility) and `ReminderDto.Count` holds an amount for the receivables reminder, which is why `IsAmount` exists.
+
+### L8 — 2026-11-25 — reconciliación: la tabla de tareas queda solo con lo que falta
 
 **T1-T12 cerradas** → la tabla queda vacía. Back: `2ed0dc3` (T4-T6), `7a0d153` (T2), `87ae18f` (T3b). Front: `erp-mvp` `2d6eae3` (T8-T10), `e4e6c4d` + `762102c` (T11). La observación del L5 sobre el 'vs mes anterior' hardcodeado quedó resuelta en código (`useDashboard.ts:35-36`, `KpiCard.tsx:13-14`); lo que sigue es un fixture viejo (`useDashboard.test.ts:121`).

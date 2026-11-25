@@ -7,6 +7,7 @@ using Moq;
 using Volterp.Application.DTOs.NormalFiscalDocumentDtos;
 using Volterp.Application.DTOs.SaleDtos;
 using Volterp.Application.Exceptions.AppErrors;
+using Volterp.Application.DTOs.JournalEntryDtos;
 using Volterp.Application.Interfaces;
 using Volterp.Application.Services;
 using Volterp.Domain.Entities;
@@ -408,10 +409,7 @@ public class NormalFiscalDocumentRepositoryTests
             Context.ChangeTracker.Clear();
 
             UnitOfWork = new UnitOfWork(Context);
-            Sales = new SaleService(
-                UnitOfWork,
-                ElectronicIssuance.Object,
-                normalDocuments: new NormalFiscalDocumentService(UnitOfWork));
+            Sales = new SaleService(UnitOfWork, ElectronicIssuance.Object, normalDocuments: new NormalFiscalDocumentService(UnitOfWork), Stager().Object, Codes().Object);
         }
 
         public Task<Either<Error, SaleDto>> CompleteSaleAsync()
@@ -499,5 +497,33 @@ public class NormalFiscalDocumentRepositoryTests
             if (added)
                 throw new InvalidOperationException("The document could not be persisted.");
         }
+    }
+
+    // The journal and the code generator are collaborators of the service:
+    // the tests that do not care about them get a stub that answers.
+    private static Mock<IJournalEntryStagerService> Stager()
+    {
+        var stager = new Mock<IJournalEntryStagerService>();
+        stager
+            .Setup(s => s.StageAsync(It.IsAny<CreateJournalEntryRequest>(), It.IsAny<Guid>(),
+                It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Either<Error, JournalEntry>.ToRight(new JournalEntry
+            {
+                Id = Guid.NewGuid(),
+                Source = JournalSource.Sale
+            }));
+        stager
+            .Setup(s => s.StageReversalAsync(It.IsAny<JournalEntry>(), It.IsAny<Guid>(),
+                It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Either<Error, JournalEntry>.ToRight(new JournalEntry { Id = Guid.NewGuid() }));
+        return stager;
+    }
+
+    private static Mock<ICodeGeneratorService> Codes()
+    {
+        var codes = new Mock<ICodeGeneratorService>();
+        codes.Setup(c => c.NextAsync(It.IsAny<Guid>(), It.IsAny<CodeEntityType>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync("Vent-001");
+        return codes;
     }
 }

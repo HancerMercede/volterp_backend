@@ -1,5 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Volterp.Application.DTOs.JournalEntryDtos;
+using Volterp.Domain.Entities;
 using Volterp.Application.Interfaces;
 using Volterp.Application.Services;
 using Volterp.Infrastructure.Data;
@@ -31,7 +33,7 @@ internal sealed class OnboardingFixture : IAsyncDisposable
         UnitOfWork = new UnitOfWork(_context);
         CompanyService = new CompanyService(UnitOfWork);
         Hasher = new PasswordHasher();
-        UserService = new UserService(UnitOfWork, Hasher, new DeploymentCurrentUserService());
+        UserService = new UserService(UnitOfWork, Hasher, new DeploymentCurrentUserService(), new CodeGeneratorService(UnitOfWork));
         Onboarding = TenantSeeder.OnboardingOver(UnitOfWork);
     }
 

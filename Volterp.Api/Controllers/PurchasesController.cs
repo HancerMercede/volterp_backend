@@ -31,7 +31,7 @@ public class PurchasesController(IServiceManager serviceManager) : BaseControlle
 
     [HttpPost]
     [Authorize(Roles = "Admin,SuperAdmin")]
-    public async Task<ActionResult<PurchaseDto>> CreatePurchase([FromBody] PurchaseDto request, CancellationToken ct = default)
+    public async Task<ActionResult<PurchaseDto>> CreatePurchase([FromBody] CreatePurchaseRequest request, CancellationToken ct = default)
     {
         var companyId = GetCurrentUserCompanyId();
         var userId = GetCurrentUserId();
@@ -44,7 +44,7 @@ public class PurchasesController(IServiceManager serviceManager) : BaseControlle
 
     [HttpPut("{id}")]
     [Authorize(Roles = "Admin,SuperAdmin")]
-    public async Task<ActionResult<PurchaseDto>> UpdatePurchase(Guid id, [FromBody] PurchaseDto request, CancellationToken ct = default)
+    public async Task<ActionResult<PurchaseDto>> UpdatePurchase(Guid id, [FromBody] UpdatePurchaseRequest request, CancellationToken ct = default)
     {
         var companyId = GetCurrentUserCompanyId();
         var userId = GetCurrentUserId();
@@ -56,7 +56,7 @@ public class PurchasesController(IServiceManager serviceManager) : BaseControlle
     }
 
     [HttpDelete("{id}")]
-    [Authorize(Roles = "SuperAdmin")]
+    [Authorize(Roles = "Admin,SuperAdmin")]
     public async Task<ActionResult> DeletePurchase(Guid id, CancellationToken ct = default)
     {
         var companyId = GetCurrentUserCompanyId();

@@ -61,6 +61,18 @@ Escribir 2 archivos:
 - ¿Cualquier desarrollador .NET puede tomar este MD y armar un proyecto siguiendo los snippets?
 - ¿Las convenciones están explícitas y sin ambigüedad?
 
+## Correcciones del 2026-11-08
+
+El owner revisó el MD y lo contrastó con las reglas duras. Se aplicaron ediciones quirúrgicas (nunca reescrituras):
+
+- **§2.2** — se documentaron las dos formas de `FlatMap` con su criterio de elección, las tres reglas duras del pipeline con su porqué, y las reglas de DTO: **un DTO por archivo** (con la salvedad de que un DTO chico puede agrupar sus propiedades) y **una carpeta por conjunto de DTOs**.
+- **§2.2, §2.3, §2.4, §2.5, §4.2** — corregida la deriva `int` → `Guid` en ids, `companyId` y `userId`; el repo usa `Guid` en todo.
+- **§2.2** — agregado `UnauthorizedException` (401): sin ella, un claim de tenant ausente se convertiría en un `Guid.Empty` que atravesaría el filtro de tenant.
+- **§4.4** — reconciliado con el comportamiento real: el service intercepta antes que el middleware, así que una falla de base sale como 400. Registrada la decisión del owner de dejarlo así y de tratarlo como **detalle de implementación a revisitar**.
+- **§4.8** — alineado con §2.2: las tres reglas duras y las dos formas de `FlatMap`.
+- **§3.2** — el workflow de 7 pasos ahora incluye `ITenantScoped` (obligatorio: el guard falla el model build de EF sin él), `Constants.cs` y la regla de una clase por archivo.
+- **§4.9** — agregadas las decisiones intencionales que faltaban: `ITenantScoped`, la regla de redondeo `decimal.Round(x, 2)` y el warning `CS9107`.
+
 ## Next steps
 Después de que el usuario apruebe el MD:
 1. Convertir el MD en una skill OpenCode registrada en `~/.config/opencode/skills/net-api-backend/`
@@ -84,6 +96,6 @@ Después de que el usuario apruebe el MD:
 **T5, T7 y T8 cerradas** → la lista de tareas queda solo con T6. T5: el MD del template existe (`NET-API-SKELETON-TEMPLATE.md`, más el bloque del mapa de permisos). T7: el dueño dio el feedback y fijó la regla 'los templates son la fuente única' (L2). T8: el mapa de permisos entró al template (`2fd7275`, `NET-API-SKELETON-TEMPLATE.md:1850-2001`). **T6 queda abierta y no verificable desde el repo** (persistir en Engram no deja evidencia en el repo). Los criterios de aceptación quedan marcados, salvo el de Engram.
 
 ## Relevant Files
-- `D:\source\my_projects\Volterp\NET-API-SKELETON-TEMPLATE.md` — deliverable principal (a crear)
+- `D:\source\my_projects\Volterp\NET-API-SKELETON-TEMPLATE.md` — deliverable principal, actualizado el 2026-11-08
 - `D:\source\my_projects\Volterp\odd\tasks\dotnet-api-skeleton-template.md` — este feature doc
 - Volterp backend (código fuente del que se extraen los patrones)

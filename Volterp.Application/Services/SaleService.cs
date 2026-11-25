@@ -1,8 +1,10 @@
 using EitherWay;
 using Volterp.Application.DTOs.ElectronicInvoiceDtos;
+using Volterp.Application.DTOs.JournalEntryDtos;
 using Volterp.Application.DTOs.NormalFiscalDocumentDtos;
 using Volterp.Application.DTOs.SaleDtos;
 using Volterp.Application.Exceptions.AppErrors;
+using Volterp.Application.Helpers;
 using Volterp.Application.Interfaces;
 using Volterp.Domain.Entities;
 using Volterp.Domain.Enums;
@@ -16,11 +18,18 @@ public class SaleService(
     IUnitOfWork unitOfWork,
     IElectronicInvoiceService electronicInvoices,
     INormalFiscalDocumentService normalDocuments,
+    IJournalEntryStagerService stager,
+    ICodeGeneratorService codes,
     TimeProvider? timeProvider = null) : ISaleService
 {
     private const string CodeAlreadyInUseMessage = "The code is already in use.";
+    private const string ReceivableAccountCode = "1102";
+    private const string SalesAccountCode = "4011";
+    private const string TaxPayableAccountCode = "2102";
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
     private readonly INormalFiscalDocumentService _normalDocuments = normalDocuments;
+
+    private sealed record ChartAccounts(Account? Receivable, Account? Sales, Account? TaxPayable);
 
     public async Task<PagedResult<SaleDto>> GetAllSalesAsync(int pageNumber, int pageSize, CancellationToken ct = default)
     {
@@ -223,6 +232,19 @@ public class SaleService(
             .Ensure(sale => sale is not null, new Error("Sale not found.", ErrorKind.NotFound))
             .FlatMap(async sale =>
             {
+                // The guards of the completion run before anything is written:
+                // the entry of the journal and the fiscal document both
+                // depend on the completion being legal.
+                sale.EnsureItCanComplete();
+
+                // The entry is posted before the sale is written: an entry that
+                // cannot be posted leaves the sale pending, and the taxpayer
+                // never signs a document for a sale that has no accounting
+                // behind it.
+                var posted = await PostEntryAsync(sale, companyId, userId, ct);
+                if (posted is Either<Error, Sale>.Left failure)
+                    throw new InvalidOperationException(failure.Value.Message);
+
                 sale.Complete();
 
                 // The stock was deducted when the sale was created: that is
@@ -377,6 +399,147 @@ public class SaleService(
             .Run();
     }
 
+    /// <summary>The void of a completed sale: the entry is reversed and the items return to the inventory.</summary>
+    public async Task<Either<Error, SaleDto>> VoidSaleAsync(Guid id, Guid companyId, VoidSaleRequest request,
+        Guid? userId, CancellationToken ct = default)
+    {
+        return await EitherAsync<Error, Guid>
+            .FromRight(id)
+            .Ensure(x => x != Guid.Empty, new Error("id must not be empty."))
+            .FlatMap(async saleId => await unitOfWork.Sales.GetSaleByIdAsync(saleId, ct),
+                ex => new Error(ex.Message))
+            .Ensure(sale => sale is not null, new Error("Sale not found."))
+            .Ensure(sale => sale!.Status != SaleStatus.Voided, new Error(Constants.SaleAlreadyVoidedMessage))
+            .Ensure(sale => sale!.Status == SaleStatus.Completed,
+                new Error(Constants.SaleVoidRequiresCompletedMessage))
+            .Ensure(_ => !string.IsNullOrWhiteSpace(request.Reason),
+                new Error(Constants.SaleVoidReasonRequiredMessage))
+            .FlatMap(sale => VoidAsync(sale!, request, companyId, userId, ct))
+            .FlatMap(async sale =>
+            {
+                await unitOfWork.CommitAsync(ct);
+                return sale;
+            }, ex => new Error(ex.Message))
+            .Map(sale => sale.MapTo<Sale, SaleDto>())
+            .Run();
+    }
+
+    /// <summary>Posts the entry of the sale and answers with the sale, so the flow keeps carrying its document.</summary>
+    private async Task<Either<Error, Sale>> PostEntryAsync(Sale sale, Guid companyId, Guid? userId,
+        CancellationToken ct)
+    {
+        return await EitherAsync<Error, Sale>
+            .FromRight(sale)
+            .FlatMap(async s => await ResolveAccountsAsync(s, companyId, ct))
+            .Map(accounts => BuildEntryRequest(sale, accounts))
+            .FlatMap(async request => await stager.StageAsync(request, companyId, userId, ct))
+            .Map(_ => sale)
+            .Run();
+    }
+
+    /// <summary>
+    /// The void is one event: the entry is reversed, the items return to the inventory
+    /// and the sale is annulled. Nothing is committed here: the caller closes it.
+    /// </summary>
+    private async Task<Either<Error, Sale>> VoidAsync(Sale sale, VoidSaleRequest request, Guid companyId,
+        Guid? userId, CancellationToken ct)
+    {
+        var products = await LoadProductsAsync(sale.Items.Select(item => item.ProductId), ct);
+        var entry = await unitOfWork.JournalEntries.GetBySourceAsync(companyId, JournalSource.Sale, sale.Id, ct);
+
+        return await EitherAsync<Error, Sale>
+            .FromRight(sale)
+            // A void that returns some items and not others leaves the inventory wrong.
+            .Ensure(s => EveryProductExists(s, products), new Error(Constants.SaleVoidMissingProductMessage))
+            .Ensure(_ => entry is not null && entry.Status == JournalEntryStatus.Posted,
+                new Error(Constants.SaleVoidEntryNotPostedMessage))
+            // The reversal is staged before the stock moves: an entry that cannot be
+            // reversed leaves the sale completed and the stock alone.
+            .FlatMap(s => stager.StageReversalAsync(entry!, companyId, userId, ct))
+            .Map(_ => sale)
+            .FlatMap(async s =>
+            {
+                s.Void(request.Reason);
+                s.VoidedBy = userId;
+                RestoreTheReservedStock(s, products);
+                s.UpdatedAt = DateTime.UtcNow;
+                if (userId.HasValue) s.SetUpdatedBy(userId.Value);
+                await unitOfWork.Sales.UpdateSaleAsync(s, ct);
+                return s;
+            }, ex => new Error(ex.Message))
+            .Run();
+    }
+
+    private async Task<Either<Error, ChartAccounts>> ResolveAccountsAsync(Sale sale, Guid companyId,
+        CancellationToken ct)
+    {
+        return await EitherAsync<Error, ChartAccounts>
+            .FromRight(new ChartAccounts(null, null, null))
+            .FlatMap(async accounts => (await ResolveAccountAsync(companyId, ReceivableAccountCode, ct))
+                .Map(receivable => accounts with { Receivable = receivable }))
+            .FlatMap(async accounts => (await ResolveAccountAsync(companyId, SalesAccountCode, ct))
+                .Map(sales => accounts with { Sales = sales }))
+            .FlatMap(async accounts => await ResolveTaxAccountAsync(accounts, sale, companyId, ct))
+            .Run();
+    }
+
+    private async Task<Either<Error, Account>> ResolveAccountAsync(Guid companyId, string code, CancellationToken ct)
+    {
+        return await EitherAsync<Error, Guid>
+            .FromRight(companyId)
+            .FlatMap(async id => await unitOfWork.Accounts.GetByCodeAsync(id, code, ct),
+                ex => new Error(ex.Message))
+            .Ensure(account => account is not null,
+                account => new Error(string.Format(Constants.SalePostingAccountNotFoundMessage, code)))
+            .Map(account => account!)
+            .Run();
+    }
+
+    // The tax account is only resolved when the sale carries a tax.
+    private async Task<Either<Error, ChartAccounts>> ResolveTaxAccountAsync(ChartAccounts accounts, Sale sale,
+        Guid companyId, CancellationToken ct)
+    {
+        if (sale.Itbis <= 0m)
+            return await EitherAsync<Error, ChartAccounts>.FromRight(accounts).Run();
+
+        var tax = await ResolveAccountAsync(companyId, TaxPayableAccountCode, ct);
+        return tax.Map(account => accounts with { TaxPayable = account });
+    }
+
+    private static CreateJournalEntryRequest BuildEntryRequest(Sale sale, ChartAccounts accounts)
+    {
+        var lines = new List<CreateJournalLineRequest>
+        {
+            new(accounts.Receivable!.Id, Debit: sale.Total),
+            new(accounts.Sales!.Id, Credit: sale.Subtotal)
+        };
+
+        if (accounts.TaxPayable is not null)
+            lines.Add(new CreateJournalLineRequest(accounts.TaxPayable.Id, Credit: sale.Itbis));
+
+        return new CreateJournalEntryRequest(
+            $"Sale {sale.Code}",
+            lines,
+            sale.BusinessDate,
+            JournalEntryStatus.Posted,
+            JournalSource.Sale,
+            sale.Id,
+            sale.Code);
+    }
+
+    private async Task<Dictionary<Guid, Product>> LoadProductsAsync(IEnumerable<Guid> productIds, CancellationToken ct)
+    {
+        var ids = productIds.ToHashSet();
+        if (ids.Count == 0)
+            return new Dictionary<Guid, Product>();
+
+        var products = await unitOfWork.Products.GetProductsByIdsAsync(ids, ct);
+        return products.ToDictionary(product => product.Id);
+    }
+
+    private static bool EveryProductExists(Sale sale, Dictionary<Guid, Product> products)
+        => sale.Items.All(item => products.ContainsKey(item.ProductId));
+
     public async Task<Either<Error, Unit>> DeleteSaleAsync(Guid id, Guid companyId, CancellationToken ct = default)
     {
         return await EitherAsync<Error, Guid>
@@ -523,7 +686,7 @@ public class SaleService(
     {
         var trimmed = requestedCode?.Trim();
         if (string.IsNullOrEmpty(trimmed))
-            return await unitOfWork.Codes.NextAsync(companyId, CodeEntityType.Sale, ct);
+            return await codes.NextAsync(companyId, CodeEntityType.Sale, ct);
 
         if (await unitOfWork.Sales.ExistsCodeAsync(companyId, trimmed, null, ct))
             throw new Exception(CodeAlreadyInUseMessage);

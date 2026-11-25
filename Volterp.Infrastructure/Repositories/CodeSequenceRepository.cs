@@ -1,30 +1,12 @@
-using System.Data;
-using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 using Volterp.Application.Interfaces;
-using Volterp.Domain.Entities;
 using Volterp.Domain.Enums;
 using Volterp.Infrastructure.Data;
 
 namespace Volterp.Infrastructure.Repositories;
 
-public class CodeSequenceRepository(VolterpDbContext context)
-    : RepositoryBase<CodeSequence>(context), ICodeSequenceRepository
+public class CodeSequenceRepository(VolterpDbContext context) : ICodeSequenceRepository
 {
-    // The allocation is a single atomic statement: the row is locked for the
-    // duration of the statement, so two requests can never take the same number.
-    // The company is part of the statement because the sequence belongs to the
-    // company, not to the caller.
-    private const string NextValueSql = """
-        INSERT INTO "CodeSequences" ("Id", "CompanyId", "EntityType", "CurrentValue", "CreatedAt")
-        VALUES (@id, @companyId, @entityType, 1, @createdAt)
-        ON CONFLICT ("CompanyId", "EntityType")
-        DO UPDATE SET "CurrentValue" = "CodeSequences"."CurrentValue" + 1,
-                      "UpdatedAt" = @updatedAt
-        RETURNING "CurrentValue";
-        """;
-
     public async Task<int> NextValueAsync(Guid companyId, CodeEntityType entityType, CancellationToken ct = default)
     {
         // The allocation may only survive if the insert that carries the code
@@ -34,31 +16,25 @@ public class CodeSequenceRepository(VolterpDbContext context)
         if (context.Database.CurrentTransaction is null)
             await context.Database.BeginTransactionAsync(ct);
 
-        var connection = context.Database.GetDbConnection();
+        var now = DateTime.UtcNow;
 
-        if (connection.State != ConnectionState.Open)
-            await connection.OpenAsync(ct);
+        // One atomic statement: the row is locked for the duration of it, so two
+        // requests can never take the same number. The company is part of the
+        // statement because the sequence belongs to the company, not to the caller.
+        FormattableString sql = $"""
+            INSERT INTO "CodeSequences" ("Id", "CompanyId", "EntityType", "CurrentValue", "CreatedAt")
+            VALUES ({Guid.CreateVersion7()}, {companyId}, {(int)entityType}, 1, {now})
+            ON CONFLICT ("CompanyId", "EntityType")
+            DO UPDATE SET "CurrentValue" = "CodeSequences"."CurrentValue" + 1,
+                          "UpdatedAt" = {now}
+            RETURNING "CurrentValue" AS "Value"
+            """;
 
-        await using var command = connection.CreateCommand();
-        command.CommandText = NextValueSql;
-        command.Transaction = context.Database.CurrentTransaction?.GetDbTransaction();
-
-        AddParameter(command, "id", Guid.CreateVersion7());
-        AddParameter(command, "companyId", companyId);
-        AddParameter(command, "entityType", (int)entityType);
-        AddParameter(command, "createdAt", DateTime.UtcNow);
-        AddParameter(command, "updatedAt", DateTime.UtcNow);
-
-        var allocated = await command.ExecuteScalarAsync(ct);
-
-        return Convert.ToInt32(allocated);
-    }
-
-    private static void AddParameter(DbCommand command, string name, object value)
-    {
-        var parameter = command.CreateParameter();
-        parameter.ParameterName = name;
-        parameter.Value = value;
-        command.Parameters.Add(parameter);
+        // A DML statement is not composable, so the row is materialized on the
+        // client side; it returns exactly one row, so it costs nothing.
+        return await context.Database
+            .SqlQuery<int>(sql)
+            .AsAsyncEnumerable()
+            .SingleAsync(ct);
     }
 }

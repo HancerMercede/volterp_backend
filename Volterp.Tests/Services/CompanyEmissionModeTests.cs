@@ -6,6 +6,7 @@ using Volterp.Application.DTOs.ElectronicInvoiceDtos;
 using Volterp.Application.DTOs.NormalFiscalDocumentDtos;
 using Volterp.Application.DTOs.SaleDtos;
 using Volterp.Application.Exceptions.AppErrors;
+using Volterp.Application.DTOs.JournalEntryDtos;
 using Volterp.Application.Interfaces;
 using Volterp.Application.Services;
 using Volterp.Domain.Entities;
@@ -263,11 +264,7 @@ public class CompanyEmissionModeTests
 
     private async Task<Either<Error, SaleDto>> CompleteSaleAsync(bool expectsSuccess = true)
     {
-        var service = new SaleService(
-            _unitOfWork.Object,
-            _issues.Object,
-            _normalDocuments.Object,
-            new FixedTimeProvider(Now));
+        var service = new SaleService(_unitOfWork.Object, _issues.Object, _normalDocuments.Object, Stager().Object, Codes().Object, new FixedTimeProvider(Now));
 
         var result = await service.CompleteSaleAsync(SaleId, CompanyId, Guid.CreateVersion7());
 
@@ -280,5 +277,33 @@ public class CompanyEmissionModeTests
     private sealed class FixedTimeProvider(DateTime utcNow) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => new(utcNow, TimeSpan.Zero);
+    }
+
+    // The journal and the code generator are collaborators of the service:
+    // the tests that do not care about them get a stub that answers.
+    private static Mock<IJournalEntryStagerService> Stager()
+    {
+        var stager = new Mock<IJournalEntryStagerService>();
+        stager
+            .Setup(s => s.StageAsync(It.IsAny<CreateJournalEntryRequest>(), It.IsAny<Guid>(),
+                It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Either<Error, JournalEntry>.ToRight(new JournalEntry
+            {
+                Id = Guid.NewGuid(),
+                Source = JournalSource.Sale
+            }));
+        stager
+            .Setup(s => s.StageReversalAsync(It.IsAny<JournalEntry>(), It.IsAny<Guid>(),
+                It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Either<Error, JournalEntry>.ToRight(new JournalEntry { Id = Guid.NewGuid() }));
+        return stager;
+    }
+
+    private static Mock<ICodeGeneratorService> Codes()
+    {
+        var codes = new Mock<ICodeGeneratorService>();
+        codes.Setup(c => c.NextAsync(It.IsAny<Guid>(), It.IsAny<CodeEntityType>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync("Vent-001");
+        return codes;
     }
 }

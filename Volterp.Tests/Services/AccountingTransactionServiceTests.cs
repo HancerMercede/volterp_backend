@@ -59,10 +59,9 @@ public class AccountingTransactionServiceTests
         mockTransactions.Setup(r => r.AddTransactionAsync(It.IsAny<AccountingTransaction>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((AccountingTransaction t, CancellationToken ct) => t);
         mockUnitOfWork.Setup(u => u.AccountingTransactions).Returns(mockTransactions.Object);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(mockCodes.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new AccountingTransactionService(mockUnitOfWork.Object);
+        var service = new AccountingTransactionService(mockUnitOfWork.Object, mockCodes.Object);
 
         // ACT
         var result = await service.CreateAsync(Request(), Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -90,10 +89,9 @@ public class AccountingTransactionServiceTests
             .Callback<AccountingTransaction, CancellationToken>((t, _) => persisted = t)
             .ReturnsAsync((AccountingTransaction t, CancellationToken ct) => t);
         mockUnitOfWork.Setup(u => u.AccountingTransactions).Returns(mockTransactions.Object);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(mockCodes.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new AccountingTransactionService(mockUnitOfWork.Object);
+        var service = new AccountingTransactionService(mockUnitOfWork.Object, mockCodes.Object);
 
         // ACT — the code arrives padded, the service trims it
         var result = await service.CreateAsync(Request("  ASI-42  "), Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -120,9 +118,8 @@ public class AccountingTransactionServiceTests
         mockTransactions.Setup(r => r.ExistsCodeAsync(Guid7TestValues.CompanyA, "ASI-42", null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
         mockUnitOfWork.Setup(u => u.AccountingTransactions).Returns(mockTransactions.Object);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(mockCodes.Object);
 
-        var service = new AccountingTransactionService(mockUnitOfWork.Object);
+        var service = new AccountingTransactionService(mockUnitOfWork.Object, mockCodes.Object);
 
         // ACT
         var result = await service.CreateAsync(Request("ASI-42"), Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -145,14 +142,14 @@ public class AccountingTransactionServiceTests
 
         var transaction = ExistingTransaction("Asi-007");
 
-        mockTransactions.Setup(r => r.GetByIdAsync(TransactionId, It.IsAny<CancellationToken>()))
+        mockTransactions.Setup(r => r.GetTransactionByIdAsync(TransactionId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(transaction);
         mockTransactions.Setup(r => r.UpdateTransactionAsync(It.IsAny<AccountingTransaction>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
         mockUnitOfWork.Setup(u => u.AccountingTransactions).Returns(mockTransactions.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new AccountingTransactionService(mockUnitOfWork.Object);
+        var service = new AccountingTransactionService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         var result = await service.UpdateAsync(TransactionId, Guid7TestValues.CompanyA, Request(), Guid7TestValues.UserA);
@@ -175,7 +172,7 @@ public class AccountingTransactionServiceTests
 
         var transaction = ExistingTransaction("Asi-007");
 
-        mockTransactions.Setup(r => r.GetByIdAsync(TransactionId, It.IsAny<CancellationToken>()))
+        mockTransactions.Setup(r => r.GetTransactionByIdAsync(TransactionId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(transaction);
         mockTransactions.Setup(r => r.ExistsCodeAsync(Guid7TestValues.CompanyA, "ASI-99", TransactionId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
@@ -184,7 +181,7 @@ public class AccountingTransactionServiceTests
         mockUnitOfWork.Setup(u => u.AccountingTransactions).Returns(mockTransactions.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new AccountingTransactionService(mockUnitOfWork.Object);
+        var service = new AccountingTransactionService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         var result = await service.UpdateAsync(TransactionId, Guid7TestValues.CompanyA, Request("  ASI-99  "), Guid7TestValues.UserA);
@@ -207,13 +204,13 @@ public class AccountingTransactionServiceTests
 
         var transaction = ExistingTransaction("Asi-007");
 
-        mockTransactions.Setup(r => r.GetByIdAsync(TransactionId, It.IsAny<CancellationToken>()))
+        mockTransactions.Setup(r => r.GetTransactionByIdAsync(TransactionId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(transaction);
         mockTransactions.Setup(r => r.ExistsCodeAsync(Guid7TestValues.CompanyA, "ASI-42", TransactionId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
         mockUnitOfWork.Setup(u => u.AccountingTransactions).Returns(mockTransactions.Object);
 
-        var service = new AccountingTransactionService(mockUnitOfWork.Object);
+        var service = new AccountingTransactionService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         var result = await service.UpdateAsync(TransactionId, Guid7TestValues.CompanyA, Request("ASI-42"), Guid7TestValues.UserA);
@@ -242,10 +239,9 @@ public class AccountingTransactionServiceTests
         mockTransactions.Setup(r => r.AddTransactionAsync(It.IsAny<AccountingTransaction>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((AccountingTransaction t, CancellationToken ct) => t);
         mockUnitOfWork.Setup(u => u.AccountingTransactions).Returns(mockTransactions.Object);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(mockCodes.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new AccountingTransactionService(mockUnitOfWork.Object);
+        var service = new AccountingTransactionService(mockUnitOfWork.Object, mockCodes.Object);
 
         // ACT
         var result = await service.CreateAsync(Request(referenceNumber: "  FAC-0001-99  "), Guid7TestValues.CompanyA, Guid7TestValues.UserA);
@@ -269,9 +265,8 @@ public class AccountingTransactionServiceTests
         var mockCodes = new Mock<ICodeGeneratorService>();
 
         mockUnitOfWork.Setup(u => u.AccountingTransactions).Returns(mockTransactions.Object);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(mockCodes.Object);
 
-        var service = new AccountingTransactionService(mockUnitOfWork.Object);
+        var service = new AccountingTransactionService(mockUnitOfWork.Object, mockCodes.Object);
         var request = Request() with { Description = "  " };
 
         // ACT
@@ -291,11 +286,11 @@ public class AccountingTransactionServiceTests
         var mockUnitOfWork = new Mock<IUnitOfWork>();
         var mockTransactions = new Mock<IAccountingTransactionRepository>();
 
-        mockTransactions.Setup(r => r.GetByIdAsync(TransactionId, It.IsAny<CancellationToken>()))
+        mockTransactions.Setup(r => r.GetTransactionByIdAsync(TransactionId, It.IsAny<CancellationToken>()))
             .ReturnsAsync((AccountingTransaction?)null);
         mockUnitOfWork.Setup(u => u.AccountingTransactions).Returns(mockTransactions.Object);
 
-        var service = new AccountingTransactionService(mockUnitOfWork.Object);
+        var service = new AccountingTransactionService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
 
         // ACT
         var result = await service.UpdateAsync(TransactionId, Guid7TestValues.CompanyA, Request(), Guid7TestValues.UserA);

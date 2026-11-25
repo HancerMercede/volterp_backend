@@ -80,7 +80,7 @@ public static class Program
             var onboarding = new TenantOnboardingService(
                 unitOfWork,
                 new CompanyService(unitOfWork),
-                new UserService(unitOfWork, new PasswordHasher(), new DeploymentCurrentUserService()),
+                new UserService(unitOfWork, new PasswordHasher(), new DeploymentCurrentUserService(), new CodeGeneratorService(unitOfWork)),
                 new PasswordGenerator());
 
             var result = await onboarding.RunAsync(request);

@@ -59,7 +59,7 @@ public class AccountingTransactionsController(IServiceManager serviceManager) : 
     }
 
     [HttpDelete("{id}")]
-    [Authorize(Roles = "SuperAdmin")]
+    [Authorize(Roles = "Admin,SuperAdmin")]
     public async Task<ActionResult> DeleteTransaction(Guid id, CancellationToken ct = default)
     {
         var companyId = GetCurrentUserCompanyId();

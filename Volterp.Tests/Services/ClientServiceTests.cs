@@ -24,7 +24,7 @@ public class ClientServiceTests
 
         mockUnitOfWork.Setup(u => u.Clients).Returns(mockClientsRepo.Object);
 
-        var service = new ClientService(mockUnitOfWork.Object);
+        var service = new ClientService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
         var request = new CreateClientDto(
             Name: "Client", Email: "client@test.com", Phone: "809-555-1234", Address: "Main St",
             ImageUrl: null, IsActive: true, CreatedAt: null, UpdatedAt: null,
@@ -51,10 +51,9 @@ public class ClientServiceTests
         mockClientsRepo.Setup(r => r.AddClientAsync(It.IsAny<Client>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
         mockUnitOfWork.Setup(u => u.Clients).Returns(mockClientsRepo.Object);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(BuildCodeGenerator("Cli-001").Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new ClientService(mockUnitOfWork.Object);
+        var service = new ClientService(mockUnitOfWork.Object, BuildCodeGenerator("Cli-001").Object);
         var request = new CreateClientDto(
             Name: "Client", Email: "client@test.com", Phone: "809-555-1234", Address: "Main St",
             ImageUrl: null, IsActive: true, CreatedAt: null, UpdatedAt: null,
@@ -80,10 +79,9 @@ public class ClientServiceTests
         mockClientsRepo.Setup(r => r.AddClientAsync(It.IsAny<Client>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
         mockUnitOfWork.Setup(u => u.Clients).Returns(mockClientsRepo.Object);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(BuildCodeGenerator("Cli-001").Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new ClientService(mockUnitOfWork.Object);
+        var service = new ClientService(mockUnitOfWork.Object, BuildCodeGenerator("Cli-001").Object);
         var request = new CreateClientDto(
             Name: "Client", Email: "client@test.com", Phone: "809-555-1234", Address: "Main St",
             ImageUrl: null, IsActive: true, CreatedAt: null, UpdatedAt: null,
@@ -112,7 +110,7 @@ public class ClientServiceTests
             .ReturnsAsync(client);
         mockUnitOfWork.Setup(u => u.Clients).Returns(mockClientsRepo.Object);
 
-        var service = new ClientService(mockUnitOfWork.Object);
+        var service = new ClientService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
         var request = new UpdateClientDto(
             Name: "Updated Name", Email: "client@test.com", Phone: "809-555-1234", Address: "Main St",
             ImageUrl: null, IsActive: true, CreatedAt: null, UpdatedAt: null,
@@ -143,7 +141,7 @@ public class ClientServiceTests
         mockUnitOfWork.Setup(u => u.Clients).Returns(mockClientsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new ClientService(mockUnitOfWork.Object);
+        var service = new ClientService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
         var request = new UpdateClientDto(
             Name: "Updated Name", Email: "client@test.com", Phone: "809-555-1234", Address: "Main St",
             ImageUrl: null, IsActive: true, CreatedAt: null, UpdatedAt: null,
@@ -171,10 +169,9 @@ public class ClientServiceTests
             .Callback<Client, CancellationToken>((c, _) => capturedClient = c)
             .Returns(Task.CompletedTask);
         mockUnitOfWork.Setup(u => u.Clients).Returns(mockClientsRepo.Object);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(mockCodes.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new ClientService(mockUnitOfWork.Object);
+        var service = new ClientService(mockUnitOfWork.Object, mockCodes.Object);
         var request = new CreateClientDto(
             Name: "Client", Email: "client@test.com", Phone: "809-555-1234", Address: "Main St",
             ImageUrl: null, IsActive: true, CreatedAt: null, UpdatedAt: null,
@@ -210,10 +207,9 @@ public class ClientServiceTests
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
         mockUnitOfWork.Setup(u => u.Clients).Returns(mockClientsRepo.Object);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(mockCodes.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new ClientService(mockUnitOfWork.Object);
+        var service = new ClientService(mockUnitOfWork.Object, mockCodes.Object);
         var request = new CreateClientDto(
             Name: "Client", Email: "client@test.com", Phone: "809-555-1234", Address: "Main St",
             ImageUrl: null, IsActive: true, CreatedAt: null, UpdatedAt: null,
@@ -243,9 +239,8 @@ public class ClientServiceTests
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
         mockUnitOfWork.Setup(u => u.Clients).Returns(mockClientsRepo.Object);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(BuildCodeGenerator("Cli-001").Object);
 
-        var service = new ClientService(mockUnitOfWork.Object);
+        var service = new ClientService(mockUnitOfWork.Object, BuildCodeGenerator("Cli-001").Object);
         var request = new CreateClientDto(
             Name: "Client", Email: "client@test.com", Phone: "809-555-1234", Address: "Main St",
             ImageUrl: null, IsActive: true, CreatedAt: null, UpdatedAt: null,
@@ -282,7 +277,7 @@ public class ClientServiceTests
         mockUnitOfWork.Setup(u => u.Clients).Returns(mockClientsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new ClientService(mockUnitOfWork.Object);
+        var service = new ClientService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
         var request = new UpdateClientDto(
             Name: "Updated Name", Email: "client@test.com", Phone: "809-555-1234", Address: "Main St",
             ImageUrl: null, IsActive: true, CreatedAt: null, UpdatedAt: null,
@@ -322,7 +317,7 @@ public class ClientServiceTests
         mockUnitOfWork.Setup(u => u.Clients).Returns(mockClientsRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new ClientService(mockUnitOfWork.Object);
+        var service = new ClientService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
         var request = new UpdateClientDto(
             Name: "Updated Name", Email: "client@test.com", Phone: "809-555-1234", Address: "Main St",
             ImageUrl: null, IsActive: true, CreatedAt: null, UpdatedAt: null,
@@ -359,7 +354,7 @@ public class ClientServiceTests
             .ReturnsAsync(true);
         mockUnitOfWork.Setup(u => u.Clients).Returns(mockClientsRepo.Object);
 
-        var service = new ClientService(mockUnitOfWork.Object);
+        var service = new ClientService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
         var request = new UpdateClientDto(
             Name: "Updated Name", Email: "client@test.com", Phone: "809-555-1234", Address: "Main St",
             ImageUrl: null, IsActive: true, CreatedAt: null, UpdatedAt: null,

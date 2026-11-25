@@ -5,6 +5,7 @@ using Volterp.Application.DTOs;
 using Volterp.Application.DTOs.UserDtos;
 using Volterp.Application.Exceptions.AppErrors;
 using Volterp.Application.Helpers;
+using Volterp.Application.DTOs.JournalEntryDtos;
 using Volterp.Application.Interfaces;
 using Volterp.Application.Services;
 using Volterp.Domain.Entities;
@@ -28,7 +29,7 @@ public class UserServiceTests
             .ReturnsAsync(true);
         mockUnitOfWork.Setup(u => u.Users).Returns(mockUsersRepo.Object);
 
-        var service = new UserService(mockUnitOfWork.Object, mockPasswordHasher.Object, Mock.Of<ICurrentUserService>());
+        var service = new UserService(mockUnitOfWork.Object, mockPasswordHasher.Object, Mock.Of<ICurrentUserService>(), Codes().Object);
         var request = new CreateUserDto("existinguser", "password123", "test@example.com", "Test User", [UserRole.Vendedor]);
 
         // ACT
@@ -58,10 +59,10 @@ public class UserServiceTests
         mockPasswordHasher.Setup(h => h.Hash(It.IsAny<string>()))
             .Returns("$2a$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/X4.G4j-hpFGqAZa8O");
         mockUnitOfWork.Setup(u => u.Users).Returns(mockUsersRepo.Object);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(mockCodes.Object);
+
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new UserService(mockUnitOfWork.Object, mockPasswordHasher.Object, Mock.Of<ICurrentUserService>());
+        var service = new UserService(mockUnitOfWork.Object, mockPasswordHasher.Object, Mock.Of<ICurrentUserService>(), mockCodes.Object);
         var request = new CreateUserDto("newuser", "plainpassword", "test@example.com", "Test User", [UserRole.Vendedor]);
 
         // ACT
@@ -90,10 +91,10 @@ public class UserServiceTests
             .ReturnsAsync("Usu-001");
         mockPasswordHasher.Setup(h => h.Hash(It.IsAny<string>())).Returns("hash");
         mockUnitOfWork.Setup(u => u.Users).Returns(mockUsersRepo.Object);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(mockCodes.Object);
+
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new UserService(mockUnitOfWork.Object, mockPasswordHasher.Object, Mock.Of<ICurrentUserService>());
+        var service = new UserService(mockUnitOfWork.Object, mockPasswordHasher.Object, Mock.Of<ICurrentUserService>(), mockCodes.Object);
         var request = new CreateUserDto("newuser", "plainpassword", "test@example.com", "Test User", [UserRole.Vendedor]);
 
         // ACT
@@ -127,10 +128,10 @@ public class UserServiceTests
             .ReturnsAsync("Usu-001");
         mockPasswordHasher.Setup(h => h.Hash(It.IsAny<string>())).Returns("hash");
         mockUnitOfWork.Setup(u => u.Users).Returns(mockUsersRepo.Object);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(mockCodes.Object);
+
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new UserService(mockUnitOfWork.Object, mockPasswordHasher.Object, Mock.Of<ICurrentUserService>());
+        var service = new UserService(mockUnitOfWork.Object, mockPasswordHasher.Object, Mock.Of<ICurrentUserService>(), mockCodes.Object);
         var request = new CreateUserDto("newuser", "plainpassword", "test@example.com", "Test User", [UserRole.Vendedor])
         {
             Code = "LEGACY-42"
@@ -167,10 +168,10 @@ public class UserServiceTests
             .ReturnsAsync("Usu-001");
         mockPasswordHasher.Setup(h => h.Hash(It.IsAny<string>())).Returns("hash");
         mockUnitOfWork.Setup(u => u.Users).Returns(mockUsersRepo.Object);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(mockCodes.Object);
+
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new UserService(mockUnitOfWork.Object, mockPasswordHasher.Object, Mock.Of<ICurrentUserService>());
+        var service = new UserService(mockUnitOfWork.Object, mockPasswordHasher.Object, Mock.Of<ICurrentUserService>(), mockCodes.Object);
         var request = new CreateUserDto("newuser", "plainpassword", "test@example.com", "Test User", [UserRole.Vendedor])
         {
             Code = "  LEGACY-7  "
@@ -204,10 +205,10 @@ public class UserServiceTests
             .ReturnsAsync("Usu-001");
         mockPasswordHasher.Setup(h => h.Hash(It.IsAny<string>())).Returns("hash");
         mockUnitOfWork.Setup(u => u.Users).Returns(mockUsersRepo.Object);
-        mockUnitOfWork.Setup(u => u.Codes).Returns(mockCodes.Object);
+
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new UserService(mockUnitOfWork.Object, mockPasswordHasher.Object, Mock.Of<ICurrentUserService>());
+        var service = new UserService(mockUnitOfWork.Object, mockPasswordHasher.Object, Mock.Of<ICurrentUserService>(), mockCodes.Object);
         var request = new CreateUserDto("newuser", "plainpassword", "test@example.com", "Test User", [UserRole.Vendedor])
         {
             Code = "DUP-1"
@@ -247,7 +248,7 @@ public class UserServiceTests
         mockUnitOfWork.Setup(u => u.Users).Returns(mockUsersRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new UserService(mockUnitOfWork.Object, Mock.Of<IPasswordHasher>(), Mock.Of<ICurrentUserService>());
+        var service = new UserService(mockUnitOfWork.Object, Mock.Of<IPasswordHasher>(), Mock.Of<ICurrentUserService>(), Codes().Object);
         var request = new UserWithPasswordHashDto
         {
             Id = Guid7TestValues.UserA, Username = "testuser", Email = "new@test.com",
@@ -286,7 +287,7 @@ public class UserServiceTests
         mockUnitOfWork.Setup(u => u.Users).Returns(mockUsersRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new UserService(mockUnitOfWork.Object, Mock.Of<IPasswordHasher>(), Mock.Of<ICurrentUserService>());
+        var service = new UserService(mockUnitOfWork.Object, Mock.Of<IPasswordHasher>(), Mock.Of<ICurrentUserService>(), Codes().Object);
         var request = new UserWithPasswordHashDto
         {
             Id = Guid7TestValues.UserA, Username = "testuser", Email = "new@test.com",
@@ -325,7 +326,7 @@ public class UserServiceTests
         mockUnitOfWork.Setup(u => u.Users).Returns(mockUsersRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new UserService(mockUnitOfWork.Object, Mock.Of<IPasswordHasher>(), Mock.Of<ICurrentUserService>());
+        var service = new UserService(mockUnitOfWork.Object, Mock.Of<IPasswordHasher>(), Mock.Of<ICurrentUserService>(), Codes().Object);
         var request = new UserWithPasswordHashDto
         {
             Id = Guid7TestValues.UserA, Username = "testuser", Email = "new@test.com",
@@ -369,7 +370,7 @@ public class UserServiceTests
             .ReturnsAsync(users);
         mockUnitOfWork.Setup(u => u.Users).Returns(mockUsersRepo.Object);
 
-        var service = new UserService(mockUnitOfWork.Object, Mock.Of<Volterp.Application.Interfaces.IPasswordHasher>(), Mock.Of<ICurrentUserService>());
+        var service = new UserService(mockUnitOfWork.Object, Mock.Of<Volterp.Application.Interfaces.IPasswordHasher>(), Mock.Of<ICurrentUserService>(), Codes().Object);
 
         // ACT
         var result = await service.GetAllAsync(1, 10);
@@ -397,7 +398,7 @@ public class UserServiceTests
             .ReturnsAsync(user);
         mockUnitOfWork.Setup(u => u.Users).Returns(mockUsersRepo.Object);
 
-        var service = new UserService(mockUnitOfWork.Object, Mock.Of<Volterp.Application.Interfaces.IPasswordHasher>(), Mock.Of<ICurrentUserService>());
+        var service = new UserService(mockUnitOfWork.Object, Mock.Of<Volterp.Application.Interfaces.IPasswordHasher>(), Mock.Of<ICurrentUserService>(), Codes().Object);
 
         // ACT
         var result = await service.GetByIdAsync(Guid7TestValues.UserA);
@@ -419,7 +420,7 @@ public class UserServiceTests
             .ReturnsAsync((User?)null);
         mockUnitOfWork.Setup(u => u.Users).Returns(mockUsersRepo.Object);
 
-        var service = new UserService(mockUnitOfWork.Object, Mock.Of<Volterp.Application.Interfaces.IPasswordHasher>(), Mock.Of<ICurrentUserService>());
+        var service = new UserService(mockUnitOfWork.Object, Mock.Of<Volterp.Application.Interfaces.IPasswordHasher>(), Mock.Of<ICurrentUserService>(), Codes().Object);
 
         // ACT
         var result = await service.GetByIdAsync(Guid.NewGuid());
@@ -441,7 +442,7 @@ public class UserServiceTests
             .ReturnsAsync((User?)null);
         mockUnitOfWork.Setup(u => u.Users).Returns(mockUsersRepo.Object);
 
-        var service = new UserService(mockUnitOfWork.Object, Mock.Of<Volterp.Application.Interfaces.IPasswordHasher>(), Mock.Of<ICurrentUserService>());
+        var service = new UserService(mockUnitOfWork.Object, Mock.Of<Volterp.Application.Interfaces.IPasswordHasher>(), Mock.Of<ICurrentUserService>(), Codes().Object);
         var request = new UserWithPasswordHashDto
         {
             Id = Guid.NewGuid(), Username = "updated", Email = "updated@test.com",
@@ -479,7 +480,7 @@ public class UserServiceTests
         mockUnitOfWork.Setup(u => u.Users).Returns(mockUsersRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new UserService(mockUnitOfWork.Object, Mock.Of<Volterp.Application.Interfaces.IPasswordHasher>(), Mock.Of<ICurrentUserService>());
+        var service = new UserService(mockUnitOfWork.Object, Mock.Of<Volterp.Application.Interfaces.IPasswordHasher>(), Mock.Of<ICurrentUserService>(), Codes().Object);
         var request = new UserWithPasswordHashDto
         {
             Id = Guid7TestValues.UserA, Username = "testuser", Email = "new@test.com",
@@ -508,7 +509,7 @@ public class UserServiceTests
             .ReturnsAsync((User?)null);
         mockUnitOfWork.Setup(u => u.Users).Returns(mockUsersRepo.Object);
 
-        var service = new UserService(mockUnitOfWork.Object, Mock.Of<Volterp.Application.Interfaces.IPasswordHasher>(), Mock.Of<ICurrentUserService>());
+        var service = new UserService(mockUnitOfWork.Object, Mock.Of<Volterp.Application.Interfaces.IPasswordHasher>(), Mock.Of<ICurrentUserService>(), Codes().Object);
 
         // ACT
         var result = await service.DeleteAsync(Guid.NewGuid());
@@ -540,7 +541,7 @@ public class UserServiceTests
         mockUnitOfWork.Setup(u => u.Users).Returns(mockUsersRepo.Object);
         mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var service = new UserService(mockUnitOfWork.Object, Mock.Of<Volterp.Application.Interfaces.IPasswordHasher>(), Mock.Of<ICurrentUserService>());
+        var service = new UserService(mockUnitOfWork.Object, Mock.Of<Volterp.Application.Interfaces.IPasswordHasher>(), Mock.Of<ICurrentUserService>(), Codes().Object);
 
         // ACT
         var result = await service.DeleteAsync(Guid7TestValues.UserA);
@@ -568,7 +569,7 @@ public class UserServiceTests
             .ReturnsAsync(user);
         mockUnitOfWork.Setup(u => u.Users).Returns(mockUsersRepo.Object);
 
-        var service = new UserService(mockUnitOfWork.Object, Mock.Of<Volterp.Application.Interfaces.IPasswordHasher>(), Mock.Of<ICurrentUserService>());
+        var service = new UserService(mockUnitOfWork.Object, Mock.Of<Volterp.Application.Interfaces.IPasswordHasher>(), Mock.Of<ICurrentUserService>(), Codes().Object);
 
         // ACT
         var result = await service.GetByEmailAsync("test@test.com");
@@ -590,7 +591,7 @@ public class UserServiceTests
             .ReturnsAsync((User?)null);
         mockUnitOfWork.Setup(u => u.Users).Returns(mockUsersRepo.Object);
 
-        var service = new UserService(mockUnitOfWork.Object, Mock.Of<Volterp.Application.Interfaces.IPasswordHasher>(), Mock.Of<ICurrentUserService>());
+        var service = new UserService(mockUnitOfWork.Object, Mock.Of<Volterp.Application.Interfaces.IPasswordHasher>(), Mock.Of<ICurrentUserService>(), Codes().Object);
 
         // ACT
         var result = await service.GetByEmailAsync("notfound@test.com");
@@ -619,7 +620,7 @@ public class UserServiceTests
             .ReturnsAsync(user);
         mockUnitOfWork.Setup(u => u.Users).Returns(mockUsersRepo.Object);
 
-        var service = new UserService(mockUnitOfWork.Object, Mock.Of<Volterp.Application.Interfaces.IPasswordHasher>(), Mock.Of<ICurrentUserService>());
+        var service = new UserService(mockUnitOfWork.Object, Mock.Of<Volterp.Application.Interfaces.IPasswordHasher>(), Mock.Of<ICurrentUserService>(), Codes().Object);
 
         // ACT
         var result = await service.GetForAuthenticationAsync("testuser");
@@ -642,7 +643,7 @@ public class UserServiceTests
             .ReturnsAsync((User?)null);
         mockUnitOfWork.Setup(u => u.Users).Returns(mockUsersRepo.Object);
 
-        var service = new UserService(mockUnitOfWork.Object, Mock.Of<IPasswordHasher>(), Mock.Of<ICurrentUserService>());
+        var service = new UserService(mockUnitOfWork.Object, Mock.Of<IPasswordHasher>(), Mock.Of<ICurrentUserService>(), Codes().Object);
 
         // ACT
         var result = await service.GetForAuthenticationAsync("notfound");
@@ -651,5 +652,33 @@ public class UserServiceTests
         result.Should().BeOfType<Either<Error, UserWithPasswordHashDto?>.Left>();
         var error = ((Either<Error, UserWithPasswordHashDto?>.Left)result).Value;
         error.Message.Should().Be("user not found");
+    }
+
+    // The journal and the code generator are collaborators of the service:
+    // the tests that do not care about them get a stub that answers.
+    private static Mock<IJournalEntryStagerService> Stager()
+    {
+        var stager = new Mock<IJournalEntryStagerService>();
+        stager
+            .Setup(s => s.StageAsync(It.IsAny<CreateJournalEntryRequest>(), It.IsAny<Guid>(),
+                It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Either<Error, JournalEntry>.ToRight(new JournalEntry
+            {
+                Id = Guid.NewGuid(),
+                Source = JournalSource.Sale
+            }));
+        stager
+            .Setup(s => s.StageReversalAsync(It.IsAny<JournalEntry>(), It.IsAny<Guid>(),
+                It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Either<Error, JournalEntry>.ToRight(new JournalEntry { Id = Guid.NewGuid() }));
+        return stager;
+    }
+
+    private static Mock<ICodeGeneratorService> Codes()
+    {
+        var codes = new Mock<ICodeGeneratorService>();
+        codes.Setup(c => c.NextAsync(It.IsAny<Guid>(), It.IsAny<CodeEntityType>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync("Vent-001");
+        return codes;
     }
 }
