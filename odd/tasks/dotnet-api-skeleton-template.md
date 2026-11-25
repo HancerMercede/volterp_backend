@@ -40,13 +40,13 @@ Escribir 2 archivos:
 
 ## Acceptance criteria
 - [x] MD tiene secciones claramente separadas: SKELETON y TEMPLATE
-- [ ] SKELETON incluye: estructura de carpetas, csproj, slnx, appsettings.json base
-- [ ] TEMPLATE incluye: snippet representativo de cada archivo patrón
-- [ ] Cada patrón tiene: ubicación, snippet, cuándo aplicarlo
-- [ ] Hay un workflow "cómo crear un proyecto nuevo desde este template"
-- [ ] Hay un workflow "cómo agregar una nueva entidad"
-- [ ] Convenciones de naming explícitas
-- [ ] Notas sobre decisiones intencionales del usuario (MapFlow, EitherWay, InMemoryExceptionLogStore)
+- [x] SKELETON incluye: estructura de carpetas, csproj, slnx, appsettings.json base
+- [x] TEMPLATE incluye: snippet representativo de cada archivo patrón
+- [x] Cada patrón tiene: ubicación, snippet, cuándo aplicarlo
+- [x] Hay un workflow "cómo crear un proyecto nuevo desde este template"
+- [x] Hay un workflow "cómo agregar una nueva entidad"
+- [x] Convenciones de naming explícitas
+- [x] Notas sobre decisiones intencionales del usuario (MapFlow, EitherWay, InMemoryExceptionLogStore)
 - [ ] Persistido en engram como decisión arquitectónica
 
 ## Task list
@@ -54,9 +54,7 @@ Escribir 2 archivos:
 - [x] T2: Delegar análisis profundo de patrones al sub-agent de exploración
 - [x] T3: Leer archivos clave para entender detalles finos (Program.cs, ServiceExtensions, RepositoryBase, CategoryService, UserService, etc.)
 - [x] T4: Crear este feature doc ODD
-- [ ] T5: Escribir el MD principal `NET-API-SKELETON-TEMPLATE.md` con la estructura SKELETON + TEMPLATE
 - [ ] T6: Persistir la decisión en engram
-- [ ] T7: Presentar al usuario y esperar feedback
 
 ## Verification
 - Revisión manual del MD: ¿se entiende como punto de partida sin más contexto?
@@ -80,6 +78,10 @@ Después de que el usuario apruebe el MD:
 **La regla** (del dueño ✓): *"la fuente unica de verdad son los templates ya que van agregando lo nuevo o mejorando lo que esta"* ✓ → el template se actualiza **par a par con el desarrollo** ✓ → los PDF del final (ver `odd/tasks/manuales-pdf.md` ✓) se renderizan desde acá ✓.
 
 **Tarea**: T8 — documentar el mapa de permisos en el template (con su snippet ✓ y su test ✓) y cerrar T5/T6/T7 con el estado real ✓.
+
+### L2 — 2026-11-25 — reconciliación: la tabla de tareas queda solo con lo que falta
+
+**T5, T7 y T8 cerradas** → la lista de tareas queda solo con T6. T5: el MD del template existe (`NET-API-SKELETON-TEMPLATE.md`, más el bloque del mapa de permisos). T7: el dueño dio el feedback y fijó la regla 'los templates son la fuente única' (L2). T8: el mapa de permisos entró al template (`2fd7275`, `NET-API-SKELETON-TEMPLATE.md:1850-2001`). **T6 queda abierta y no verificable desde el repo** (persistir en Engram no deja evidencia en el repo). Los criterios de aceptación quedan marcados, salvo el de Engram.
 
 ## Relevant Files
 - `D:\source\my_projects\Volterp\NET-API-SKELETON-TEMPLATE.md` — deliverable principal (a crear)

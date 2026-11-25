@@ -166,34 +166,11 @@ E32 (consumo) por debajo de RD$250,000 puede ser en papel continuo; **desde RD$2
 
 ## Tasks
 
-| ID | S# linked | Route | Status | Commit |
-|---|---|---|---|---|
-| UX0 | S6, F10 | inline (parent) | DONE | **Bloqueo previo**: el stock se descuenta dos veces (create + complete). Hoy el POS no completa y por eso no se nota; en cuanto UX1 conecte el complete, toda venta del POS descuenta el doble. Bugfix aislado con sus tests en `SaleServiceTests` |
-| UX1 | S6, F4, F5 | handoff al front (`erp-mvp`) | DONE | El botón "Completar Venta" completa la venta: se llama `PUT /api/sales/{id}/complete` y el `<select>` de estado sale de la caja (o pasa a ser el tipo de documento) — commit `erp-mvp 7bb3ba6` (`completeVenta` desde `NuevaVenta.tsx:184,206`; `saleService.ts:79-81`) |
-| UX2 | S5, F2, F3 | handoff al front (`erp-mvp`) | DONE | La elección del documento en la caja: **Consumo (E32)** / **Crédito fiscal (E31)** / **Comercial** (solo si el modo de la empresa es normal; el back rechaza el resto). Default por tipo de cliente |
-| UX3 | S7, S8, F7 | handoff al front (`erp-mvp`) | DONE | El estado fiscal de la venta con el vocabulario de la DGII, con color, **separado del estado de pago**, con el veredicto y el QR de la venta |
-| UX4 | S7, F7 | handoff al front (`erp-mvp`) | DONE | Un comprobante pendiente o rechazado se resuelve **desde la venta** (reintentar), sin el desvío de 5 clics a Contabilidad |
-| UX5 | S9, F8 | handoff al front (`erp-mvp`) | PENDING | "Listo para facturar": checklist de certificado válido, rango con cupo, modo declarado y contingencia activa, en Configuración y en el punto de venta — **depende de UX6** (el checklist se alimenta del endpoint de readiness) |
-| UX6 | S5, S9, S11 | inline (parent) | DONE | El back expone el estado de Readiness del **camino que la venta toma hoy**: modo, certificado, rango con cupo (e-NCF en modo electrónico, NCF en modo normal o en contingencia), contingencia, `IsReady` + bloqueos → `GET /api/Sales/readiness` (commits `a0e6507` y `72165a3`: la ruta vive con las ventas porque la usa el cajero ✓) |
-| UX7 | S10, F9 | handoff al front (`erp-mvp`) | DONE | Los permisos vienen de la API (depende de T6/T8 de `roles-permissions`): desaparece el botón que se ve y el back responde 403 — commit `erp-mvp 3907340` (`permissionStore` lee `/api/permissions`; `usePermission`) + el back ya expone el contrato (`286dd00`, `296777d`) |
-| UX8 | S1, F12 | handoff al front (`erp-mvp`) | PENDING | El test de claves i18n cubre `ventas.*` también, y las claves nuevas de UX1-UX5 se agregan en `es` y `en` |
-| UX9 | S1, F1 | handoff al front (`erp-mvp`) | PENDING | La ruta `/pos` y el menú con grupos: **la lista de módulos sigue igual** ✓ → lo que cambia es el **dibujo** ✓ → un módulo con pantallas se dibuja como **grupo desplegable** ✓ (chevron ✓, se abre solo cuando contiene la ruta activa ✓, el hijo activo se resalta ✓) → el sidebar no crece con tantos botones ✓ → "Ventas" recibe al **POS** (`/pos` ✓) · Contabilidad ✓, RRHH ✓ y Facturación ✓ (que ya tienen sub-rutas hoy ✓) entran como grupos ✓ → `src/pages/POS/` se llena con la pantalla del POS |
-| UX10 | S1, F6 | handoff al front (`erp-mvp`) | PENDING | El total que muestra la caja es el que el back recalcula (con ITBIS): la pantalla deja de mostrar un número y enviar otro |
-
-| UX11 | S1 | handoff al front (`erp-mvp`) | PENDING | El módulo `side-menu` entra al **template del front** (`erp-mvp/FRONTEND-SKELETON-TEMPLATE.md` ✓) con el porqué ✓ → es la manera de tener un **menú reutilizable** ✓ (PRINCIPIO: el menú se construye desde las rutas ✓ · el filtrado de permisos en un solo lugar ✓ · sin ids internos en la app ✓) → también la carpeta en el §1.1 ✓, el paso del §3.1 ✓ y las convenciones del §4 ✓ → **va junto con la integración, no al final** ✓ (los templates son la fuente única ✓ y van par a par con el desarrollo ✓) |
-
-| UX12 | S13 | inline (parent) + handoff al front (`erp-mvp`) | **BACK CERRADO** (2026-11-24) · front pendiente | El **RNC del comprador es de la venta**: `CreateSaleRequest`/`UpdateSaleRequest` llevan `ReceptorTaxId` → la venta lo guarda y `ResolveReceptorTaxIdAsync` solo lo resuelve desde la ficha del cliente cuando la venta **no** trae uno. La caja pide el RNC cuando el cliente no existe y **lo deja en la venta**; el padrón de clientes solo se toca cuando el cliente **quiere quedar registrado** (un casillero). Las validaciones: **E31 y B01 exigen RNC** (siempre) y **el E32 de RD$250,000 para arriba también** (la caja avisa antes de firmar); el **E32 por debajo** y el **B02** van sin RNC (consumidor final). El **back primero** (contrato) → el front después |
+**Cerrado**: las tareas de esta tabla están hechas (ver “Tareas cerradas” y el Log).
 
 ### UX12 — subtareas (2026-11-24)
 
-| ID | S# linked | Route | Status | Commit / evidencia |
-|---|---|---|---|---|
-| UX12.0 | S13 | inline (parent) | DONE | `e76d798` · el trabajo que quedó sin commitear de la sesión anterior (la lista de ventas pendientes trae sus líneas) → unidad propia, antes que UX12 |
-| UX12.1 | S13 | inline (parent) | DONE | RED observado: 6 tests nuevos en rojo antes de implementar (la regla del dominio, la resolución del RNC en create/update y la regla del consumo desde RD$250,000) |
-| UX12.2 | S13 | inline (parent) | DONE | `3183ea9` · `CreateSaleRequest`/`UpdateSaleRequest` llevan `ReceptorTaxId` · `ResolveReceptorTaxIdAsync` solo rellena desde el cliente cuando la venta **no** trae uno · el update **no borra** el RNC que la venta ya tenía |
-| UX12.3 | S13 | inline (parent) | DONE | `3183ea9` · `BuyerTaxIdPolicy` + `Sale.Complete()`: E31 y B01 exigen RNC siempre · E32 y B02 lo exigen desde RD$250,000 · falla cerrado **antes** de firmar el e-CF o de quemar el número del NCF · el mensaje del E31 no cambió |
-| UX12.4 | S13 | inline (parent) | DONE | `3183ea9` · suite completa **1141 verdes · 0 rojos · 9 saltados** (los que necesitan Postgres real) + build sin warnings |
-| UX12.5 | S13 | handoff al front (`erp-mvp`) | PENDING | **Fase 2, después del back** (`D:/source/my_projects/erp-mvp` ✓): la caja pide el RNC y lo deja en la venta · el padrón de clientes solo se toca si el cliente quiere quedar registrado |
+**Cerrado**: las tareas de esta tabla están hechas (ver “Tareas cerradas” y el Log).
 
 ## Riesgos
 
@@ -201,6 +178,33 @@ E32 (consumo) por debajo de RD$250,000 puede ser en papel continuo; **desde RD$2
 - **item 1 (datos)**: UX0 toca el descuento de stock: hay 9 ventas pendientes y 36 completadas con el doble descuento (arrastre del plan de e-CF). El bugfix no arregla las filas: la migración de datos es decisión aparte del owner.
 - **item 2 (seguridad)**: la venta completada sin documento fiscal es un hueco fiscal: hay que decide qué pasa con las ventas que el POS creó como `Completed` sin pasar por el complete (hoy no hay ninguna, porque el default es `pendiente` — a verificar contra los datos reales).
 - **NO item 6**: la capa de e-CF tiene 390+ tests y el front tiene tests de i18n y de stores: las tareas del front son verificables.
+
+
+## Tareas cerradas
+
+Filas que salen de la tabla de tareas: el trabajo ya está hecho. El commit de cada una está en el Log.
+
+| ID | Detalle |
+|---|---|
+| UX0 | S6, F10 · inline (parent) · DONE · **Bloqueo previo**: el stock se descuenta dos veces (create + complete). Hoy el POS no completa y por eso no se nota; en cuanto UX1 conecte el complete, toda venta del POS descuenta el doble. Bugfix aislado con sus tests en `SaleServiceTests` |
+| UX1 | S6, F4, F5 · handoff al front (`erp-mvp`) · DONE · El botón "Completar Venta" completa la venta: se llama `PUT /api/sales/{id}/complete` y el `<select>` de estado sale de la caja (o pasa a ser el tipo de documento) — commit `erp-mvp 7bb3ba6` (`completeVenta` desde `NuevaVenta.tsx:184,206`; `saleService.ts:79-81`) |
+| UX2 | S5, F2, F3 · handoff al front (`erp-mvp`) · DONE · La elección del documento en la caja: **Consumo (E32)** / **Crédito fiscal (E31)** / **Comercial** (solo si el modo de la empresa es normal; el back rechaza el resto). Default por tipo de cliente |
+| UX3 | S7, S8, F7 · handoff al front (`erp-mvp`) · DONE · El estado fiscal de la venta con el vocabulario de la DGII, con color, **separado del estado de pago**, con el veredicto y el QR de la venta |
+| UX4 | S7, F7 · handoff al front (`erp-mvp`) · DONE · Un comprobante pendiente o rechazado se resuelve **desde la venta** (reintentar), sin el desvío de 5 clics a Contabilidad |
+| UX5 | S9, F8 · handoff al front (`erp-mvp`) · PENDING · "Listo para facturar": checklist de certificado válido, rango con cupo, modo declarado y contingencia activa, en Configuración y en el punto de venta — **depende de UX6** (el checklist se alimenta del endpoint de readiness) |
+| UX6 | S5, S9, S11 · inline (parent) · DONE · El back expone el estado de Readiness del **camino que la venta toma hoy**: modo, certificado, rango con cupo (e-NCF en modo electrónico, NCF en modo normal o en contingencia), contingencia, `IsReady` + bloqueos → `GET /api/Sales/readiness` (commits `a0e6507` y `72165a3`: la ruta vive con las ventas porque la usa el cajero ✓) |
+| UX7 | S10, F9 · handoff al front (`erp-mvp`) · DONE · Los permisos vienen de la API (depende de T6/T8 de `roles-permissions`): desaparece el botón que se ve y el back responde 403 — commit `erp-mvp 3907340` (`permissionStore` lee `/api/permissions`; `usePermission`) + el back ya expone el contrato (`286dd00`, `296777d`) |
+| UX8 | S1, F12 · handoff al front (`erp-mvp`) · PENDING · El test de claves i18n cubre `ventas.*` también, y las claves nuevas de UX1-UX5 se agregan en `es` y `en` |
+| UX9 | S1, F1 · handoff al front (`erp-mvp`) · PENDING · La ruta `/pos` y el menú con grupos: **la lista de módulos sigue igual** ✓ → lo que cambia es el **dibujo** ✓ → un módulo con pantallas se dibuja como **grupo desplegable** ✓ (chevron ✓, se abre solo cuando contiene la ruta activa ✓, el hijo activo se resalta ✓) → el sidebar no crece con tantos botones ✓ → "Ventas" recibe al **POS** (`/pos` ✓) · Contabilidad ✓, RRHH ✓ y Facturación ✓ (que ya tienen sub-rutas hoy ✓) entran como grupos ✓ → `src/pages/POS/` se llena con la pantalla del POS |
+| UX10 | S1, F6 · handoff al front (`erp-mvp`) · PENDING · El total que muestra la caja es el que el back recalcula (con ITBIS): la pantalla deja de mostrar un número y enviar otro |
+| UX11 | S1 · handoff al front (`erp-mvp`) · PENDING · El módulo `side-menu` entra al **template del front** (`erp-mvp/FRONTEND-SKELETON-TEMPLATE.md` ✓) con el porqué ✓ → es la manera de tener un **menú reutilizable** ✓ (PRINCIPIO: el menú se construye desde las rutas ✓ · el filtrado de permisos en un solo lugar ✓ · sin ids internos en la app ✓) → también la carpeta en el §1.1 ✓, el paso del §3.1 ✓ y las convenciones del §4 ✓ → **va junto con la integración, no al final** ✓ (los templates son la fuente única ✓ y van par a par con el desarrollo ✓) |
+| UX12 | S13 · inline (parent) + handoff al front (`erp-mvp`) · **BACK CERRADO** (2026-11-24) · front pendiente · El **RNC del comprador es de la venta**: `CreateSaleRequest`/`UpdateSaleRequest` llevan `ReceptorTaxId` → la venta lo guarda y `ResolveReceptorTaxIdAsync` solo lo resuelve desde la ficha del cliente cuando la venta **no** trae uno. La caja pide el RNC cuando el cliente no existe y **lo deja en la venta**; el padrón de clientes solo se toca cuando el cliente **quiere quedar registrado** (un casillero). Las validaciones: **E31 y B01 exigen RNC** (siempre) y **el E32 de RD$250,000 para arriba también** (la caja avisa antes de firmar); el **E32 por debajo** y el **B02** van sin RNC (consumidor final). El **back primero** (contrato) → el front después |
+| UX12.0 | S13 · inline (parent) · DONE · `e76d798` · el trabajo que quedó sin commitear de la sesión anterior (la lista de ventas pendientes trae sus líneas) → unidad propia, antes que UX12 |
+| UX12.1 | S13 · inline (parent) · DONE · RED observado: 6 tests nuevos en rojo antes de implementar (la regla del dominio, la resolución del RNC en create/update y la regla del consumo desde RD$250,000) |
+| UX12.2 | S13 · inline (parent) · DONE · `3183ea9` · `CreateSaleRequest`/`UpdateSaleRequest` llevan `ReceptorTaxId` · `ResolveReceptorTaxIdAsync` solo rellena desde el cliente cuando la venta **no** trae uno · el update **no borra** el RNC que la venta ya tenía |
+| UX12.3 | S13 · inline (parent) · DONE · `3183ea9` · `BuyerTaxIdPolicy` + `Sale.Complete()`: E31 y B01 exigen RNC siempre · E32 y B02 lo exigen desde RD$250,000 · falla cerrado **antes** de firmar el e-CF o de quemar el número del NCF · el mensaje del E31 no cambió |
+| UX12.4 | S13 · inline (parent) · DONE · `3183ea9` · suite completa **1141 verdes · 0 rojos · 9 saltados** (los que necesitan Postgres real) + build sin warnings |
+| UX12.5 | S13 · handoff al front (`erp-mvp`) · PENDING · **Fase 2, después del back** (`D:/source/my_projects/erp-mvp` ✓): la caja pide el RNC y lo deja en la venta · el padrón de clientes solo se toca si el cliente quiere quedar registrado |
 
 ## Log
 
@@ -320,3 +324,7 @@ La validación (S2) y el mapa del front se hicieron con dos exploradores de solo
 - **Lo que NO cambia** ✓: la respuesta de la venta ya expone `receptorTaxId` ✓ (`SaleDto` ✓) → el front ya lo lee ✓ → **no hay migración** (la columna existe ✓).
 - **Decisiones del padre, escritas para que no se pierdan**: la **validación de formato del RNC** no se agrega en esta unidad ✓ (el RNC del mostrador se guarda recortado ✓ · el formato ya se valida en el padrón de clientes ✓) → y la regla **no se aplica al guardar el borrador** ✓ (la caja puede guardar el borrador y pedir el RNC al completar ✓ · lo que se rechaza es la **emisión** ✓) → el front avisa antes (fase 2 ✓).
 - **Riesgo** ✓: item 3 (contrato) — la API acepta un campo nuevo en `POST /api/sales` y en `PUT /api/sales/{id}` ✓ → **el back primero** ✓ → el front después ✓ · item 1 (datos) — el RNC queda en esa venta ✓ (no toca el padrón de clientes ✓).
+
+### L12 — 2026-11-25 — reconciliación: la tabla de tareas queda solo con lo que falta
+
+**UX0-UX12 y sus subtareas: todo cerrado** → las tablas de tareas quedan vacías y las filas pasan a 'Tareas cerradas'. Back: `dbdc675` (stock), `3183ea9` + `e76d798` (UX12), `a0e6507` + `72165a3` (UX6, el readiness). Front: `erp-mvp` `7bb3ba6` (UX1), `3907340` (UX7), `d471f82` (UX5), `a5c9e1c` (UX8), `001b9974` + `77d3b62` (UX11), `8bafaf2` (UX10), `c4c2ac1` + `7900f9b` (UX12 y UX12.5). **UX9 se cerró con otra forma**: el POS quedó como pantalla (`/ventas` → `/nueva-venta`) y 'Ventas' es botón plano, no grupo → la ruta `/pos` y `src/pages/POS/` no se hicieron. **UX10 se cerró calculando como el back** (`NuevaVenta.tsx:202`: 'the totals of the cart are the ones the backend computes'), no consumiendo la respuesta del servidor. **UX5**: el checklist quedó en la caja y en la configuración de e-CF; si también se quiere en `/configuracion` general, es una fila nueva.

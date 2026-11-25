@@ -40,13 +40,20 @@ pierde porque una actualización venga sin él.
 
 ## Tasks
 
-| ID | S# linked | Route | Status | Commit / evidencia |
-|---|---|---|---|---|
-| T1 | S1 | inline (parent) | DONE | `3183ea9` · `CreateSaleRequest`/`UpdateSaleRequest` llevan `ReceptorTaxId` (el contrato) · el `MapTo` de create **no** lo copia: el service es su dueño |
-| T2 | S2, S3 | delegated (worker) + inline (parent) | DONE | `3183ea9` · `BuyerTaxIdPolicy` (nuevo) + el guard de `Sale.Complete()` + `SetReceptorTaxId` + la resolución en `SaleService` · RED observado antes (6 en rojo ✓) → VERDE (38/38 ✓) · el diff lo revisó el padre ✓ |
-| T3 | S1-S3 | inline (parent) | DONE | `e76d798` (el trabajo previo de la sesión, unidad propia ✓) + `3183ea9` · suite completa **1141 verdes · 0 rojos · 9 saltados** (los que necesitan Postgres real ✓) + build sin warnings ✓ |
-| T2b | S2 | inline (parent) | DONE | El **umbral viaja en el readiness** ✓ (`FiscalReadinessDto.BuyerTaxIdRequiredFrom` ✓) → el front pregunta "¿esta venta nombra al comprador?" con el número del back ✓ y no con uno escrito a mano ✓ |
-| T4 | S1 | handoff (repo `erp-mvp`) | PENDING | **Fase 2, después del back**: la caja pide el RNC y lo deja en la venta |
+**Cerrado**: las tareas de esta tabla están hechas (ver “Tareas cerradas” y el Log).
+
+
+## Tareas cerradas
+
+Filas que salen de la tabla de tareas: el trabajo ya está hecho. El commit de cada una está en el Log.
+
+| ID | Detalle |
+|---|---|
+| T1 | S1 · inline (parent) · DONE · `3183ea9` · `CreateSaleRequest`/`UpdateSaleRequest` llevan `ReceptorTaxId` (el contrato) · el `MapTo` de create **no** lo copia: el service es su dueño |
+| T2 | S2, S3 · delegated (worker) + inline (parent) · DONE · `3183ea9` · `BuyerTaxIdPolicy` (nuevo) + el guard de `Sale.Complete()` + `SetReceptorTaxId` + la resolución en `SaleService` · RED observado antes (6 en rojo ✓) → VERDE (38/38 ✓) · el diff lo revisó el padre ✓ |
+| T3 | S1-S3 · inline (parent) · DONE · `e76d798` (el trabajo previo de la sesión, unidad propia ✓) + `3183ea9` · suite completa **1141 verdes · 0 rojos · 9 saltados** (los que necesitan Postgres real ✓) + build sin warnings ✓ |
+| T2b | S2 · inline (parent) · DONE · El **umbral viaja en el readiness** ✓ (`FiscalReadinessDto.BuyerTaxIdRequiredFrom` ✓) → el front pregunta "¿esta venta nombra al comprador?" con el número del back ✓ y no con uno escrito a mano ✓ |
+| T4 | S1 · handoff (repo `erp-mvp`) · PENDING · **Fase 2, después del back**: la caja pide el RNC y lo deja en la venta |
 
 ## Log
 
@@ -106,3 +113,7 @@ pierde porque una actualización venga sin él.
 - **Risk**: none ✓ (el merge no cambia código ✓ · las 4 unidades ya estaban medidas ✓ · `development` solo suma el commit de los PDF ✓).
 - **El push** ⏳: `development` queda **2 commits adelante de `origin/development`** (el de los PDF + el del merge ✓) → **esperando el OK del dueño** ✓ (el push es decisión suya ✓).
 - **Nota de operación (D:)** ✓: el primer intento de merge corrió en primer plano con timeout de 120s → el harness lo mató **en mitad de la escritura** ✓ → quedó el working tree adelantado al índice (el README de UX12 aplicado y el `FiscalReadinessDto.cs` borrado a medias ✓) sin `MERGE_HEAD` ✓ y con un `.git/index.lock` huérfano ✓ → se restauró con `git restore --worktree` (el índice nunca se llegó a escribir ✓ → el árbol volvió exacto a HEAD ✓ sin tocar el WIP de `CategoryRepository.cs` ✓) → y el merge corrió en **background** ✓ (1m12s ✓). **En D:, todo `git` que escribe va en background** ✓ (el drive es extraíble y ya falló antes ✓).
+
+### L6 — 2026-11-25 — reconciliación: la tabla de tareas queda solo con lo que falta
+
+**T1-T4 cerradas** → la tabla queda vacía. Back: `3183ea9` (el contrato + la regla del dominio), `e76d798` (el trabajo previo), `1a2344b` (el umbral en el readiness). Front: `erp-mvp` `7900f9b` (T4, la caja pide el RNC y lo deja en la venta) y `c23787c` (el test de la ficha del cliente, T7 en el plan del front). **El push**: `development` quedó en `4023d51` = `origin/development` → el L5 que decía 'esperando el OK del dueño' quedó obsoleto.

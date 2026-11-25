@@ -93,12 +93,19 @@ Restricción discovered: `i.pravatar.cc` solo acepta una semilla **numérica** �
 
 ## Tasks
 
-| ID | S# linked | Route | Status | Commit / evidence |
-|---|---|---|---|---|
-| T1 | S1-S9 | inline (parent) | DONE | este documento |
-| T2 | S2-S8 | delegated (`gentle-ai-worker`) | DONE | `20261105154111_AddDemoSeedData` (675 líneas) aplicada y revertida contra el Postgres real |
-| T3 | S5, S9 | inline (parent) | DONE | spot check del padre: 507 filas contadas en el Postgres real y login HTTP `demo.admin1` → 200 + JWT |
-| T4 | S10 | inline (parent) | DONE | `20261105163115_AddDemoSeedImages`: 50/50 productos, 90/90 items, 95/95 personas y 5/6 logos con foto, verificado por SQL y por la API en ejecución |
+**Cerrado**: las tareas de esta tabla están hechas (ver “Tareas cerradas” y el Log).
+
+
+## Tareas cerradas
+
+Filas que salen de la tabla de tareas: el trabajo ya está hecho. El commit de cada una está en el Log.
+
+| ID | Detalle |
+|---|---|
+| T1 | S1-S9 · inline (parent) · DONE · este documento |
+| T2 | S2-S8 · delegated (`gentle-ai-worker`) · DONE · `20261105154111_AddDemoSeedData` (675 líneas) aplicada y revertida contra el Postgres real |
+| T3 | S5, S9 · inline (parent) · DONE · spot check del padre: 507 filas contadas en el Postgres real y login HTTP `demo.admin1` → 200 + JWT |
+| T4 | S10 · inline (parent) · DONE · `20261105163115_AddDemoSeedImages`: 50/50 productos, 90/90 items, 95/95 personas y 5/6 logos con foto, verificado por SQL y por la API en ejecución |
 
 ## Log
 
@@ -144,3 +151,7 @@ Restricción discovered: `i.pravatar.cc` solo acepta una semilla **numérica** �
 - **Verificación del padre** (SQL sobre el Postgres real): 50/50 productos con foto, 90/90 items, 30/30 empleados, 40/40 clientes, 25/25 proveedores, 5/6 empresas (la preexistente intacta), 0 items de venta con foto distinta de su producto, 0 items sin producto, semillas de pravatar en 1-70 y ninguna con guion. `Down()` y re-apply ejecutados sin error.
 - **Prueba HTTP contra la API del usuario, ya corriendo**: `GET /api/products` devuelve la foto de cada producto y `GET /api/employees` devuelve `https://i.pravatar.cc/150?img=55` / `img=47`.
 - **Risk: none** — solo escribe URLs de imagen en filas demo de una base de datos de desarrollo descartable, es reversible con el `Down()`, y no toca contrato ni código compartido. La excepción de item 1 ("una base de datos de desarrollo que un seed reconstruye") aplica.
+
+### L8 — 2026-11-25 — reconciliación: la tabla de tareas queda solo con lo que falta
+
+**T1-T4 cerradas** → la tabla queda vacía. Las migraciones del seed existen: `20261105154111_AddDemoSeedData`, `20261105163115_AddDemoSeedImages`, `20261105221614_RedistributeDemoDates`.

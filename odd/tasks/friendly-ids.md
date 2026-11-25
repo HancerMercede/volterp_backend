@@ -174,19 +174,7 @@ Entrega aparte: repo, rama y PR distintos de los del backend.
 
 ## Tasks
 
-| ID | S# linked | Route | Status | Commit |
-|---|---|---|---|---|
-| T1 | S1-S10 | inline (parent) | DONE | `46ddece` |
-| T2 | S1, S2, S5 | inline (parent) | DONE | este commit: enum + `CodeSequence` + config + repositorio atómico + `CodeFormat` + `ICodeGenerator` + wiring en `IUnitOfWork` |
-| T3a | S1, S3, S5 | delegated (`gentle-ai-worker`) | DONE | este commit: Product + Category |
-| T3b | S1, S3, S5 | delegated (`gentle-ai-worker`) | DONE | este commit: Client + Supplier |
-| T3c | S1, S3, S5 | delegated (`gentle-ai-worker`) | DONE | este commit: Sale + Purchase |
-| T3d | S1, S3, S5 | delegated (`gentle-ai-worker`) | DONE | este commit: Employee + AccountingTransaction |
-| T3e | S1, S3, S5 | delegated (`gentle-ai-worker`) | DONE | este commit: User |
-| T4 | S2, S10 | delegated (`gentle-ai-worker`) | DONE | `d9c341e` |
-| T5 | S1 | fusionado en T3a-T3e | — | el `Code` del DTO de respuesta viaja con cada entidad, no es una unidad aparte |
-| T6 | S7, S8 | handoff al usuario (repo `erp-mvp`) | IN PROGRESS | el usuario lo implementa con el spec de L11 |
-| T7 | S1-S10 | inline (parent) | DONE | verificación: 455/455 tests, migración verificada en base real, E2E contra la API. El verificador independiente se saltó por decisión explícita del usuario (L12) |
+**Cerrado**: las tareas de esta tabla están hechas (ver “Tareas cerradas” y el Log).
 
 ## Risks
 
@@ -194,6 +182,25 @@ Entrega aparte: repo, rama y PR distintos de los del backend.
 - **item 1 (datos)**: la migración escribe sobre filas existentes (backfill). En la base de desarrollo es inocuo; en una base con datos reales, el backfill reescribe filas → requiere revisión del SQL.
 - **NO item 6**: las altas y las actualizaciones ya tienen cobertura de tests; lo nuevo es la asignación del código.
 - **NO item 4**: la asignación es una sentencia atómica en la base; no hay locks ni concurrencia en el proceso.
+
+
+## Tareas cerradas
+
+Filas que salen de la tabla de tareas: el trabajo ya está hecho. El commit de cada una está en el Log.
+
+| ID | Detalle |
+|---|---|
+| T1 | S1-S10 · inline (parent) · DONE · `46ddece` |
+| T2 | S1, S2, S5 · inline (parent) · DONE · este commit: enum + `CodeSequence` + config + repositorio atómico + `CodeFormat` + `ICodeGenerator` + wiring en `IUnitOfWork` |
+| T3a | S1, S3, S5 · delegated (`gentle-ai-worker`) · DONE · este commit: Product + Category |
+| T3b | S1, S3, S5 · delegated (`gentle-ai-worker`) · DONE · este commit: Client + Supplier |
+| T3c | S1, S3, S5 · delegated (`gentle-ai-worker`) · DONE · este commit: Sale + Purchase |
+| T3d | S1, S3, S5 · delegated (`gentle-ai-worker`) · DONE · este commit: Employee + AccountingTransaction |
+| T3e | S1, S3, S5 · delegated (`gentle-ai-worker`) · DONE · este commit: User |
+| T4 | S2, S10 · delegated (`gentle-ai-worker`) · DONE · `d9c341e` |
+| T5 | S1 · fusionado en T3a-T3e · — · el `Code` del DTO de respuesta viaja con cada entidad, no es una unidad aparte |
+| T6 | S7, S8 · handoff al usuario (repo `erp-mvp`) · IN PROGRESS · el usuario lo implementa con el spec de L11 |
+| T7 | S1-S10 · inline (parent) · DONE · verificación: 455/455 tests, migración verificada en base real, E2E contra la API. El verificador independiente se saltó por decisión explícita del usuario (L12) |
 
 ## Log
 
@@ -257,3 +264,7 @@ El checkout de `erp-mvp` tenía trabajo sin commitear del usuario (incluidos `Cl
 
 ### L12 — 2026-11-05 — el verificador independiente se saltó por decisión del usuario
 El plan declara riesgo **item 3** (contrato público: `code` en 9 DTOs de respuesta) e **item 1** (la migración escribe sobre filas existentes), lo que disparaba el verificador independiente. El usuario lo saltó explícitamente: la evidencia ya cubría los mecanismos (455/455 tests, apply→rollback→apply de la migración en base descartable, verificación de los datos reales y E2E contra la API viva). Queda como riesgo aceptado, no como riesgo verificado.
+
+### L13 — 2026-11-25 — reconciliación: la tabla de tareas queda solo con lo que falta
+
+**T1-T7 cerradas** → la tabla queda vacía. Back: `46ddece` (T1), `43c6d2b` (la secuencia), `ae7190e` (las 9 entidades), `d9c341e` (la migración). Front: `erp-mvp` `a8a217a` + `2ae51f7` (T6, las columnas y las búsquedas por código). Las filas que decían 'este commit' en la columna de commit ya tienen su hash.

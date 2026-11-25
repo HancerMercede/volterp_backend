@@ -44,10 +44,6 @@ El trabajo de esos dos PDF es **renderizar los templates y completar lo que falt
 
 | ID | S# linked | Route | Status | Commit |
 |---|---|---|---|---|
-| MP1 | S1, S2 | inline (parent) | DONE | El **pipeline**: MD → HTML → PDF + la maqueta (portada, índice navegable, numeración, código con resaltado, bloques de "principio" y "stack", las páginas del PDF) → la guía es la skill `styled-pdf`. Commits `82c6daf`, `4aa5b61`, `8635447`. **El pipeline funciona** (markdown → HTML con la maqueta → PDF con Playwright conduciendo el Chrome del sistema) |
-| MP2 | S1, S3 | inline (parent) | DONE | El **PDF del frontend** desde `FRONTEND-SKELETON-TEMPLATE.md` → **120 páginas A4** ✓ · el índice con el **número de página** de cada sección ✓ · encabezado corrido y pie por hoja ✓ · sin solapamientos ✓ · sin nada pegado al borde del papel ✓. Falta la revisión del dueño |
-| MP3 | S1, S3 | inline (parent) | DONE | El **PDF del backend** desde `NET-API-SKELETON-TEMPLATE.md` → **74 páginas A4** ✓ (mismas verificaciones que MP2 ✓). El template **no se tocó** ✓ |
-| MP4 | S1, S4 | inline (parent) | PARTIAL | El **manual del usuario**: el texto ya está escrito en `erp-mvp/docs/manual-usuario.md` (25 pantallas ✓, los flujos ✓, los nombres exactos de los botones ✓ y las limitaciones ✓) → el **PDF sale** ✓ (20 páginas A4 ✓) pero las **capturas de las pantallas reales** siguen sin estar (MP4b ✓) → los huecos quedan marcados como "captura pendiente" ✓ |
 | MP4b | S1, S4 | inline (parent) | PENDING | Las **capturas de las pantallas reales** (25 ✓): el script `scripts/pdf/capturas.mjs` ✓ (loguea con un usuario de prueba ✓ y recorre las pantallas ✓) → falta que el sistema esté arriba (el **Postgres no está corriendo** ✓ y su carpeta `bin` no está ✓ → hay que arrancarlo ✓) |
 | MP5 | S2, S5 | inline (parent) | PENDING | La **revisión**: que un dev nuevo arranque con el PDF del front sin preguntar nada, y que un usuario pueda hacer su tarea sin ayuda |
 
@@ -56,6 +52,18 @@ El trabajo de esos dos PDF es **renderizar los templates y completar lo que falt
 - **item 6 (sin test)**: un PDF no se testea → el control es la revisión humana (MP5) + que el PDF sea navegable (índice con links, secciones con anclas) y que el código se lea (fuente monoespaciada, con resaltado y sin partir líneas).
 - **El contenido envejece**: el PDF es una foto de una fecha → la portada lleva la fecha y el commit del repo del que sale, y la fuente sigue viva (los templates) → el PDF se regenera, no se edita a mano.
 - **La licencia y el tono**: los PDF son del proyecto → documentar los módulos del ERP (ventas, compras, e-CF, RRHH) con los mismos nombres que usa el código y la DGII (E32, B02).
+
+
+## Tareas cerradas
+
+Filas que salen de la tabla de tareas: el trabajo ya está hecho. El commit de cada una está en el Log.
+
+| ID | Detalle |
+|---|---|
+| MP1 | S1, S2 · inline (parent) · DONE · El **pipeline**: MD → HTML → PDF + la maqueta (portada, índice navegable, numeración, código con resaltado, bloques de "principio" y "stack", las páginas del PDF) → la guía es la skill `styled-pdf`. Commits `82c6daf`, `4aa5b61`, `8635447`. **El pipeline funciona** (markdown → HTML con la maqueta → PDF con Playwright conduciendo el Chrome del sistema) |
+| MP2 | S1, S3 · inline (parent) · DONE · El **PDF del frontend** desde `FRONTEND-SKELETON-TEMPLATE.md` → **120 páginas A4** ✓ · el índice con el **número de página** de cada sección ✓ · encabezado corrido y pie por hoja ✓ · sin solapamientos ✓ · sin nada pegado al borde del papel ✓. Falta la revisión del dueño |
+| MP3 | S1, S3 · inline (parent) · DONE · El **PDF del backend** desde `NET-API-SKELETON-TEMPLATE.md` → **74 páginas A4** ✓ (mismas verificaciones que MP2 ✓). El template **no se tocó** ✓ |
+| MP4 | S1, S4 · inline (parent) · PARTIAL · El **manual del usuario**: el texto ya está escrito en `erp-mvp/docs/manual-usuario.md` (25 pantallas ✓, los flujos ✓, los nombres exactos de los botones ✓ y las limitaciones ✓) → el **PDF sale** ✓ (20 páginas A4 ✓) pero las **capturas de las pantallas reales** siguen sin estar (MP4b ✓) → los huecos quedan marcados como "captura pendiente" ✓ |
 
 ## Log
 
@@ -143,3 +151,7 @@ El trabajo de esos dos PDF es **renderizar los templates y completar lo que falt
 
 **Lo que falta** ✗: las **capturas de las pantallas reales** (MP4b ✓ → el Postgres no está corriendo ✗ → los huecos quedan marcados como "captura pendiente" ✓) · la **revisión del dueño** (MP5 ✓).
 
+
+### L7 — 2026-11-25 — reconciliación: la tabla de tareas queda solo con lo que falta
+
+**MP1-MP4 cerradas** → la tabla queda con MP4b y MP5. Los tres PDF se rehícieron con composición por hoja (A4, 74/120/20 hojas, 0 solapamientos, índice con páginas) y el texto del manual del usuario está escrito (`erp-mvp/docs/manual-usuario.md`, 25 pantallas). **MP4b** (las capturas reales) espera el Postgres del dueño (el script `scripts/pdf/capturas.mjs` está listo) y **MP5** (la revisión humana) espera al dueño.

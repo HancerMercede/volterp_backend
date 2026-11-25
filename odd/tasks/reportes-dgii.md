@@ -150,8 +150,6 @@ La norma es clara acá (ver el log L4 ✓): **cada factura de consumo electróni
 
 | ID | S# linked | Route | Status | Commit |
 |---|---|---|---|---|
-| RD0 | S1, S4, S5 | decisión del dueño | DONE | **La 607 de ventas entra primero**: el detalle de los B01 ✓ + el de los B02 ≥ RD$250,000 ✓ + el resumen agregado de las de consumo menores ✓ → después la **608** de anulados ✓ → después la **606** de compras ✓ (la grande: el proveedor no tiene RNC ✓) → el **RFCE** se conecta con T29 del plan de e-CF ✓. Decisión del dueño del 2026-11-21 (log L3) |
-| RD1 | S4, S5 | inline (parent) | CANCELADO | El **período fiscal** como entidad (mes que se cierra, estado, consecutivo por período): **la norma no lo define** ✓ → era una invención nuestra ✓ → **no se construye** ✓ (ver el log L4 ✓). Lo que hace falta es el **RFCE por factura** (que ya es la T29 del plan de e-CF ✓) |
 | RD2 | S5 | inline (parent) | PENDING | La **fila de la 607**: el lector de las ventas del período con NCF, comprador, fecha, montos e ITBIS, en el orden y con el formato de las 23 columnas del instructivo |
 | RD3 | S5, S2 | inline (parent) | PENDING | El **TXT de la 607** y el **agregado del resumen de consumo** (los B02 menores a RD$250,000): el archivo que se sube a la OFV |
 | RD4 | S5 | inline (parent) | PENDING | La **606 de compras**: el RNC del proveedor, el NCF de la compra, la tasa de ITBIS del ítem y la fecha/forma de pago. Hoy `Purchase` no tiene nada de eso |
@@ -164,6 +162,16 @@ La norma es clara acá (ver el log L4 ✓): **cada factura de consumo electróni
 - **item 1 (datos)**: la 607 y la 606 se remiten con los números que el contribuyente ya usó; un archivo mal formado es un problema con la DGII, no un bug de la pantalla → los archivos se generan contra datos **congelados** del período cerrado.
 - **item 3 (contrato)**: el formato del TXT es el que la OFV acepta: un cambio en una columna rompe el envío → el formato se versiona con el instructivo oficial.
 - **item 6 (sin test)**: el formato se prueba con las columnas del instructivo, no con un caso real de la OFV → el test fija las columnas y los valores del instructivo, y el primer envío real lo valida la DGII.
+
+
+## Tareas cerradas
+
+Filas que salen de la tabla de tareas: el trabajo ya está hecho. El commit de cada una está en el Log.
+
+| ID | Detalle |
+|---|---|
+| RD0 | S1, S4, S5 · decisión del dueño · DONE · **La 607 de ventas entra primero**: el detalle de los B01 ✓ + el de los B02 ≥ RD$250,000 ✓ + el resumen agregado de las de consumo menores ✓ → después la **608** de anulados ✓ → después la **606** de compras ✓ (la grande: el proveedor no tiene RNC ✓) → el **RFCE** se conecta con T29 del plan de e-CF ✓. Decisión del dueño del 2026-11-21 (log L3) |
+| RD1 | S4, S5 · inline (parent) · CANCELADO · El **período fiscal** como entidad (mes que se cierra, estado, consecutivo por período): **la norma no lo define** ✓ → era una invención nuestra ✓ → **no se construye** ✓ (ver el log L4 ✓). Lo que hace falta es el **RFCE por factura** (que ya es la T29 del plan de e-CF ✓) |
 
 ## Log
 
@@ -192,3 +200,7 @@ La norma es clara acá (ver el log L4 ✓): **cada factura de consumo electróni
 **Decisión**: la **607 de ventas** entra primero ✓ → el detalle de los **B01** ✓ + el detalle de los **B02 ≥ RD$250,000** ✓ + el **resumen agregado** de las facturas de consumo menores ✓ → después la **608** de los comprobantes anulados ✓ → después la **606** de las compras ✓ (que es la grande ✓ porque hoy el proveedor no tiene RNC ✓ ni los ítems de compra tienen tasa de ITBIS ✓) → y el **RFCE** se conecta con la T29 del plan de e-CF ✓.
 
 **Lo que esta feature tiene que dejar listo**: el **período fiscal** (RD1 ✓) es la base de las dos cosas ✓ → sin el, el archivo que se sube a la OFV no tiene de dónde salir ✓.
+
+### L4 — 2026-11-25 — reconciliación: la tabla de tareas queda solo con lo que falta
+
+**RD0 y RD1 salen de la tabla** (RD0 era la decisión del orden: 607 → 608 → 606 → RFCE; RD1 quedó cancelada: la norma no define el período fiscal). **La tabla queda con RD2-RD7, ninguna implementada.** RD2/RD3 dependen del instructivo de la DGII (las 23 columnas y el formato TXT de la OFV) y de la cadencia que confirma la contadora · RD4 necesita `Supplier.TaxId` y `PurchaseItem.TaxCode` (no existen) · RD5 necesita el estado de anulado en `NormalFiscalDocument` · RD6 es el mismo trabajo que T29c del plan e-CF · RD7 es la pantalla del período, en el front.

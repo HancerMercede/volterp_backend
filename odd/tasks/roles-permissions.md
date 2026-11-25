@@ -143,17 +143,7 @@ Cada endpoint pasa de `[Authorize(Roles = "Admin,SuperAdmin")]` a `[Authorize(Po
 
 | ID | S# linked | Route | Status | Commit |
 |---|---|---|---|---|
-| T1 | S1, S5 | inline (parent) | DONE | Catálogo `Module` + `Permission` + matriz `RolePermissions` en `Volterp.Domain/Authorization/` + tests — la matriz es **la del front** (`erp-mvp/src/domain/constants/permisos.ts`) y el vocabulario es el del plan (módulo × acción de dominio) |
-| T2 | S2 | inline (parent) | DONE | `User.Role` → colección: tabla puente `UserRoles` (tenant-scoped, índice único `(UserId, Role)`) + migración `AddUserRoles` con backfill + drop de la columna + `User.AssignRole/RemoveRole/HasRole` + `UserService.UpdateRolesAsync` + `PUT /api/Users/{id}/roles`. **Se hizo junto con T3**: sacar `User.Role` de la persistencia obliga a cambiar el token en el mismo commit |
-| T3 | S2 | inline (parent) | DONE | JWT multi-claim (un claim por rol) + `LoginResponse.Roles[]` + `CreateUserDto.Roles[]` + `UserDto.Roles[]` + `IsInRole` en `BaseController` y `CurrentUserService` (con varios claims, `FindFirst` solo veía el primero) |
-| T4 | S1, S4, S5 | inline (parent) | DONE | `PermissionRequirement` + handler + una policy por permiso (`PermissionPolicies`, los nombres son constantes) + el 403 nombra el permiso que falta. La unión de los permisos de los roles vive en `RolePermissions.For(IEnumerable<UserRole>)` |
-| T5 | S4 | inline (parent) | DONE | Deny-by-default con el permiso de cada ruta en **un mapa del API** (no un atributo por endpoint, L18) + el filtro que lo consulta contra la matriz + el test de inventario que exige que toda ruta JWT esté cubierta |
-| T6 | S6 | inline (parent) | DONE | `PermissionsController` (`me`, `roles`) + `IPermissionService` + DTOs |
-| T7 | S1-S6 | inline (parent) | DONE | Verificación: suite completa + test de inventario de endpoints + E2E contra la API viva (login → `me` → un endpoint denegado → uno permitido) |
-| T8 | S3, S6, S10 | handoff (repo `erp-mvp`, hecho por el owner) | DONE | Front: `roles[]`, permisos desde la API, `MATRIZ_PERMISOS` fuera, `normalizeRole` falla cerrado. Entrega aparte (repo, rama y PR distintos) |
-| T9 | S10 | inline (parent) | DONE | Renombre de roles que colisionan con módulos (`Ventas`→`Vendedor`, `Contabilidad`→`Contador`) — en lockstep con T8 |
 | T10 | S7, S8, S9 | inline (parent) | PENDING | **Feature dependiente**: formalizar el POS/caja como documento de feature aparte (ver apéndice). No se implementa dentro de esta feature |
-| T11 | S4 | inline (parent) | DONE | `GET /api/ElectronicInvoices/{id}` — la lectura de un comprobante por id (la ruta que el front daba por existente y no existía). Vive en esta feature porque deny-by-default (T5) le tiene que declarar su permiso |
 
 ## Risks
 
@@ -219,6 +209,24 @@ ENTREGA         = 7,400 - 5,000 = 2,400   (el supervisor recibe las ventas; la c
 **El stock se descuenta dos veces.** `CreateSaleAsync` descuenta (`Volterp.Application/Services/SaleService.cs:72`) y `CompleteSaleAsync` descuenta **otra vez** (línea 190); el propio comentario lo admite ("The double-deduction behavior (at creation AND completion) is preserved"). `Product.DeductStock` no tiene guarda contra la doble deducción (`Volterp.Domain/Entities/Product.cs:36-45`). Vende 2 unidades con stock 10 → quedan 6, no 8.
 
 Es crítico para POS porque **toda venta de POS es create + complete**. Es un bugfix chico y aislado (con sus tests en `SaleServiceTests`) que hay que hacer **antes** de que el POS toque inventario.
+
+
+## Tareas cerradas
+
+Filas que salen de la tabla de tareas: el trabajo ya está hecho. El commit de cada una está en el Log.
+
+| ID | Detalle |
+|---|---|
+| T1 | S1, S5 · inline (parent) · DONE · Catálogo `Module` + `Permission` + matriz `RolePermissions` en `Volterp.Domain/Authorization/` + tests — la matriz es **la del front** (`erp-mvp/src/domain/constants/permisos.ts`) y el vocabulario es el del plan (módulo × acción de dominio) |
+| T2 | S2 · inline (parent) · DONE · `User.Role` → colección: tabla puente `UserRoles` (tenant-scoped, índice único `(UserId, Role)`) + migración `AddUserRoles` con backfill + drop de la columna + `User.AssignRole/RemoveRole/HasRole` + `UserService.UpdateRolesAsync` + `PUT /api/Users/{id}/roles`. **Se hizo junto con T3**: sacar `User.Role` de la persistencia obliga a cambiar el token en el mismo commit |
+| T3 | S2 · inline (parent) · DONE · JWT multi-claim (un claim por rol) + `LoginResponse.Roles[]` + `CreateUserDto.Roles[]` + `UserDto.Roles[]` + `IsInRole` en `BaseController` y `CurrentUserService` (con varios claims, `FindFirst` solo veía el primero) |
+| T4 | S1, S4, S5 · inline (parent) · DONE · `PermissionRequirement` + handler + una policy por permiso (`PermissionPolicies`, los nombres son constantes) + el 403 nombra el permiso que falta. La unión de los permisos de los roles vive en `RolePermissions.For(IEnumerable<UserRole>)` |
+| T5 | S4 · inline (parent) · DONE · Deny-by-default con el permiso de cada ruta en **un mapa del API** (no un atributo por endpoint, L18) + el filtro que lo consulta contra la matriz + el test de inventario que exige que toda ruta JWT esté cubierta |
+| T6 | S6 · inline (parent) · DONE · `PermissionsController` (`me`, `roles`) + `IPermissionService` + DTOs |
+| T7 | S1-S6 · inline (parent) · DONE · Verificación: suite completa + test de inventario de endpoints + E2E contra la API viva (login → `me` → un endpoint denegado → uno permitido) |
+| T8 | S3, S6, S10 · handoff (repo `erp-mvp`, hecho por el owner) · DONE · Front: `roles[]`, permisos desde la API, `MATRIZ_PERMISOS` fuera, `normalizeRole` falla cerrado. Entrega aparte (repo, rama y PR distintos) |
+| T9 | S10 · inline (parent) · DONE · Renombre de roles que colisionan con módulos (`Ventas`→`Vendedor`, `Contabilidad`→`Contador`) — en lockstep con T8 |
+| T11 | S4 · inline (parent) · DONE · `GET /api/ElectronicInvoices/{id}` — la lectura de un comprobante por id (la ruta que el front daba por existente y no existía). Vive en esta feature porque deny-by-default (T5) le tiene que declarar su permiso |
 
 ## Log
 
@@ -438,3 +446,7 @@ Plan creado. **Nada implementado**: todas las tareas PENDING. El repositorio que
 - **Las sesiones vivas se caen** ✓ (el claim del token lleva el nombre viejo ✓) → el front **cierra la sesión** al leerla ✓ (si el rol persistido no es del catálogo ✓ → login de nuevo ✓) y el token vive 60 minutos ✓ → el impacto es de una sesión, no de datos ✓.
 
 **Risk**: item 3 (contrato) — el nombre del rol viaja en el token y en el body del login ✓ → el back y el front tienen que subir **juntos** ✓ (si el front nuevo habla con el back viejo, el rol no se reconoce y la sesión se cae ✓ → login de nuevo ✓, sin datos perdidos ✓).
+
+### L25 — 2026-11-25 — reconciliación: la tabla de tareas queda solo con lo que falta
+
+**T1-T9 y T11 cerradas** → la tabla queda solo con T10. Commits: `dc83b03` (catálogo y matriz), `331e41c` (roles múltiples), `bdb529d`, `296777d` (deny-by-default con el mapa de rutas), `b75adb5` (el permiso por endpoint), `286dd00` (los permisos salen de la API), `77ea9b2` (el renombre de roles), `2fd32ba` (T11). Front: `erp-mvp` `4158ff9` + el bloque de permisos desde la API. **El bloqueo previo del apéndice del POS ya no existe**: el doble descuento de stock está arreglado (`dbdc675`, `SaleService.cs:75-89`) → el apéndice puede arrancar.

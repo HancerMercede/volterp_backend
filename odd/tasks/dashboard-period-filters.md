@@ -106,23 +106,30 @@ The demo dataset must be redistributed so each period — today, this week, this
 
 ## Tasks
 
-| ID | Specs | Route | Description | Status |
-|----|-------|-------|-------------|--------|
-| T1 | S2, S7 | inline | `BusinessCalendar` (fixed UTC-04:00 offset) + `DateRange` value object + `DashboardScope` and `ChartWindow` enums + resolution to concrete local date ranges and preceding periods | done — `7a0d153` |
-| T2 | S7 | inline | `Sale.BusinessDate` / `Purchase.BusinessDate` (`DateOnly`) set on every creation path | done — `7a0d153` |
-| T3 | S8, S7 | inline | Forward migration: add `BusinessDate`, backfill from `CreatedAt`, redistribute demo sale/purchase dates across the trailing year incl. today | done — `7a0d153` |
-| T3b | S3, S8 | inline | Extend `BusinessDate` to `Client` and `Product` so every window filter uses one rule, and redistribute their demo dates | done — work unit 2 |
-| T4 | S5, S6 | delegated | `IDashboardService` / `IDashboardRepository` signatures, `DashboardResponse` DTO with change percentages, service pass-through | done |
-| T5 | S2, S3, S4, S6 | delegated | `DashboardRepository`: scope every flow metric, chart bucketing per window, preceding-period deltas, drop the fabricated `+ 5` | done |
-| T6 | S5, S9 | delegated | `DashboardController`: bind and validate `period` and `chartPeriod`, 400 on unknown values | done |
-| T7 | S1-S9 | delegated | Backend tests: domain resolution, repository scoping + bucketing + deltas, controller binding/validation, wire contract | done — 519 tests pass, 38 new |
-| T8 | S1, S6 | delegated | Frontend: period types, real change-percentage plumbing, scope-aware KPI labels, i18n `es`/`en` | done |
-| T9 | S5 | delegated | Frontend: `dashboardService` sends both params, store holds both scopes and refetches, hook consumes the response | done |
-| T10 | S1, S3, S4 | delegated | Frontend: wire the header pills to the global scope and the chart tabs to the chart window; remove the hard-coded donut total | done |
-| T11 | S1-S9 | delegated | Frontend tests: store refetch on scope change, service query params, component wiring | done — 198 tests pass, 4 new |
-| T12 | S2-S8 | inline | Seam check: full backend suite, full frontend suite, live end-to-end against the running API proving each period returns distinct, non-zero data | done — verified live |
+**Cerrado**: las tareas de esta tabla están hechas (ver “Tareas cerradas” y el Log).
 
 Route evidence: T4-T7 (backend) and T8-T11 (frontend) run as two parallel delegated writers — two independent units of behavior in two repositories with disjoint edit surfaces. T1-T3 and T12 stay inline: they define the contract both writers depend on, and they are the seam.
+
+
+## Tareas cerradas
+
+Filas que salen de la tabla de tareas: el trabajo ya está hecho. El commit de cada una está en el Log.
+
+| ID | Detalle |
+|---|---|
+| T1 | S2, S7 · inline · `BusinessCalendar` (fixed UTC-04:00 offset) + `DateRange` value object + `DashboardScope` and `ChartWindow` enums + resolution to concrete local date ranges and preceding periods · done — `7a0d153` |
+| T2 | S7 · inline · `Sale.BusinessDate` / `Purchase.BusinessDate` (`DateOnly`) set on every creation path · done — `7a0d153` |
+| T3 | S8, S7 · inline · Forward migration: add `BusinessDate`, backfill from `CreatedAt`, redistribute demo sale/purchase dates across the trailing year incl. today · done — `7a0d153` |
+| T3b | S3, S8 · inline · Extend `BusinessDate` to `Client` and `Product` so every window filter uses one rule, and redistribute their demo dates · done — work unit 2 |
+| T4 | S5, S6 · delegated · `IDashboardService` / `IDashboardRepository` signatures, `DashboardResponse` DTO with change percentages, service pass-through · done |
+| T5 | S2, S3, S4, S6 · delegated · `DashboardRepository`: scope every flow metric, chart bucketing per window, preceding-period deltas, drop the fabricated `+ 5` · done |
+| T6 | S5, S9 · delegated · `DashboardController`: bind and validate `period` and `chartPeriod`, 400 on unknown values · done |
+| T7 | S1-S9 · delegated · Backend tests: domain resolution, repository scoping + bucketing + deltas, controller binding/validation, wire contract · done — 519 tests pass, 38 new |
+| T8 | S1, S6 · delegated · Frontend: period types, real change-percentage plumbing, scope-aware KPI labels, i18n `es`/`en` · done |
+| T9 | S5 · delegated · Frontend: `dashboardService` sends both params, store holds both scopes and refetches, hook consumes the response · done |
+| T10 | S1, S3, S4 · delegated · Frontend: wire the header pills to the global scope and the chart tabs to the chart window; remove the hard-coded donut total · done |
+| T11 | S1-S9 · delegated · Frontend tests: store refetch on scope change, service query params, component wiring · done — 198 tests pass, 4 new |
+| T12 | S2-S8 · inline · Seam check: full backend suite, full frontend suite, live end-to-end against the running API proving each period returns distinct, non-zero data · done — verified live |
 
 ## Log
 
@@ -214,3 +221,7 @@ Decisions taken without a further question round, each recorded here so it can b
 - `period` defaults to `month` and `chartPeriod` defaults to `week`, which keeps the pill that is active today (`month`) and the chart that renders today (`week`, the last 7 days on either reading) as the defaults.
 
 Risk: item 1 (migration adds a column to existing tables and rewrites demo rows) and item 3 (`GET /api/dashboard` response semantics change for existing consumers). High risk — an independent verifier runs after the seam check.
+
+### L1 — 2026-11-25 — reconciliación: la tabla de tareas queda solo con lo que falta
+
+**T1-T12 cerradas** → la tabla queda vacía. Back: `2ed0dc3` (T4-T6), `7a0d153` (T2), `87ae18f` (T3b). Front: `erp-mvp` `2d6eae3` (T8-T10), `e4e6c4d` + `762102c` (T11). La observación del L5 sobre el 'vs mes anterior' hardcodeado quedó resuelta en código (`useDashboard.ts:35-36`, `KpiCard.tsx:13-14`); lo que sigue es un fixture viejo (`useDashboard.test.ts:121`).
