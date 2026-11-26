@@ -13,7 +13,7 @@ using Volterp.Domain.Entities;
 using Volterp.Domain.Enums;
 using Volterp.ElectronicInvoicing;
 using Xunit;
-using Volterp.Tests.TestHelpers;
+using Volterp.Tests.Support;
 
 namespace Volterp.Tests.Services;
 
@@ -265,7 +265,7 @@ public class CompanyEmissionModeTests
 
     private async Task<Either<Error, SaleDto>> CompleteSaleAsync(bool expectsSuccess = true)
     {
-        Chart(_unitOfWork);
+        ChartOfAccounts.MockRepository(_unitOfWork);
         var service = new SaleService(_unitOfWork.Object, _issues.Object, _normalDocuments.Object, Stager().Object, Codes().Object, new FixedTimeProvider(Now));
 
         var result = await service.CompleteSaleAsync(SaleId, CompanyId, Guid.CreateVersion7());
@@ -311,27 +311,4 @@ public class CompanyEmissionModeTests
 
     // The completion of a sale posts the entry of the journal: the chart of
     // accounts of the company is part of that path.
-
-
-    // The completion of a sale posts the entry of the journal: the chart of
-    // accounts of the company is part of that path.
-    private static Mock<IAccountRepository> Chart(Mock<IUnitOfWork> unitOfWork)
-    {
-        var accounts = new Mock<IAccountRepository>();
-        accounts.Setup(a => a.GetByCodeAsync(It.IsAny<Guid>(), "1102", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Account("1102"));
-        accounts.Setup(a => a.GetByCodeAsync(It.IsAny<Guid>(), "4011", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Account("4011"));
-        unitOfWork.Setup(u => u.Accounts).Returns(accounts.Object);
-        return accounts;
-    }
-
-    private static Account Account(string code) => new()
-    {
-        Id = Guid.CreateVersion7(),
-        CompanyId = Guid7TestValues.CompanyA,
-        Code = code,
-        IsPostable = true,
-        IsActive = true
-    };
 }

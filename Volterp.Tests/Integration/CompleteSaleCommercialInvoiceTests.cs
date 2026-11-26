@@ -18,6 +18,7 @@ using Volterp.Domain.Enums;
 using Volterp.ElectronicInvoicing;
 using Volterp.Infrastructure.Data;
 using Volterp.Infrastructure.UnitOfWork;
+using Volterp.Tests.Support;
 using Volterp.Tests.TestHelpers;
 using Xunit;
 
@@ -164,8 +165,7 @@ public class CompleteSaleCommercialInvoiceTests
                 EmissionMode = emissionMode
             });
             // The company starts with the default chart, the way the service does when it creates one.
-            foreach (var account in DefaultChart.CreateFor(CompanyId, null))
-                Context.Accounts.Add(account);
+            ChartOfAccounts.Seed(Context, CompanyId);
 
             Context.NormalFiscalSequences.Add(new NormalFiscalSequence
             {
@@ -319,6 +319,9 @@ public class CompleteSaleCommercialInvoiceEndpointTests : IClassFixture<ApiFacto
             To = 50_000_000,
             CurrentSequence = 0
         });
+
+        // The company starts with the default chart, the way the service does when it creates one.
+        ChartOfAccounts.Seed(db, companyId);
 
         var sale = new Sale
         {

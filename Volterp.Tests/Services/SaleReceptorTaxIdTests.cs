@@ -10,6 +10,7 @@ using Volterp.Application.Services;
 using Volterp.Domain.Entities;
 using Volterp.Domain.Enums;
 using Volterp.ElectronicInvoicing;
+using Volterp.Tests.Support;
 using Volterp.Tests.TestHelpers;
 using Xunit;
 
@@ -276,6 +277,10 @@ public class SaleReceptorTaxIdTests
         unitOfWork.Setup(u => u.Clients).Returns(clients.Object);
         unitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
+        // The completion of a sale posts the entry of the journal: the chart of
+        // accounts of the company is part of that path.
+        ChartOfAccounts.MockRepository(unitOfWork);
+
         return (unitOfWork, sales, clients);
     }
 
@@ -340,8 +345,4 @@ public class SaleReceptorTaxIdTests
             .ReturnsAsync("Vent-001");
         return codes;
     }
-
-    // The completion of a sale posts the entry of the journal: the chart of
-    // accounts of the company is part of that path.
-
 }

@@ -16,7 +16,7 @@ using Volterp.ElectronicInvoicing.Abstractions;
 using Volterp.ElectronicInvoicing.Dgii;
 using Volterp.ElectronicInvoicing.Xml;
 using Xunit;
-using Volterp.Tests.TestHelpers;
+using Volterp.Tests.Support;
 
 namespace Volterp.Tests.Services;
 
@@ -278,10 +278,7 @@ public class SaleElectronicInvoiceTests
             _dgii,
             dgiiOptions: new DgiiOptions { Environment = DgiiEnvironment.PreCertification });
 
-        Chart(_unitOfWork);
-        Chart(_unitOfWork);
-        Chart(_unitOfWork);
-        Chart(_unitOfWork);
+        ChartOfAccounts.MockRepository(_unitOfWork);
         return new SaleService(_unitOfWork.Object, invoices, _normalDocuments.Object, Stager().Object, Codes().Object);
     }
 
@@ -380,23 +377,4 @@ public class SaleElectronicInvoiceTests
 
     // The completion of a sale posts the entry of the journal: the chart of
     // accounts of the company is part of that path.
-    private static Mock<IAccountRepository> Chart(Mock<IUnitOfWork> unitOfWork)
-    {
-        var accounts = new Mock<IAccountRepository>();
-        accounts.Setup(a => a.GetByCodeAsync(It.IsAny<Guid>(), "1102", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Account("1102"));
-        accounts.Setup(a => a.GetByCodeAsync(It.IsAny<Guid>(), "4011", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Account("4011"));
-        unitOfWork.Setup(u => u.Accounts).Returns(accounts.Object);
-        return accounts;
-    }
-
-    private static Account Account(string code) => new()
-    {
-        Id = Guid.CreateVersion7(),
-        CompanyId = Guid7TestValues.CompanyA,
-        Code = code,
-        IsPostable = true,
-        IsActive = true
-    };
 }
