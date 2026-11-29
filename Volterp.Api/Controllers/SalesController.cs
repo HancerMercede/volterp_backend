@@ -152,7 +152,7 @@ public class SalesController(IServiceManager serviceManager) : BaseController
         var userId = GetCurrentUserId();
         var result = await serviceManager.Sales.VoidSaleAsync(id, companyId, request, userId, ct);
         return result.Match<ActionResult<SaleDto>>(
-            error => NotFound(new { message = error.Message }),
+            error => NotFound(new ErrorResponse(error.Message)),
             sale => Ok(sale)
         );
     }

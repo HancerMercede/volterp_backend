@@ -116,7 +116,7 @@ public static class ServiceExtensions
                         var required = context.HttpContext.Items[PermissionRequirement.RequiredPermissionItem] as string;
                         var message = required is null
                             ? "Forbidden."
-                            : $"You do not have the permission '{required}'.";
+                            : $"Forbidden. You do not have the permission '{required}'.";
 
                         await context.Response.WriteAsync(
                             JsonSerializer.Serialize(new ErrorResponse(message), jsonOptions));

@@ -1,3 +1,4 @@
+using Volterp.Api.Authorization;
 using Volterp.Application.DTOs.AccountDtos;
 
 namespace Volterp.Api.Controllers;
@@ -34,7 +35,7 @@ public class AccountsController(IServiceManager serviceManager) : BaseController
     }
 
     [HttpPost]
-    [Authorize(Roles = "Admin,SuperAdmin")]
+    [Authorize(Policy = PermissionPolicies.AccountingWrite, Roles = "Admin,SuperAdmin")]
     public async Task<ActionResult<AccountDto>> CreateAccount([FromBody] CreateAccountRequest request,
         CancellationToken ct = default)
     {
@@ -48,7 +49,7 @@ public class AccountsController(IServiceManager serviceManager) : BaseController
     }
 
     [HttpPut("{id}")]
-    [Authorize(Roles = "Admin,SuperAdmin")]
+    [Authorize(Policy = PermissionPolicies.AccountingWrite, Roles = "Admin,SuperAdmin")]
     public async Task<ActionResult<AccountDto>> UpdateAccount(Guid id, [FromBody] UpdateAccountRequest request,
         CancellationToken ct = default)
     {
@@ -62,7 +63,7 @@ public class AccountsController(IServiceManager serviceManager) : BaseController
     }
 
     [HttpDelete("{id}")]
-    [Authorize(Roles = "Admin,SuperAdmin")]
+    [Authorize(Policy = PermissionPolicies.AccountingDelete, Roles = "Admin,SuperAdmin")]
     public async Task<ActionResult> DeleteAccount(Guid id, CancellationToken ct = default)
     {
         var companyId = GetCurrentUserCompanyId();
