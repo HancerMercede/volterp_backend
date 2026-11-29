@@ -140,8 +140,9 @@ public class SaleCancellationIntegrationTests : IClassFixture<ApiFactory>
 
         // The creation of the sale reserves the stock: the completion turns the
         // reservation into a sale, it does not deduct it again.
-        var product = await db.Products.FindAsync(productId);
-        product!.DeductStock(quantity);
+        // Outside a request there is no tenant in the context: the read ignores the filter.
+        var product = await db.Products.IgnoreQueryFilters().FirstAsync(item => item.Id == productId);
+        product.DeductStock(quantity);
 
         db.Sales.Add(sale);
         await db.SaveChangesAsync();

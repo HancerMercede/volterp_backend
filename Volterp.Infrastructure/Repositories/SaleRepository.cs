@@ -45,8 +45,21 @@ public class SaleRepository(VolterpDbContext context) : RepositoryBase<Sale>(con
     public async Task DeleteSaleAsync(Guid id, CancellationToken ct = default)
     {
         var sale = await GetByIdAsync(id, ct);
-        if (sale is not null)
-            await DeleteAsync(sale, ct);
+        if (sale is null)
+            return;
+
+        // The documents of the sale go with it: the database refuses to
+        // delete a sale that still carries one (the foreign key is
+        // restrictive). The service already refused the sale whose document
+        // reached the DGII, so what leaves here was never a trail.
+        var documents = await context.ElectronicInvoices
+            .IgnoreQueryFilters()
+            .Where(document => document.SaleId == id)
+            .ToListAsync(ct);
+
+        context.ElectronicInvoices.RemoveRange(documents);
+
+        await DeleteAsync(sale, ct);
     }
 
     public async Task<bool> ExistsCodeAsync(Guid companyId, string code, Guid? excludeId = null, CancellationToken ct = default)

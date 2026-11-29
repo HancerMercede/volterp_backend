@@ -43,7 +43,7 @@ public class DeleteSaleWithFiscalDocumentTests
 
         var result = await fixture.DeleteAsync();
 
-        result.Should().BeOfType<Either<Error, Unit>.Right>();
+        result.Should().BeOfType<Either<Error, Unit>.Right>($"the answer was: {Describe(result)}");
         (await fixture.SaleCountAsync()).Should().Be(0);
         (await fixture.DocumentCountAsync()).Should().Be(0);
     }
@@ -56,7 +56,7 @@ public class DeleteSaleWithFiscalDocumentTests
 
         var result = await fixture.DeleteAsync();
 
-        result.Should().BeOfType<Either<Error, Unit>.Right>();
+        result.Should().BeOfType<Either<Error, Unit>.Right>($"the answer was: {Describe(result)}");
         (await fixture.SaleCountAsync()).Should().Be(0);
         (await fixture.DocumentCountAsync()).Should().Be(0);
     }
@@ -208,6 +208,8 @@ public class DeleteSaleWithFiscalDocumentTests
         }
     }
 
+    // The completion of a sale posts the entry of the journal: the chart of
+    // accounts of the company is part of that path.
     // The journal and the code generator are collaborators of the service:
     // the tests that do not care about them get a stub that answers.
     private static Mock<IJournalEntryStagerService> Stager()
@@ -236,7 +238,6 @@ public class DeleteSaleWithFiscalDocumentTests
         return codes;
     }
 
-    // The completion of a sale posts the entry of the journal: the chart of
-    // accounts of the company is part of that path.
-
+    private static string Describe(Either<Error, Unit> result)
+        => result.Match(error => $"Left: {error.Message}", _ => "Right");
 }
