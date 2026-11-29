@@ -164,6 +164,19 @@ A closed period accepts no new entries; the closing entry moves the result into 
 
 **Acceptance:** voiding a completed sale reverses its entry, returns its items to the inventory, marks it `Voided` with the reason and the actor, and writes all three in one commit; voiding a pending sale is refused and points at `DELETE`; voiding an already voided sale is refused; voiding without a reason is refused; a void whose reversal cannot be staged writes nothing; a void whose sale carries a product that no longer exists writes nothing; `DELETE /api/sales/{id}` on a pending sale behaves exactly as before; `POST /api/journal-entries/{id}/reverse` behaves exactly as before.
 
+### S9 — "centros de costo"
+
+> verbatim (from S1): `"Contabilidad general: catálogo de cuentas, asientos automáticos desde los demás módulos, cierres, balance, estado de resultados, centros de costo."`
+
+- A cost centre belongs to the company (`ITenantScoped`) and carries `Code` (the accountant's own identifier, like the account code — never a generated sequence), `Name`, `IsActive` and `Notes`. `UNIQUE (CompanyId, Code)`.
+- `JournalLine.CostCenterId` is **optional**: a line may carry a cost centre or none. It gets its own forward migration (T2 left it out on purpose).
+- The rule: a line that carries a cost centre needs one that exists in the company and is active — a closed cost centre rejects new postings and keeps its history, exactly like an account that is deactivated.
+- The reversal inherits the original's validity: a correction is not a posting, so it goes through even if the cost centre was closed afterwards (the rule T2r set for the accounts).
+- The validation lives next to the one that already validates the accounts of the line: the seam (`JournalEntryStagerService.ValidateAsync`).
+- API: CRUD under `api/cost-centers`.
+
+**Acceptance:** create/update/list a cost centre; a duplicate code inside a company is rejected and the same code in another company is accepted; a line that carries a cost centre of another company is rejected; a line that carries a closed cost centre is rejected; a cost centre that has journal lines cannot be deleted but can be deactivated; the reversal of an entry whose cost centre was closed afterwards still succeeds.
+
 ## Quality gates — definition of done for this feature
 
 - [ ] Every spec above has at least one test that goes through the public interface.
@@ -189,7 +202,7 @@ A closed period accepts no new entries; the closing entry moves the result into 
 | T2r | S1, S2 | inline (parent) — the unit is ~150 authored lines and no writer reason fires (no parallelism, no context backstop) | Chart integrity and the reversal path: an account referenced by a journal line cannot be made **non-postable**; deactivating it is allowed and its history stays; a reversal inherits the original's validity; the dead `FindAccountErrorAsync` is deleted | done — `c34e722`: the guard, one new message, the dead method deleted; 6 new tests; 692→698 green; 6 mutations; a 38-cell differential with 4 differing lines; independent verifier with 0 blockers |
 | T5 | S6 | delegated (`gentle-ai-worker`) | Cierres: closed periods, closing entry to equity, reopen by admin, tests | pending — the brief is written (the unit below); it goes to a delegated writer once T12 lands, because both touch the journal wiring |
 | T6 | S7 | delegated (`gentle-ai-worker`) | Commercial pass: concurrency, money rounding rule, indexes, README/API docs, full suite + Postgres verification | done — the README/API docs are updated (the API table pointed at a route that does not exist and said nothing about the chart, the journal or the reports); the observability item of S7 is **not exclusive to this feature** (the store is cross-cutting) and it is **deferred to the infrastructure track**: the store is an in-memory ring buffer and without a sink it does not survive a restart |
-| T7 | S7 | delegated (`gentle-ai-worker`) | Centros de costo (`CostCenterId` on journal lines) | pending — no brief yet (no entity, no rules, no acceptance); the brief is written before the unit is delegated |
+| T7 | S7 | delegated (`gentle-ai-worker`) | Centros de costo (`CostCenterId` on journal lines) | pending — the brief is written (the unit below, S9); it goes to a delegated writer after T5, because both touch the journal wiring |
 | T8 | — | to be decided | Retire the legacy `AccountingTransaction` once the journal is in place — it is not double entry | pending — it breaks the front and needs its own go-ahead |
 | T9 | S3, S8 | delegated (`gentle-ai-worker`) | The void of a completed sale: `PUT /api/sales/{id}/void` reverses the posted entry, returns the items to the inventory and marks the sale `Voided` — all three in one commit. New endpoint; `DELETE /api/sales/{id}` keeps its contract for a pending sale | done — `8b50b8b`: 23 tests nuevos; 701→724; migración `20261110230930_AddSaleVoidFields`; verificador independiente **sin blockers**; la revisión nativa fue **declinea por el dueño** para este candidato |
 | T10 | S3 | delegated (`gentle-ai-worker`) | The chart of accounts in the fixtures that complete a sale: one shared test helper instead of three copies, `2102` (ITBIS) included, and the accounts seeded in the integration fixtures that complete a sale | done — `08dd907` (18 reds to green; the shared helper is `Volterp.Tests/Support/ChartOfAccounts.cs`) |
