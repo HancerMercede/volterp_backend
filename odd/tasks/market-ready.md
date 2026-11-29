@@ -61,7 +61,7 @@ Quality bar: a company that pays gets a URL that answers, a database nobody can 
 
 | ID | Specs | Route | Description | Status |
 |----|-------|-------|-------------|--------|
-| T1 | S1, S2 | delegated (`gentle-ai-worker`) | The instance: `Dockerfile` (multi-stage), `docker-compose.yml` (API + PostgreSQL with a volume and a health check), the migrations out of the boot path, `appsettings.Production.json`, the secrets moved to the environment, `.env.example`, and the documentation of how to raise it | pending |
+| T1 | S1, S2 | delegated (`gentle-ai-worker`) | The instance: `Dockerfile` (multi-stage), `docker-compose.yml` (API + PostgreSQL with a volume and a health check), the migrations out of the boot path, `appsettings.Production.json`, the secrets moved to the environment, `.env.example`, and the documentation of how to raise it | done — `55e4aa8` (the image builds without the SDK inside, the compose raises the API and its database healthy, `/health` answers with the check of the API and the check of the database, the instance refuses to start without a secret and says which one is missing, the local development reads the secrets from user secrets, and the schema is applied once when the instance is set up; the suite: 1368 green) |
 | T2 | S3 | delegated (`gentle-ai-worker`) | The CI: a GitHub Actions workflow that builds the solution and runs the suite with the PostgreSQL service the Postgres tests need | pending |
 | T3 | S4 | delegated (`gentle-ai-worker`) | The seven endpoints the front calls and the API does not have, with the contract of `erp-mvp/odd/tasks/auth-invitation-flow.md` (T8) | pending |
 | T4 | S5 | to be decided | The RFCE path (T29c) and the polling of the state (T16): the fiscal core, not the market | pending |
@@ -78,3 +78,13 @@ L1 (2026-11-29, verbatim): *"necesitamos salir al mercado con algo"* · *"ya hay
 
 - The accounting module is delivered and the suite is green (1361). What is left for the market is not another feature: it is an instance, secrets that are not in the repository, a pipeline, and the endpoints the front already calls.
 - The order is T1 (the instance and the secrets), T2 (the CI), T3 (the seven endpoints) — and the fiscal core (T4, T5) after, because it is the part that needs the DGII itself.
+
+L2 (2026-11-29): T1 closed; the session ends here.
+
+**T1 (the instance and the secrets)** — `55e4aa8`: a multi-stage `Dockerfile` that builds the solution and ships the runtime without the SDK, a `docker-compose.yml` that raises the API and its PostgreSQL with a volume that survives and a health check on the endpoint that already exists, the secrets out of the repository (the JWT key, the password of the database and the encryption master key come from the environment; the instance refuses to start without them and says which one is missing), `appsettings.Production.json`, the local development through user secrets, and the schema applied once when the instance is set up.
+
+**What was measured**: the image builds (258 MB, no SDK inside), the compose raises both containers healthy, `/health` answers with the check of the API and of the database, without the JWT key the container exits with the message that names the secret, the local run still works, and the suite is **1368 green**. The schema was applied to the database of the compose (28 tables) and the development database carries the 32 migrations.
+
+**The name of the example**: the platform blocks every path that starts with `.env`, so the example of the variables is `docker-compose.env.example` and the real `.env` is written by the owner (it carries the secrets and an agent must not write it).
+
+**What is next**: T2 (the pipeline) and T3 (the seven endpoints the front calls and the API does not have).
