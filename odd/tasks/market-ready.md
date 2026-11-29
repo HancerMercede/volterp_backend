@@ -1,0 +1,80 @@
+# Market ready — the instance, the secrets, the CI and the gaps of the front
+
+The accounting module is delivered. What is missing to rent this system to a company is not another feature: it is an instance that starts with one command, secrets that are not in the repository, a pipeline that proves every change, and the endpoints the front already calls and the API does not have.
+
+Branch: `feature/accounting-integration` (the accounting is already committed there) · the work of this feature continues on the branch that carries it.
+Test runner: `dotnet test Volterp.Tests/Volterp.Tests.csproj` (the suite is 1361 green today) · the front: `npx vitest run --pool=threads` in `D:/source/my_projects/erp-mvp`.
+Quality bar: a company that pays gets a URL that answers, a database nobody can read from the repository, and a change that never reaches production without the suite in green.
+
+## Specs
+
+### S1 — "que el sistema se levante con un comando"
+
+> verbatim: *"necesitamos salir al mercado con algo"* · *"ya hay que salir al mercado con algo"*
+
+- A `Dockerfile` that builds the solution and runs the API on the ASP.NET runtime (multi-stage: the SDK builds, the runtime ships). The image does not carry the SDK.
+- A `docker-compose.yml` that raises the API and its PostgreSQL with a volume that survives the container, and a health check that uses the `/health` endpoint that already exists.
+- The migrations are **not** applied by the container on every start: the schema is applied once, by hand, when the instance is set up (today `Program.cs` applies them at boot, and a container that restarts must not touch the data).
+- The DGII simulator (`Volterp.DgiiSimulator`) is a development tool: it does not go into the compose of an instance.
+
+### S2 — "nada de secretos en el repositorio"
+
+> verbatim: *"nada se pasa a development sin la debida autorizacion mia entiendes"*
+
+- `Volterp.Api/appsettings.json` keeps **no secret**: the JWT key, the database password and the encryption master key come from the environment (or from user secrets in development).
+- `Volterp.Api/appsettings.Production.json` carries the shape of a production instance, with the values that are not secret and the names of the environment variables that carry the rest.
+- A `.env.example` says which variables exist. The real `.env` is not in the repository (it is in `.gitignore`).
+- The encryption master key of the certificates of the DGII is the one that cannot be rotated without consequences: it is read from the environment and its absence stops the application with a message that says what is missing.
+
+### S3 — "que cada cambio se pruebe solo"
+
+> verbatim: *"que el sistema se pueda levantar en un servidor con un comando"*
+
+- A GitHub Actions workflow that builds the solution and runs the whole suite, with the PostgreSQL service the Postgres tests need (`PostgresFact`).
+- The workflow fails the build when the suite fails. It does not deploy: the deployment stays a decision of the owner.
+
+### S4 — "los 7 endpoints que el front llama y el back no tiene"
+
+> verbatim: *"el front llama 7 endpoints que el back NO tiene → 404 en 4 pantallas públicas"*
+
+- `POST /api/auth/forgot-password`, `POST /api/auth/reset-password`, `POST /api/auth/activate-account`, `GET /api/auth/link-status`, `POST /api/users/invite`, `POST /api/users/{id}/invite`, `POST /api/users/{id}/reset-password`.
+- The contract is already written in the front's plan (`erp-mvp/odd/tasks/auth-invitation-flow.md`, T8): the modal asks for a password and the role travels in plural.
+- The rule: a screen of the product never answers 404 because the API does not have the endpoint. Either the endpoint exists or the screen does not offer the action.
+
+### S5 — "el camino propio del RFCE y el estado del comprobante"
+
+> verbatim: *"falta el camino propio del RFCE (T29c: hoy el E32 < RD$250,000 va por el e-CF y su timbre no resuelve), falta webhooks/polling de estado (T16), y todo el reporting 606/607/608 a la OFV (RD2-RD7, 6 tareas)"*
+
+- The RFCE has its own path: the receipt that today goes through the e-CF and whose stamp does not resolve stops resolving like that.
+- The state of a sent document is followed by polling or webhook, not by the user refreshing.
+- The reports 606, 607 and 608 reach the OFV in the format the OFV accepts.
+
+### S6 — "nada de temporales tirados"
+
+> verbatim: *"porque veo que se estan creando un monton de archivos temp y se quedan ahi"*
+
+- The working tree of a session that ends is clean: what is not committed is a unit in progress, and it says so.
+- The scratch of a worker lives inside the project (in a directory that git ignores) or is deleted when it is done.
+- The rule of the house: **nothing is implemented without reading the rules** (`NET-API-SKELETON-TEMPLATE.md`, the plan of the feature and the memories of the topic) — the owner does not repeat it.
+
+## Tasks
+
+| ID | Specs | Route | Description | Status |
+|----|-------|-------|-------------|--------|
+| T1 | S1, S2 | delegated (`gentle-ai-worker`) | The instance: `Dockerfile` (multi-stage), `docker-compose.yml` (API + PostgreSQL with a volume and a health check), the migrations out of the boot path, `appsettings.Production.json`, the secrets moved to the environment, `.env.example`, and the documentation of how to raise it | pending |
+| T2 | S3 | delegated (`gentle-ai-worker`) | The CI: a GitHub Actions workflow that builds the solution and runs the suite with the PostgreSQL service the Postgres tests need | pending |
+| T3 | S4 | delegated (`gentle-ai-worker`) | The seven endpoints the front calls and the API does not have, with the contract of `erp-mvp/odd/tasks/auth-invitation-flow.md` (T8) | pending |
+| T4 | S5 | to be decided | The RFCE path (T29c) and the polling of the state (T16): the fiscal core, not the market | pending |
+| T5 | S5 | to be decided | The reports 606/607/608 to the OFV (RD2-RD7): what the client files | pending |
+
+## Open decisions of the owner
+
+- **TLS**: the container answers HTTP and a reverse proxy in front of it terminates TLS (the common shape), or the API terminates TLS itself. The first is the recommendation: the certificate lives in the proxy and the application stays simple.
+- **The secrets in development**: the local instance reads them from user secrets (`dotnet user-secrets`), so the owner does not have to export variables by hand every day.
+
+## Log
+
+L1 (2026-11-29, verbatim): *"necesitamos salir al mercado con algo"* · *"ya hay que salir al mercado con algo"* · *"mira debemos ubicarnos y tomar un punto de partida limpio no podemos enredarnos"* · *"porque veo que se estan creando un monton de archivos temp y se quedan ahi"* · *"Ok pues sino aporta nada para que implementarla"*.
+
+- The accounting module is delivered and the suite is green (1361). What is left for the market is not another feature: it is an instance, secrets that are not in the repository, a pipeline, and the endpoints the front already calls.
+- The order is T1 (the instance and the secrets), T2 (the CI), T3 (the seven endpoints) — and the fiscal core (T4, T5) after, because it is the part that needs the DGII itself.
