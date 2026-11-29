@@ -51,6 +51,8 @@ public static class Constants
     public const string AccountingPeriodRangeRequiredMessage = "The period needs the dates it covers: from and to are required.";
     public const string AccountingPeriodRangeInvalidMessage = "The period must start before it ends.";
     public const string AccountingPeriodAlreadyExistsMessage = "The period already exists for this company.";
+    public const string AccountingPeriodOverlapsMessage =
+        "The period overlaps the period from {0} to {1}. The periods of a company cannot share a day.";
     public const string AccountingPeriodAlreadyClosedMessage = "The period is already closed.";
     public const string AccountingPeriodNotClosedMessage = "The period is open; there is nothing to reopen.";
     public const string AccountingPeriodClosingEntryNotFoundMessage = "The period has no closing entry to reverse.";

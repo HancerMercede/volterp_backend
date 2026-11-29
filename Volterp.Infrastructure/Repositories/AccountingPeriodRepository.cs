@@ -31,6 +31,13 @@ public class AccountingPeriodRepository(VolterpDbContext context) :
                  && p.From <= date
                  && p.To >= date, ct);
 
+    /// <summary>The periods of a company that share a day with this window.</summary>
+    public async Task<IReadOnlyList<AccountingPeriod>> GetOverlappingPeriodsAsync(Guid companyId, DateOnly from,
+        DateOnly to, CancellationToken ct = default)
+        => await context.AccountingPeriods
+            .Where(p => p.CompanyId == companyId && p.From <= to && from <= p.To)
+            .ToListAsync(ct);
+
     public async Task<AccountingPeriod> AddPeriodAsync(AccountingPeriod period, CancellationToken ct = default)
     {
         await AddAsync(period, ct);

@@ -18,6 +18,10 @@ public interface IAccountingPeriodRepository
     /// <summary>Whether a date falls inside a closed period of the company.</summary>
     Task<bool> IsDateInClosedPeriodAsync(Guid companyId, DateOnly date, CancellationToken ct = default);
 
+    /// <summary>The periods of a company that share a day with this window.</summary>
+    Task<IReadOnlyList<AccountingPeriod>> GetOverlappingPeriodsAsync(Guid companyId, DateOnly from, DateOnly to,
+        CancellationToken ct = default);
+
     Task<AccountingPeriod> AddPeriodAsync(AccountingPeriod period, CancellationToken ct = default);
     Task UpdatePeriodAsync(AccountingPeriod period, CancellationToken ct = default);
 }

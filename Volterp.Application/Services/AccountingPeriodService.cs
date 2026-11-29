@@ -55,6 +55,12 @@ public class AccountingPeriodService(IUnitOfWork unitOfWork, IJournalEntryStager
                 // The window of a period is unique per company.
                 ? Either<Error, AccountingPeriod>.ToLeft(new Error(Constants.AccountingPeriodAlreadyExistsMessage))
                 : Either<Error, AccountingPeriod>.ToRight(period))
+            .FlatMap(async period => await unitOfWork.AccountingPeriods
+                    .GetOverlappingPeriodsAsync(companyId, period.From, period.To, ct) is { Count: > 0 } overlapping
+                // The periods of a company partition the timeline: two of them cannot share a day.
+                ? Either<Error, AccountingPeriod>.ToLeft(new Error(string.Format(
+                    Constants.AccountingPeriodOverlapsMessage, overlapping[0].From, overlapping[0].To)))
+                : Either<Error, AccountingPeriod>.ToRight(period))
             .FlatMap(async period =>
             {
                 await unitOfWork.AccountingPeriods.AddPeriodAsync(period, ct);

@@ -70,6 +70,10 @@ public class AccountingPeriodServiceTests
         mockPeriods
             .Setup(p => p.AddPeriodAsync(It.IsAny<AccountingPeriod>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((AccountingPeriod added, CancellationToken _) => added);
+        mockPeriods
+            .Setup(p => p.GetOverlappingPeriodsAsync(It.IsAny<Guid>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<AccountingPeriod>());
 
         mockAccounts
             .Setup(a => a.GetByCodeAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
@@ -528,6 +532,53 @@ public class AccountingPeriodServiceTests
         result.Should().BeOfType<Either<Error, AccountingPeriodDto>.Left>();
         ((Either<Error, AccountingPeriodDto>.Left)result).Value.Message
             .Should().Be(Constants.AccountingPeriodRangeInvalidMessage);
+        mockPeriods.Verify(
+            p => p.AddPeriodAsync(It.IsAny<AccountingPeriod>(), It.IsAny<CancellationToken>()), Times.Never);
+        mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CloseAsync_OfAPeriodWithALoss_DebitsTheEquity()
+    {
+        // ARRANGE
+        var period = Period();
+        var (mockUnitOfWork, _, _, _, _, mockStager) = BuildUnitOfWork(period,
+            ExpenseMovement(400m));
+        var service = new AccountingPeriodService(mockUnitOfWork.Object, mockStager.Object);
+
+        // ACT
+        var result = await service.CloseAsync(PeriodId, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, AccountingPeriodDto>.Right>();
+
+        var request = StagedRequest(mockStager);
+        request.Lines.Single(l => l.AccountId == ExpenseAccountId).Credit.Should().Be(400m);
+        request.Lines.Single(l => l.AccountId == EquityAccountId).Debit.Should().Be(400m,
+            "a loss takes the equity down.");
+        request.Lines.Single(l => l.AccountId == EquityAccountId).Credit.Should().Be(0m);
+        request.Lines.Sum(l => l.Debit).Should().Be(request.Lines.Sum(l => l.Credit), "the closing entry balances.");
+    }
+
+    [Fact]
+    public async Task CreateAsync_WithAnOverlappingPeriod_RefusesAndWritesNothing()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, mockPeriods, _, _, _, _) = BuildUnitOfWork();
+        mockPeriods
+            .Setup(p => p.GetOverlappingPeriodsAsync(It.IsAny<Guid>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[] { Period() });
+        var service = new AccountingPeriodService(mockUnitOfWork.Object, Mock.Of<IJournalEntryStagerService>());
+
+        // ACT
+        var result = await service.CreateAsync(new CreateAccountingPeriodRequest(From, To),
+            Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, AccountingPeriodDto>.Left>();
+        ((Either<Error, AccountingPeriodDto>.Left)result).Value.Message
+            .Should().Be(string.Format(Constants.AccountingPeriodOverlapsMessage, From, To));
         mockPeriods.Verify(
             p => p.AddPeriodAsync(It.IsAny<AccountingPeriod>(), It.IsAny<CancellationToken>()), Times.Never);
         mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
