@@ -56,7 +56,7 @@ public class PurchasesController(IServiceManager serviceManager) : BaseControlle
     }
 
     [HttpDelete("{id}")]
-    [Authorize(Roles = "Admin,SuperAdmin")]
+    [Authorize(Roles = "SuperAdmin")]
     public async Task<ActionResult> DeletePurchase(Guid id, CancellationToken ct = default)
     {
         var companyId = GetCurrentUserCompanyId();

@@ -85,6 +85,40 @@ public class AuthorizationContractTests : IClassFixture<ApiFactory>
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
+    [Theory]
+    [InlineData("/api/employees")]
+    [InlineData("/api/suppliers")]
+    [InlineData("/api/purchases")]
+    [InlineData("/api/accountingtransactions")]
+    public async Task Delete_WithAdmin_IsForbidden_WhenTheDeleteIsOfTheOwner(string route)
+    {
+        // ARRANGE
+        SetAuth("Admin");
+
+        // ACT
+        var response = await _client.DeleteAsync($"{route}/{Guid.NewGuid()}");
+
+        // ASSERT — the attribute is the highest bar: the matrix sets the floor, the attribute raises it.
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Theory]
+    [InlineData("/api/employees")]
+    [InlineData("/api/suppliers")]
+    [InlineData("/api/purchases")]
+    [InlineData("/api/accountingtransactions")]
+    public async Task Delete_WithSuperAdmin_IsAuthorized(string route)
+    {
+        // ARRANGE
+        SetAuth("SuperAdmin");
+
+        // ACT
+        var response = await _client.DeleteAsync($"{route}/{Guid.NewGuid()}");
+
+        // ASSERT — the row does not exist, but the role passed the authorization.
+        response.StatusCode.Should().NotBe(HttpStatusCode.Forbidden, "the SuperAdmin owns the destructive deletes.");
+    }
+
     [Fact]
     public async Task WithoutAToken_TheResponseExplainsThatTheSessionIsNotValid()
     {
