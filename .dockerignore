@@ -1,0 +1,18 @@
+# The build of the image needs the sources and nothing else.
+.git
+.github
+**/bin
+**/obj
+.vs
+.idea
+.engram
+.atl
+Microsoft
+openspec
+docs
+certificado
+test.txt
+*.pdf
+*.html
+*.user
+.env

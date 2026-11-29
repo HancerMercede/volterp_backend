@@ -13,11 +13,24 @@ namespace Volterp.Tests.Integration;
 
 public sealed class ApiFactory : WebApplicationFactory<ApiAssemblyMarker>
 {
+    // The host of the tests reads its secrets from the environment, the same
+    // way the instance does: the suite brings its own values and never touches
+    // the ones of the machine.
+    private static readonly (string Name, string Value)[] TestSecrets =
+    [
+        ("Jwt__Key", "signing-key-of-the-test-suite-with-more-than-32-characters"),
+        ("ConnectionStrings__DefaultConnection", "Host=localhost;Database=volterp;Username=volterp;Password=tests;Port=5432"),
+        ("Encryption__MasterKey", "Vm9sdGVycERldk1hc3RlcktleV8yMDI2XzMyYnl0ZXM=")
+    ];
+
     private readonly SqliteConnection _connection;
     private readonly Action<IServiceCollection>? _configureServices;
 
     public ApiFactory()
     {
+        foreach (var (name, value) in TestSecrets)
+            Environment.SetEnvironmentVariable(name, value);
+
         _connection = new SqliteConnection("DataSource=:memory:");
         _connection.Open();
     }

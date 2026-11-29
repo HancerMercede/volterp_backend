@@ -2,7 +2,6 @@ using Serilog;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Server.Kestrel.Https;
-using Microsoft.EntityFrameworkCore;
 using Volterp.Api.Authentication;
 using Volterp.Api.Authorization;
 using Volterp.Api.Configuration;
@@ -19,6 +18,10 @@ var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(options =>
     options.ConfigureHttpsDefaults(https =>
         https.ClientCertificateMode = ClientCertificateMode.AllowCertificate));
+
+// The instance does not start without its secrets, and the message says which
+// one is missing.
+ServiceExtensions.ValidateRequiredSecrets(builder.Configuration);
 
 var jwtSettings = new JwtSettings
 {
@@ -80,13 +83,6 @@ Log.Logger = new LoggerConfiguration()
 builder.Host.UseSerilog();
 
 var app = builder.Build();
-
-using (var scope = app.Services.CreateScope())
-{
-    var db = scope.ServiceProvider.GetRequiredService<VolterpDbContext>();
-    if (!app.Environment.IsEnvironment("Testing"))
-        db.Database.Migrate();
-}
 
 app.ConfigureExceptionMiddleWare(app.Logger);
 app.UseForwardedHeaders();

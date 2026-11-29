@@ -32,6 +32,9 @@ Release/
 # La carpeta local del certificado y su password: nada de eso entra al repo
 certificado/
 
+# Los secretos de la instancia: el .env.example vive en el repo, el .env no
+.env
+
 # El log de la corrida del circuito contra la DGII: es de la corrida, no del repo
 t48-certificado.log
 

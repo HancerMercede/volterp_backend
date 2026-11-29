@@ -75,6 +75,7 @@ Unit tests covering the critical application services:
 
 - .NET 10 SDK
 - PostgreSQL 16+
+- Docker (only for the instance)
 
 ### Setup
 
@@ -84,19 +85,58 @@ Unit tests covering the critical application services:
    cd volterp_backend
    ```
 
-2. Configure the database and JWT settings in `Volterp.Api/appsettings.json`. The file is already present in the repo with development defaults — override via environment variables or user secrets for production.
-
-   `Encryption:MasterKey` is the 256-bit base64 key that encrypts the issuer credentials at rest. It is **not** rotatable in place: changing it makes every stored credential unreadable. Generate a production one with `openssl rand -base64 32` and inject it as `Encryption__MasterKey`.
-
-3. Apply migrations (they run automatically on startup, or manually):
+2. Put the local secrets in the **user secrets** of the API project: the repository carries none, and the API refuses to start without them.
    ```bash
-   dotnet ef database update
+   dotnet user-secrets init --project Volterp.Api
+   dotnet user-secrets set "Jwt:Key" "<at least 32 characters>" --project Volterp.Api
+   dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Database=volterp;Username=volterp;Password=temppassword123;Port=5432" --project Volterp.Api
+   dotnet user-secrets set "Encryption:MasterKey" "<base64 of 32 bytes>" --project Volterp.Api
+   ```
+
+   `Encryption:MasterKey` is the 256-bit base64 key that encrypts the issuer credentials at rest. It is **not** rotatable in place: changing it makes every stored credential unreadable. Generate a production one with `openssl rand -base64 32`.
+
+3. Apply the migrations (the API does not touch the schema when it starts):
+   ```bash
+   dotnet ef database update --project Volterp.Infrastructure --startup-project Volterp.Api
    ```
 
 4. Run the API:
    ```bash
    dotnet run --project Volterp.Api
    ```
+
+### The instance (Docker)
+
+The image is built in two stages: the SDK builds the API and the ASP.NET runtime ships it (the image does not carry the compiler). The instance is raised with one command:
+
+```bash
+cp docker-compose.env.example .env      # and fill the three secrets
+docker compose up -d --build
+```
+
+The API answers on `http://localhost:8080` and its health on `http://localhost:8080/health`. The database lives in the volume `postgres-data`, which survives the container, and it is published on `5433` (the machine of the developer already has a PostgreSQL on `5432`).
+
+The schema is applied **once**, when the instance is set up — the container does not migrate on every start, so a restart never touches the data:
+
+```bash
+VOLTERP_CONNECTION_STRING="Host=localhost;Port=5433;Database=volterp;Username=volterp;Password=<the password of .env>" \
+  dotnet ef database update --project Volterp.Infrastructure --startup-project Volterp.Api
+```
+
+The API refuses to start without its secrets, and it says which one is missing:
+
+```
+The instance cannot start without these secrets: Jwt:Key (environment variable Jwt__Key).
+```
+
+The variables of the instance are in `docker-compose.env.example` (the real `.env` is not in the repository):
+
+| Variable | What it is |
+|---|---|
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | the database of the instance |
+| `POSTGRES_PORT`, `API_PORT` | the ports where the database and the API answer |
+| `Jwt__Key` | the signing key of the JWT (at least 32 characters) |
+| `Encryption__MasterKey` | the master key of the certificates (`openssl rand -base64 32`) |
 
 ### Running Tests
 

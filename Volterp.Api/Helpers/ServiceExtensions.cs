@@ -41,6 +41,8 @@ public static class ServiceExtensions
     // the one that reads the header and decides who is calling.
     private const string JwtBearerSchemeName = "JwtBearer";
 
+    private const int MinimumJwtKeyLength = 32;
+
     public static void ConfigureDbContext(IServiceCollection services, DatabaseSettings settings)
         => services.AddDbContext<VolterpDbContext>(options =>
             options.UseNpgsql(settings.DefaultConnection));
@@ -349,6 +351,32 @@ public static class ServiceExtensions
                 c.IncludeXmlComments(xmlPath);
         });
     }
+
+    // The secrets of the instance: the JWT key, the connection string and the
+    // master key of the certificates. The application does not start without
+    // them, and the message says which one is missing.
+    public static void ValidateRequiredSecrets(IConfiguration configuration)
+    {
+        var missing = new List<string>();
+
+        if (string.IsNullOrWhiteSpace(configuration["Jwt:Key"]))
+            missing.Add(Requirement("Jwt:Key"));
+        if (string.IsNullOrWhiteSpace(configuration.GetConnectionString("DefaultConnection")))
+            missing.Add(Requirement("ConnectionStrings:DefaultConnection"));
+        if (string.IsNullOrWhiteSpace(configuration["Encryption:MasterKey"]))
+            missing.Add(Requirement("Encryption:MasterKey"));
+
+        if (missing.Count > 0)
+            throw new InvalidOperationException(
+                "The instance cannot start without these secrets: " + string.Join(", ", missing) + ".");
+
+        if (configuration["Jwt:Key"]!.Length < MinimumJwtKeyLength)
+            throw new InvalidOperationException(
+                $"Jwt:Key must be at least {MinimumJwtKeyLength} characters long ({Requirement("Jwt:Key")}).");
+    }
+
+    private static string Requirement(string key)
+        => $"{key} (environment variable {key.Replace(":", "__")})";
 
     private static async ValueTask OnRejectedAsync(OnRejectedContext context, CancellationToken cancellationToken)
     {
