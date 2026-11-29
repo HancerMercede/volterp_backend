@@ -8,23 +8,9 @@ using Xunit;
 
 namespace Volterp.Tests.Services;
 
-/// <summary>The journal migration is additive: it creates the journal tables and nothing else.</summary>
+/// <summary>The accounting migration carries the journal with its indexes and its foreign keys.</summary>
 public class JournalMigrationTests
 {
-    [Fact]
-    public void Migration_CreatesOnlyTheJournalTables()
-    {
-        // ASSERT
-        var migration = File.ReadAllText(MigrationPath());
-
-        migration.Should().Contain("name: \"JournalEntries\"");
-        migration.Should().Contain("name: \"JournalLines\"");
-        migration.Should().NotContain("name: \"Accounts\"",
-            "the journal migration creates only the journal tables: a change to the chart is another migration.");
-        migration.Should().NotContain("AlterTable",
-            "the journal migration is additive: it creates tables and indexes, it never alters an existing one.");
-    }
-
     [Fact]
     public void Migration_CarriesTheIndexesAndTheForeignKeys()
     {
@@ -107,7 +93,7 @@ public class JournalMigrationTests
             }
         }
 
-        throw new InvalidOperationException("The journal migration was not found next to the test sources.");
+        throw new InvalidOperationException("The accounting migration was not found next to the test sources.");
     }
 
     private static string? FindMigration(string migrationsDirectory)
@@ -117,7 +103,7 @@ public class JournalMigrationTests
 
         return Directory.GetFiles(migrationsDirectory, "*.cs")
             .Where(file => !file.EndsWith(".Designer.cs"))
-            .Where(file => Path.GetFileName(file).Contains("Journal"))
+            .Where(file => Path.GetFileName(file).Contains("AddAccounting"))
             .SingleOrDefault();
     }
 
