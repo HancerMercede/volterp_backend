@@ -4,8 +4,11 @@ Volterp needs an accounting core before it can sell CxC, CxP, inventory costing 
 
 Branch: `feature/accounting`, cut from `feature/electronic-invoicing` @ `19139ea` (the tip of the real work: it carries the friendly-ids codes, the `BusinessDate` column and the tenant filter that `development` lacks).
 Delivery strategy: `ask-on-risk` (default). Forecast ≈ 1,100 authored lines for T1–T6, above the ~400-line slice guidance; the chain strategy is decided at the first push, which the owner has blocked (L6).
+Slice boundary (2026-11-25, integration round): the integration branch `feature/accounting-integration` carries **14,846 authored changed lines in 51 commits** since `origin/development` — far past the ~400-line slice. The delivery of this branch is therefore **not** a single reviewable unit: it goes to the owner as **chained slices** (the merge of the module, then the fixes of the integration round), and the push, the pull request and the merge stay the owner's decisions. Each slice of the integration round below is its own work-unit commit.
 Test runner: `dotnet test Volterp.Tests` (unit + integration). Integration tests run on SQLite in-memory (`ApiFactory`), so **every migration is additionally applied and verified against the local PostgreSQL** — SQLite never runs the migrations.
 Quality bar: commercial. Every spec has a test, every migration is forward-only and Postgres-verified, no silent behaviour change, no tenant leak, no floating-point money, posted entries immutable.
+
+**Current state (2026-11-29, end of session):** branch `feature/accounting-integration` (base `origin/development` = `4023d51`), **~52 commits ahead of `origin/development`, not pushed** — the push, the pull request and the merge are the owner's decisions, and **nothing goes to `development` without his explicit authorization**. Suite: **1329 green / 3 red / 1332** (the three reds are T12's). Closed this round: `8bcd3ee` (T13), `ad12866` (the four deletes the merge relaxed), `ebcada4` (T11). Open: **T12** (the three migrations, in progress), then T6, T5, T7; **T8 stays out** (it breaks the front's transactions panel). The rule of the round: **`development` is the reference for everything it already had** — the branch only brings what `development` does not have.
 
 ## Quick path
 
@@ -182,11 +185,15 @@ A closed period accepts no new entries; the closing entry moves the result into 
 | T4b | S5 | delegated (`gentle-ai-worker`) | Estado de resultados: `GET api/accounting-reports/income-statement` — income and expense accounts of the same period, net result, tenant-scoped, tests | done — `6cb781d`; 13 tests nuevos; 685/685 verde; verificador independiente sin blockers (advisory A4: el query del ingreso duplica el del balance y puede divergir) |
 | T3r | S3 | delegated (`gentle-ai-worker`) | Corrección del blocker del verificador de T3: el asiento de una venta editada contradice el movimiento de stock | done — `05f3e09`: carga tracked + root-only `Modified`; R1-R3 verdes; 698→701; verificador independiente **sin blockers**. **El load tracked es la parte load-bearing**: con la carga tracked, `Set().Update` y un `UpdateSaleAsync` no-op dan el mismo resultado persistido, así que la tabla de mutaciones del brief (`:924-933`) sobredimensiona M1 y M3 |
 | T2r | S1, S2 | inline (parent) — the unit is ~150 authored lines and no writer reason fires (no parallelism, no context backstop) | Chart integrity and the reversal path: an account referenced by a journal line cannot be made **non-postable**; deactivating it is allowed and its history stays; a reversal inherits the original's validity; the dead `FindAccountErrorAsync` is deleted | done — `c34e722`: the guard, one new message, the dead method deleted; 6 new tests; 692→698 green; 6 mutations; a 38-cell differential with 4 differing lines; independent verifier with 0 blockers |
-| T5 | S6 | delegated (`gentle-ai-worker`) | Cierres: closed periods, closing entry to equity, reopen by admin, tests | pending — needs the income statement of T4b to close a period |
+| T5 | S6 | delegated (`gentle-ai-worker`) | Cierres: closed periods, closing entry to equity, reopen by admin, tests | pending — no brief yet: the spec S6 and its acceptance are written, the technical unit is not; the brief is written before the unit is delegated |
 | T6 | S7 | delegated (`gentle-ai-worker`) | Commercial pass: concurrency, money rounding rule, indexes, README/API docs, full suite + Postgres verification | pending — concurrency, rounding and the three indexes of S7 are already done; only the README/API docs remain |
-| T7 | S7 | delegated (`gentle-ai-worker`) | Centros de costo (`CostCenterId` on journal lines) | pending |
+| T7 | S7 | delegated (`gentle-ai-worker`) | Centros de costo (`CostCenterId` on journal lines) | pending — no brief yet (no entity, no rules, no acceptance); the brief is written before the unit is delegated |
 | T8 | — | to be decided | Retire the legacy `AccountingTransaction` once the journal is in place — it is not double entry | pending — it breaks the front and needs its own go-ahead |
-| T9 | S3, S8 | delegated (`gentle-ai-worker`) | The void of a completed sale: `PUT /api/sales/{id}/void` reverses the posted entry, returns the items to the inventory and marks the sale `Voided` — all three in one commit. New endpoint; `DELETE /api/sales/{id}` keeps its contract for a pending sale | done — `8b50b8b`: 23 tests nuevos; 701→724; migración `20261110230930_AddSaleVoidFields`; verificador independiente **sin blockers**; la revisión nativa fue **declinada por el dueño** para este candidato |
+| T9 | S3, S8 | delegated (`gentle-ai-worker`) | The void of a completed sale: `PUT /api/sales/{id}/void` reverses the posted entry, returns the items to the inventory and marks the sale `Voided` — all three in one commit. New endpoint; `DELETE /api/sales/{id}` keeps its contract for a pending sale | done — `8b50b8b`: 23 tests nuevos; 701→724; migración `20261110230930_AddSaleVoidFields`; verificador independiente **sin blockers**; la revisión nativa fue **declinea por el dueño** para este candidato |
+| T10 | S3 | delegated (`gentle-ai-worker`) | The chart of accounts in the fixtures that complete a sale: one shared test helper instead of three copies, `2102` (ITBIS) included, and the accounts seeded in the integration fixtures that complete a sale | done — `08dd907` (18 reds to green; the shared helper is `Volterp.Tests/Support/ChartOfAccounts.cs`) |
+| T11 | — | delegated (`gentle-ai-worker`) | The error envelope of the API: the 400/404 answer with `ErrorResponse` and the 403 names the permission the caller lacks | done — `ebcada4` (the five answers that travelled as plain text now travel in `ErrorResponse`, the 403 names `contabilidad.write` / `contabilidad.delete` and keeps the `Forbidden.` prefix, and the delete of a client comes back to development with its `SuperAdmin` and its explicit admin guard; no access changes) |
+| T12 | S1, S2, S8 | inline (parent) | The three migrations the branch had, restored: the chart (`AddAccountingAccounts`), the journal (`AddAccountingJournal`) and the void columns (`AddSaleVoidFields`) — the consolidated `AddAccounting` goes away | in progress — its spec is three tests (`JournalMigrationTests`, `AccountMigrationSeedTests`, `MigrationChainAgainstPostgresTests`); the three migrations of the branch are in the history (`1c0651f` chart, `915ca04` journal, `8b50b8b` void columns) and the chain has to apply on a database that still carries the legacy tables (`42P07`) |
+| T13 | S8 | inline (parent) | The void and the deletion of a completed sale: the fixtures and the contract that the merge left behind | done — `8bcd3ee` (the documents of the sale go with it again: the repository removes them before the sale, as `development` did) + `ad12866` (the four deletes that the merge relaxed — employees, suppliers, purchases, legacy transactions — come back to the `SuperAdmin`, with a test that pins the bar: an Admin is refused and the SuperAdmin goes through) |
 
 Route evidence for T4b–T7: **delegated**, one bounded writer per unit (`gentle-ai-worker`), each with its code, its tests and its docs. The owner corrected the route on 2026-11-08: *"no debes hacer tareas grandes inline ya eso tu lo sabes"*. **T4a was written inline and that was a deviation** — the result landed correctly (670/670, `c001ed1`) but the method was wrong, and it also broke the owner's standing directive *"toda investigacion delegala"* (L4). T4b onward goes through a delegated writer. T4b and T5 stay sequential (T5 closes a period with the income statement of T4b), so they are launched one at a time and never together. T8 is left open on purpose: it is a breaking change for the front, not a mechanical unit.
 
@@ -1120,6 +1127,51 @@ Route: **delegated** (`gentle-ai-worker`), one bounded writer, one unit. The own
 
 **Dependency:** T3r is in flight and **uncommitted** in the working tree (`SaleService.cs`, `SaleRepository.cs`, `SaleRepositoryTests.cs`, `accounting.md`). T9 touches the same source files. **T9 starts from a clean tree**: T3r is committed first, and T9's base is the commit that closes it.
 
+## T10–T13 brief — the integration round (2026-11-25)
+
+The merge of the accounting branch into `development` left **31 reds** in the suite (1293 green / 31 red / 0 skipped, measured on `feature/accounting-integration` after `064cf84`). The causes were mapped against the code; this brief hands the map to the workers so that nothing is rediscovered.
+
+### T10 — the chart of accounts in the fixtures (18 reds)
+
+The journal resolves the accounts of a sale by code, per company: `SaleService.ResolveAccountAsync` → `unitOfWork.Accounts.GetByCodeAsync(companyId, code, ct)` (`SaleService.cs:486-493`). The codes are `1102` (Cuentas por cobrar), `4011` (Ventas) and `2102` (ITBIS por pagar) — the last one **only when the sale carries ITBIS** (`SaleService.cs:499-507`).
+
+The fixtures that complete a sale build it with `sale.AddItem(..., TaxCode.ItbisTasa1)` → `Sale.AddItem` calls `CalculateTotals` → `Itbis > 0` → the account `2102` is resolved → it is not mocked → the sale answers `Left("The account 2102 does not exist in this company.")`.
+
+- `CompanyEmissionModeTests.cs:318-327` has a `Chart(...)` helper with `1102` and `4011` only → 11 reds.
+- `SaleElectronicInvoiceTests.cs:383-392` has the same helper, same gap → 4 reds.
+- `SaleReceptorTaxIdTests.cs` has **no** accounts at all (`u.Accounts` stays null) → 1 red.
+- `CompleteSaleCommercialInvoiceEndpointTests` (the second class of `CompleteSaleCommercialInvoiceTests.cs`) seeds `Company`, `NormalFiscalSequence` and `Sale` but **no `Accounts`** → the endpoint answers 400 "The account 1102 does not exist in this company." instead of 200 → 2 reds.
+
+**The rule:** one shared helper, not three copies. One class per file applies to the helper too (its own file, named after it). The mock helper and the seeding helper are two different things: the unit tests mock `IAccountRepository`; the integration tests write the chart into the database (`DefaultChart.CreateFor(companyId, null)`, the pattern of `CompleteSaleCommercialInvoiceTests.cs:167-168`).
+
+**Not allowed:** changing production code to make a test pass. The accounts are resolved by code per company and the posting fails closed; that is the spec (S3).
+
+### T11 — the error envelope and the 403 that names the permission (4 reds)
+
+- `ClientsController.cs:32` answers `NotFound(error.Message)` → the body is the text `Client not found.` → `ControllerErrorEnvelopeTests.TheNotFoundOfAControllerCarriesTheErrorEnvelope` parses it as JSON and dies (`'C' is an invalid start of a value`).
+- `ClientsController.cs:47` and `:60` answer `BadRequest(error.Message)` → the text `The name is required.` → the same test dies on `'T'`.
+- The pattern already in the repo: `AccountsController.cs:30-35` and `SalesController.cs:105-129` answer `BadRequest(new ErrorResponse(error.Message))` / `NotFound(new ErrorResponse(...))`, and `ExceptionMiddleWareHandler.cs:74-80` does the same for the middleware. `ErrorResponse` is `Volterp.Application/DTOs/AuthDto.cs:8`.
+- The 403: `ServiceExtensions.cs:110-123` (`JwtBearerEvents.OnForbidden`) writes `{"error":"Forbidden.","details":null}` because `Items[PermissionRequirement.RequiredPermissionItem]` is empty when the endpoint is guarded by `[Authorize(Roles = ...)]` — a role requirement never carries a permission. The filter that names it, `PermissionAuthorizationFilter.cs:98-99`, answers `Forbidden($"You do not have the permission '{key}'.")`, but it never runs on a route guarded by roles: the authorization middleware short-circuits first. `PermissionRoutes.cs:64-66` already maps the accounting routes to `contabilidad.read/write/write/delete` (`Volterp.Domain/Authorization/Permissions.cs:36-39`).
+- The tests that already expect the permission name in the 403 — and therefore the pattern to copy — are `PermissionFilterTests.cs:54-58`, `PermissionPolicyEndpointTests.cs:52-56` and `EndToEndAgainstPostgresTests.cs:104-107`.
+
+**The rule:** align the controllers with the pattern already in the repo; do not invent a second envelope and do not change `ErrorResponse`, `Error`, `BaseController` or the exception middleware.
+
+### T12 — the three migrations the branch had (3 reds)
+
+The branch had three migrations; the merge left one consolidated `20261125191955_AddAccounting` (the void columns, `Accounts`, `JournalEntries` and `JournalLines`). The branch's own brief says it: *"Guard: the generated migration must contain only the journal tables."* The tests say it too:
+
+- `JournalMigrationTests.cs:15-27` wants a migration whose file name contains `Journal` that creates `JournalEntries` and `JournalLines` and **does not** contain `name: "Accounts"` nor `AlterTable` (`FindMigration` at `:109-121` uses `SingleOrDefault`, so exactly one file may carry `Journal` in its name).
+- `JournalMigrationTests.cs:29-42` wants the indexes `IX_JournalEntries_CompanyId_BusinessDate`, `IX_JournalEntries_CompanyId_Source_SourceId`, `IX_JournalLines_CompanyId_AccountId` and the foreign keys to `Companies`, `Accounts` and `JournalEntries`.
+- `AccountMigrationSeedTests.cs:15` points at the migration file **by its exact name** and compares its raw SQL seed with `DefaultChart.Entries` → the path must follow the chart migration.
+- `MigrationChainAgainstPostgresTests.TheChainAppliesOnADatabaseThatStillHasTheLegacyTables` applies the whole chain over a database that already carries the legacy `Accounts`, `JournalEntries` and `JournalLines` → today it dies with `42P07: relation "Accounts" already exists` → the accounting migrations must tolerate the tables that are already there.
+- `MigrationChainTests.TheModelHasNoPendingChangesAgainstTheLastMigration` compares the model with the last snapshot → the snapshot is regenerated with the migrations.
+
+**The rule:** forward-only and additive; a migration that was already applied is never edited. The consolidated migration was never applied to a customer database, but it was applied to the local Postgres → the chain is rebuilt and the local database is re-applied from a reset.
+
+### T13 — the void and the deletion of a completed sale (6 reds)
+
+`SaleCancellationIntegrationTests` (4) answers `Left` where the test expects `Right`; `DeleteSaleWithFiscalDocumentTests` (2) fails the same way. The diagnosis is in the Log of this round.
+
 ## Log
 
 L1 (2026-11-05, verbatim): "champ de este listado que nos esta haciendo falta:
@@ -1570,6 +1622,30 @@ Advisories left open (not blockers, not fixed here):
 - **The local Postgres still carries T3r's duplicated `SaleItem` rows** (the defect's dev data). The units change no stored data by design; the dev cleanup is not part of them.
 - **The void is a ledger annulment, not the fiscal credit note** — `EcfDocumentType.CreditNote = 34` still has no entity, no service and no endpoint, and `Pro
 
+L83 (2026-11-29, verbatim): "terminemos esas 6 tareas de contabilidad debemos dejar eso ready" — and, earlier in the same session: "mira debemos ubicarnos y tomar un punto de partida limpio no podemos enredarnos ya hay que salir al mercado con algo".
+
+**The scope of this round**: T11, T12, T13, T5, T6 and T7. T8 (retiring the legacy `AccountingTransaction`) stays out: it breaks the front's transactions panel and waits for the owner's own go-ahead.
+
+**The reconciliation of this table** (2026-11-29): T10 was already committed as `08dd907`; T11 is staged in the tree; T12 was interrupted before it wrote a migration; T13 is in the tree, uncommitted, and the suite does not compile (the helper `Describe` is nested in the `Fixture` class and called from the test class → CS0103). The back's tree before this round: 4 files staged (T11), 3 files modified (T13 + this plan).
+
+**The blockers measured on this machine** (2026-11-29): `dotnet` is at `C:/Program Files/dotnet/dotnet.exe` and is not on the PATH; **there is no listener on 5432 — the local Postgres is not running** (T12 and T6 need it for the migration verification); Docker is not available; no API is running, so `bin/Debug` is not locked. One build at a time: two .NET processes at once break the machine (OOM, access violation).
+
+L84 (2026-11-29, verbatim): "terminemos esas 6 tareas de contabilidad debemos dejar eso ready" · "mira debemos ubicarnos y tomar un punto de partida limpio no podemos enredarnos ya hay que salir al mercado con algo" · "nada se pasa a development sin la debida autorizacion mia entiendes" · "development es nuestro punto de referencia" · "recuerda tambien que debes respetar las reglas que tiene mi base de codigo" · "nunca implementes nada sin leer las reglas... pero no tengo que repetirte eso en cada sesion, si cargas el contexto y todo eso esta ahi".
+
+**The rule of the round**: `development` is the reference for everything it already had — the branch only brings what `development` does not have. The merge (234 commits behind, nineteen conflicts resolved by hand) left `development` without part of its own work in the shared files. The audit of **every** line the branch removed against `origin/development` (a two-point diff, not a three-point one) found three regressions; the branch's own newer features (the purchase request DTO split `60a9c13`, the code generator chain `8140fdf`) were left alone, because they arrive with the branch.
+
+**The three regressions, restored**:
+
+- `8bcd3ee` — `SaleRepository.DeleteSaleAsync` removes the sale's electronic documents before deleting the sale again. With the sale loaded tracked (the journal needs to know which lines went), EF refused to sever `Sale -> ElectronicInvoice` (the foreign key is restrictive) and the deletion of a sale whose document never reached the DGII failed. **10/10 green.**
+- `ad12866` — the DELETE of employees, suppliers, purchases and the legacy transactions comes back to `SuperAdmin`: the roles feature leaves those attributes on purpose (the attribute is the highest bar, the matrix sets the floor, **nothing is relaxed**). A test pins the bar: an Admin is refused and the SuperAdmin goes through. **23/23 green.**
+- `ebcada4` — T11: the five answers that travelled as plain text now travel in `ErrorResponse`, the 403 names the permission the caller lacks and keeps the `Forbidden.` prefix, and the delete of a client comes back to `development` with its `SuperAdmin` and its explicit admin guard.
+
+**The independent verifier** (Risk item 2) found one blocker — the DELETE of a client was still relaxed in the committed branch, because its fix only existed staged — and the enumeration of every `[Authorize]` against `origin/development` found no other relaxation. The blocker closed with `ebcada4`.
+
+**The suite**: **1329 green / 3 red / 1332**. The three reds are T12's: two in `JournalMigrationTests` and one in `MigrationChainAgainstPostgresTests`.
+
+**T12's spec is three tests**: the journal migration creates only the journal tables (no `name: "Accounts"`, no `AlterTable`) and carries its indexes and foreign keys; the chart migration is pointed at by exact file name and its seed must match the runtime chart; and the chain must apply on a database that still carries the legacy tables (`42P07`). The precedent for that tolerance is `RemoveMockSeedData` (`to_regclass` guards inside a `DO $$ ... $$` block). The three migrations of the branch are in the history: `1c0651f` (chart), `915ca04` (journal), `8b50b8b` (void columns).
+
 ### The integration of the accounting branch into development (2026-11-25)
 
 - **The branch `feature/accounting` was merged into `development`** (nineteen conflicts resolved by hand). The branch was 234 commits behind and forty files had been touched by both sides.
@@ -1581,5 +1657,33 @@ Advisories left open (not blockers, not fixed here):
 - **The code generator is injected by the constructor of every service that needs it** (L52): `ICodeGeneratorService` is a collaborator of the services, the `IUnitOfWork` exposes the repository (`CodeSequences`) and the facade builds the generator.
 - **What is still open**: T5 (the closings), T6 (the commercial pass), T7 (the cost centers) and T8 (retiring the legacy `AccountingTransaction`).
 - **The void is a ledger annulment, not the fiscal credit note**: the void of a sale that already carries an e-CF does not touch the fiscal document (the credit note `EcfDocumentType.CreditNote = 34` still has no entity, no service and no endpoint) → that gap is unchanged.duct.Stock` is still a bare counter with no movement history.
+
+### The integration round: the 31 reds (2026-11-25)
+
+- **The owner's verbatim:** *"champ pero estas alucinando es los 30 ya estan verdes."* → the number was measured again instead of argued: `dotnet test Volterp.Tests` on `feature/accounting-integration` → **1293 green / 31 red / 0 skipped** (1324). The nine that were skipped now run; eight of them pass and one of them fails.
+- **The owner's verbatim:** *"eso es en el backend?"* → every one of the 31 is in `Volterp.Tests`; the front is green (23 accounting tests and a clean `tsc`).
+- **The owner's verbatim:** *"si eso fui yo comitea eso y salvalo yo fui quien lo hizo"* → the whitespace change of `CategoryRepository.cs` (one space after the `=>` in `GetAllCategoriesAsync`) was the owner's uncommitted work; it had entered the merge `4d3f265` through `git add -A`. It is saved and recorded as its own commit `77b94ad`, with the tree unchanged.
+- **The accounts carry a GUID internally, but the business identifier is the code, and the code is a string**: the code is never generated by a sequence ("The code is the accountant's own identifier"), `UNIQUE (CompanyId, Code)` → the same code may exist in two companies and the journal resolves the accounts by `(companyId, code)`.
+- **The chart was validated against the running application**: eight accounts, the same ones the front renders (`1101`, `1102`, `1300`, `2101`, `2102`, `3001`, `4011`, `5011`), all postable and active. `2101 Cuentas por pagar` (Pasivo) is present but **used by no entry yet**: the entry of a sale uses `1102`, `4011` and `2102`; the purchase side has no entry, so the balances the front shows for CxP and CxC come from aggregating `/api/purchases` and `/api/sales` in the browser, over one page of 100.
+- **The front's contract was aligned with the back**: the transaction carries `transactionType` (`Debit`/`Credit`), `transactionDate` and `status` (`Active`/`Pending`); the filter compares `transactionType`, and "Ingreso" is `Credit` (the accounting says so: the income statement adds the credits of the income accounts). The route is `api/accountingtransactions`, without a hyphen — the hyphenated one answers 404, which is how the bug was found.
+- **The API was run against the local Postgres**: the tenant "Distribuidora del Norte" (RNC 130862346) and its administrator were seeded with the tools; two transactions were created (one `Credit`, one `Debit`) and the payload came back with the contract the front now reads.
+- **T11 (the envelope and the 403).** The five answers that travelled as plain text now travel in the envelope of the repo (`ErrorResponse`): `ClientsController` (the 404 of a client and the two 400s) and the 404 of the void of a sale. The 403 that answered `"Forbidden."` without saying what was missing now says it: the accounting routes declare the permission they need (`PermissionPolicies.AccountingWrite` / `AccountingDelete`) next to the roles they already required, so the refusal names `contabilidad.write` / `contabilidad.delete` and the message keeps the `Forbidden.` prefix. **No access changes**: the roles still decide, and the matrix of the roles (`RolePermissions`) grants the same permissions to the same roles.
+- **T13 (the void and the deletion).** Neither of the two is a defect of the production code: the merge brought a tenant filter and collaborators that the old fixtures did not know about. The fixture of the void read the product without `IgnoreQueryFilters()` — outside a request there is no tenant, so the filter hid it and the null blew up the helper; it now reads the way the fixture's own helpers read. The fixture of the deletion is still to be closed: the service answers `Left` and the exact message is what is missing.
+- **The owner's criterion (2026-11-25), verbatim:** *"las otras 2 que no son de contabilidad porque no validas si ya estan cubiertas en development mejor y asi obviamos eso"* and *"espera te lo digo a modo de comparacion quizas development ya tiene esas 2 features por tanto no hay que hacerlas entiendes"*. **The rule of the integration round is now: `development` is the authority for everything it already had.** The branch is 234 commits older, so several conflicts were resolved in favour of the older version and `development` lost ground.
+  - **The error envelope** — `development` answered `NotFound(new ErrorResponse(...))` in `ClientsController`; the merge took the branch's plain text, and it also widened the delete's role from `SuperAdmin` to `Admin,SuperAdmin` and dropped the explicit admin guard. `ClientsController.cs` is restored **from `development`**, not rewritten.
+  - **The deletion of a sale with a fiscal document** — `development` already has the feature *and* its own tests (`DeleteSaleWithFiscalDocumentTests`); the merge broke two of them. The merged `SaleService.DeleteSaleAsync` is already the code of `development`; what is left is the fixture, which the merge adapted. **Nothing is implemented here: `development` is restored.**
+  - **The void of a completed sale** — `development` does **not** have it: no `Void` in its `SaleService`, no endpoint, no tests. The void came with the branch (T9), so it belongs to this feature; its four tests are green again after the fixture read the product the way the fixture's own helpers read.
+  - **The 403 that names the permission** — `development` already has the mechanism (the handler that reads the permission the route asked for). The accounting routes are new (the branch), so declaring their permission is the branch's own feature; the message keeps the `Forbidden.` prefix that `development`'s `ExceptionEnvelopeTests` expects for a route whose permission is unknown.
+
+### The state of the round when the session was closed (2026-11-25, end of day)
+
+- **The suite**: 1319 green / 5 red / 1324. The five: the three migration tests (T12) and the two tests of `development` for the deletion of a sale with a fiscal document (T13).
+- **Committed**: `08dd907` — T10, the shared chart of accounts in the fixtures (18 reds to green).
+- **Staged, not committed**: T11 — the error envelope and the 403 that names the permission (4 reds to green; the full suite of the T10 worker already ran with these changes in the tree).
+- **In the working tree, not committed**: the fixture of the void (T13, green) and the diagnostic that prints the `Left` of the deletion; the plan.
+- **T12 was interrupted** before it wrote the migrations: `20261125191955_AddAccounting` is still the only migration, and the three of the branch are still to be split out.
+- **The front** was pushed (`23cc0a0..ae57407`): the route of the accounting transactions, the contract of the panel (`Debit`/`Credit`), T8 closed and the plans reconciled. The front's branch `feature/contabilidad-modulo` had already been fast-forwarded into `development` on 2026-11-12, so the front's accounting module was already in `development` before this round.
+- **Nothing was merged into `development` of the back**: it is intact at `7d5f544`; the accounting merge lives in `feature/accounting-integration` (`4d3f265`).
+- **The owner, verbatim:** *"champ pero cancela el worker y salva la sesion fue que te dije no se puede comitear si haber terminado"* — a work unit is committed only when it is finished and verified; the round as a whole was not, so the rest stayed in the tree.
 
 
