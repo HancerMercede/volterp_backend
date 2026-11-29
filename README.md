@@ -37,17 +37,17 @@ Volterp.slnx
 Entities with audit support and enums.
 
 **Entities:**
-`User`, `Employee`, `Client`, `Supplier`, `Product`, `Category`, `Sale`, `SaleItem`, `Purchase`, `PurchaseItem`, `Company`, `AccountingTransaction`
+`User`, `Employee`, `Client`, `Supplier`, `Product`, `Category`, `Sale`, `SaleItem`, `Purchase`, `PurchaseItem`, `Company`, `AccountingTransaction`, `Account`, `JournalEntry`, `JournalLine`
 
 **Enums:**
-`UserRole`, `SaleStatus`, `TransactionType`, `EntityStatus`
+`UserRole`, `SaleStatus`, `TransactionType`, `EntityStatus`, `AccountType`, `JournalSource`, `JournalEntryStatus`
 
 ### Application (`Volterp.Application`)
 
 Service layer with interfaces and implementations. DTOs for each entity. Uses `IServiceManager` as the service aggregation root.
 
 **Services:**
-`UserService`, `EmployeeService`, `ClientService`, `SupplierService`, `ProductService`, `CategoryService`, `SaleService`, `PurchaseService`, `CompanyService`, `AccountingTransactionService`
+`UserService`, `EmployeeService`, `ClientService`, `SupplierService`, `ProductService`, `CategoryService`, `SaleService`, `PurchaseService`, `CompanyService`, `AccountingTransactionService`, `AccountService`, `JournalEntryService`, `JournalEntryStagerService`, `AccountingReportService`
 
 ### Infrastructure (`Volterp.Infrastructure`)
 
@@ -58,7 +58,7 @@ EF Core `VolterpDbContext`, repository pattern via `IRepositoryBase<T>`, `IUnitO
 RESTful controllers, JWT authentication, CORS configuration.
 
 **Controllers:**
-`AuthController`, `UsersController`, `EmployeesController`, `ClientsController`, `SuppliersController`, `ProductsController`, `CategoriesController`, `SalesController`, `PurchasesController`, `CompaniesController`, `AccountingTransactionsController`
+`AuthController`, `UsersController`, `EmployeesController`, `ClientsController`, `SuppliersController`, `ProductsController`, `CategoriesController`, `SalesController`, `PurchasesController`, `CompaniesController`, `AccountingTransactionsController`, `AccountsController`, `JournalEntriesController`, `AccountingReportsController`
 
 ### Tests (`Volterp.Tests`)
 
@@ -131,7 +131,10 @@ All endpoints are prefixed with `/api`. Protected endpoints require a JWT Bearer
 | **Electronic Invoice Sequences** | `GET`/`POST`/`PUT /api/ElectronicInvoiceSequences` (the e-NCF ranges the DGII authorized) |
 | **Normal Fiscal Sequences** | `GET`/`POST`/`PUT /api/NormalFiscalSequences` (the normal-CNF ranges the DGII authorized) |
 | **Electronic Invoice Reception** | `POST /fe/recepcion/api/ecf`, `POST /fe/aprobacioncomercial/api/ecf` (the DGII calls these) |
-| **Accounting** | CRUD `/api/accounting-transactions` |
+| **Accounting** | `GET`/`POST`/`PUT`/`DELETE` `/api/accountingtransactions` (the legacy flat ledger; it stays live until T8 retires it) |
+| **Chart of accounts** | CRUD `/api/accounts` (the accounts of the tenant, by the code the accountant types) |
+| **Journal** | CRUD `/api/journal-entries`, `POST /api/journal-entries/{id}/reverse` (the double-entry ledger, and the reversal of a posted entry) |
+| **Accounting reports** | `GET /api/accounting-reports/balance?from=&to=`, `GET /api/accounting-reports/income-statement?from=&to=` (posted entries only) |
 
 ### Errors
 
