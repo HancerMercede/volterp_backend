@@ -31,6 +31,7 @@ public class UnitOfWork(VolterpDbContext context) : IUnitOfWork
     private readonly Lazy<IApiCredentialRepository> _apiCredentials = new(() => new ApiCredentialRepository(context));
     private readonly Lazy<ICodeSequenceRepository> _codes = new(() => new CodeSequenceRepository(context));
     private readonly Lazy<IAccountingReportRepository> _reports = new(() => new AccountingReportRepository(context));
+    private readonly Lazy<IAccountingPeriodRepository> _accountingPeriods = new(() => new AccountingPeriodRepository(context));
 
     public IUserRepository Users => _users.Value;
     public ICompanyRepository Companies => _companies.Value;
@@ -46,6 +47,7 @@ public class UnitOfWork(VolterpDbContext context) : IUnitOfWork
     public IClientRepository Clients => _clients.Value;
     public IDashboardRepository Dashboard => _dashboard.Value;
     public IAccountingReportRepository Reports => _reports.Value;
+    public IAccountingPeriodRepository AccountingPeriods => _accountingPeriods.Value;
     public IElectronicInvoiceSequenceRepository ElectronicInvoiceSequences => _electronicInvoiceSequences.Value;
     public ICompanyCertificateRepository CompanyCertificates => _companyCertificates.Value;
     public ICompanyIssuerRepository CompanyIssuers => _companyIssuers.Value;
@@ -64,6 +66,9 @@ public class UnitOfWork(VolterpDbContext context) : IUnitOfWork
 
     public Task<bool> HasJournalLinesAsync(Guid companyId, Guid accountId, CancellationToken ct = default)
         => JournalEntries.HasAccountLinesAsync(companyId, accountId, ct);
+
+    public Task<bool> IsDateInClosedPeriodAsync(Guid companyId, DateOnly date, CancellationToken ct = default)
+        => AccountingPeriods.IsDateInClosedPeriodAsync(companyId, date, ct);
 
     public async Task<int> CommitAsync(CancellationToken ct = default)
     {

@@ -79,4 +79,7 @@ public class ServiceManager(IUnitOfWork unitOfWork,
 
     private IAccountingReportService? _accountingReports;
     public IAccountingReportService AccountingReports => _accountingReports ??= new AccountingReportService(unitOfWork);
+
+    private IAccountingPeriodService? _accountingPeriods;
+    public IAccountingPeriodService AccountingPeriods => _accountingPeriods ??= new AccountingPeriodService(unitOfWork, stager);
 }

@@ -103,7 +103,22 @@ public class JournalEntryStagerService(IUnitOfWork unitOfWork, ICodeGeneratorSer
         if (entry.TotalDebit != entry.TotalCredit)
             return new Error(Constants.JournalEntryMustBalanceMessage);
 
-        return await FindAccountErrorAsync(entry, companyId, ct);
+        var accountError = await FindAccountErrorAsync(entry, companyId, ct);
+
+        if (accountError is not null)
+            return accountError;
+
+        return await FindClosedPeriodErrorAsync(entry, companyId, ct);
+    }
+
+    /// <summary>A closed period accepts no new entries.</summary>
+    private async Task<Error?> FindClosedPeriodErrorAsync(JournalEntry entry, Guid companyId, CancellationToken ct)
+    {
+        var isClosed = await unitOfWork.IsDateInClosedPeriodAsync(companyId, entry.BusinessDate, ct);
+
+        return isClosed
+            ? new Error(string.Format(Constants.JournalPeriodIsClosedMessage, entry.BusinessDate))
+            : null;
     }
 
     private async Task<Error?> FindAccountErrorAsync(JournalEntry entry, Guid companyId, CancellationToken ct)

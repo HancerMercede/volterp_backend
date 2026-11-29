@@ -26,4 +26,5 @@ public interface IServiceManager
     IDashboardService Dashboard { get; }
     IApiCredentialService ApiCredentials { get; }
     IAccountingReportService AccountingReports { get; }
+    IAccountingPeriodService AccountingPeriods { get; }
 }

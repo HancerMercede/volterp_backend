@@ -25,10 +25,14 @@ public interface IUnitOfWork
     IDashboardRepository Dashboard { get; }
     IApiCredentialRepository ApiCredentials { get; }
     IAccountingReportRepository Reports { get; }
+    IAccountingPeriodRepository AccountingPeriods { get; }
     
 
     /// <summary>The chart is staged with the company so the tenant and its chart land in the same commit.</summary>
     Task AddDefaultChartAsync(Guid companyId, Guid? createdBy, CancellationToken ct = default);
+
+    /// <summary>A date that falls inside a closed period takes no new entries.</summary>
+    Task<bool> IsDateInClosedPeriodAsync(Guid companyId, DateOnly date, CancellationToken ct = default);
 
     /// <summary>An account the journal already posted to cannot be deleted.</summary>
     Task<bool> HasJournalLinesAsync(Guid companyId, Guid accountId, CancellationToken ct = default);

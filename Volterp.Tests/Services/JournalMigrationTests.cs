@@ -103,7 +103,7 @@ public class JournalMigrationTests
 
         return Directory.GetFiles(migrationsDirectory, "*.cs")
             .Where(file => !file.EndsWith(".Designer.cs"))
-            .Where(file => Path.GetFileName(file).Contains("AddAccounting"))
+            .Where(file => Path.GetFileName(file).EndsWith("AddAccounting.cs"))
             .SingleOrDefault();
     }
 
