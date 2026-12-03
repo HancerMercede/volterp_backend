@@ -10,6 +10,10 @@ public class JournalLine : ITenantScoped
     public Guid CompanyId { get; set; }
     public Guid JournalEntryId { get; set; }
     public Guid AccountId { get; set; }
+
+    /// <summary>The cost centre the line is attributed to: it is optional.</summary>
+    public Guid? CostCenterId { get; set; }
+
     public string? Description { get; set; }
 
     private decimal _debit;

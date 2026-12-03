@@ -6,7 +6,8 @@ public record CreateJournalLineRequest(
     Guid AccountId,
     decimal Debit = 0,
     decimal Credit = 0,
-    string? Description = null
+    string? Description = null,
+    Guid? CostCenterId = null
 ) : IMapTo<JournalLine>
 {
     public JournalLine MapTo() => new()
@@ -14,6 +15,7 @@ public record CreateJournalLineRequest(
         AccountId = AccountId,
         Debit = Debit,
         Credit = Credit,
-        Description = Description
+        Description = Description,
+        CostCenterId = CostCenterId
     };
 }

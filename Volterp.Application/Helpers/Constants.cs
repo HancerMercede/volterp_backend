@@ -61,4 +61,9 @@ public static class Constants
     public const string AccountingPeriodEquityAccountNotFoundMessage = "The equity account {0} does not exist in this company.";
     public const string AccountingPeriodReopenReasonRequiredMessage = "The reason of the reopen is required.";
     public const string JournalPeriodIsClosedMessage = "The period that covers {0} is closed; an entry cannot be dated inside it.";
+
+    public const string CostCenterNotFoundMessage = "The cost centre was not found.";
+    public const string CostCenterHasJournalLinesMessage = "The cost centre cannot be deleted because it has journal entries.";
+    public const string JournalCostCenterNotFoundMessage = "One of the cost centres of the entry does not exist in this company.";
+    public const string JournalCostCenterNotActiveMessage = "The cost centre {0} is not active.";
 }

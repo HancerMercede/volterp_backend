@@ -23,6 +23,9 @@ Debug/
 Release/
 *.csproj.user
 
+# La salida de las corridas de test (el .trx del differential): es de la corrida, no del repo
+TestResults/
+
 # Certificados del cliente: nunca se commitean (el .p12 y su password son del cliente)
 *.p12
 *.pfx

@@ -174,6 +174,7 @@ All endpoints are prefixed with `/api`. Protected endpoints require a JWT Bearer
 | **Accounting** | `GET`/`POST`/`PUT`/`DELETE` `/api/accountingtransactions` (the legacy flat ledger; it stays live until T8 retires it) |
 | **Chart of accounts** | CRUD `/api/accounts` (the accounts of the tenant, by the code the accountant types) |
 | **Journal** | CRUD `/api/journal-entries`, `POST /api/journal-entries/{id}/reverse` (the double-entry ledger, and the reversal of a posted entry) |
+| **Cost centres** | CRUD `/api/cost-centers` (the label a line of the journal can carry: the cost centre of the tenant) |
 | **Accounting reports** | `GET /api/accounting-reports/balance?from=&to=`, `GET /api/accounting-reports/income-statement?from=&to=` (posted entries only) |
 
 ### Errors

@@ -26,6 +26,7 @@ public interface IUnitOfWork
     IApiCredentialRepository ApiCredentials { get; }
     IAccountingReportRepository Reports { get; }
     IAccountingPeriodRepository AccountingPeriods { get; }
+    ICostCenterRepository CostCenters { get; }
     
 
     /// <summary>The chart is staged with the company so the tenant and its chart land in the same commit.</summary>

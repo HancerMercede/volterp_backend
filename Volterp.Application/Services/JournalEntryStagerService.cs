@@ -71,6 +71,9 @@ public class JournalEntryStagerService(IUnitOfWork unitOfWork, ICodeGeneratorSer
         CancellationToken ct)
     {
         var mirror = JournalEntry.ReversalOf(original, companyId);
+        // The mirror keeps the cost centre of the line it mirrors: the correction stays attributed.
+        foreach (var (line, mirrored) in original.Lines.Zip(mirror.Lines))
+            mirrored.CostCenterId = line.CostCenterId;
         mirror.Code = await codes.NextAsync(companyId, CodeEntityType.JournalEntry, ct);
         mirror.ConcurrencyToken = Guid.NewGuid();
         if (userId.HasValue) mirror.SetCreatedBy(userId.Value);
@@ -108,6 +111,11 @@ public class JournalEntryStagerService(IUnitOfWork unitOfWork, ICodeGeneratorSer
         if (accountError is not null)
             return accountError;
 
+        var costCenterError = await FindCostCenterErrorAsync(entry, companyId, ct);
+
+        if (costCenterError is not null)
+            return costCenterError;
+
         return await FindClosedPeriodErrorAsync(entry, companyId, ct);
     }
 
@@ -135,6 +143,28 @@ public class JournalEntryStagerService(IUnitOfWork unitOfWork, ICodeGeneratorSer
 
             if (!account.IsActive)
                 return new Error(string.Format(Constants.JournalAccountNotActiveMessage, account.Code));
+        }
+
+        return null;
+    }
+
+    /// <summary>A line that carries a cost centre needs one that exists in the company and is active.</summary>
+    private async Task<Error?> FindCostCenterErrorAsync(JournalEntry entry, Guid companyId, CancellationToken ct)
+    {
+        var costCenterIds = entry.Lines
+            .Where(line => line.CostCenterId.HasValue)
+            .Select(line => line.CostCenterId!.Value)
+            .Distinct();
+
+        foreach (var costCenterId in costCenterIds)
+        {
+            var costCenter = await unitOfWork.CostCenters.GetByIdAsync(costCenterId, ct);
+
+            if (costCenter is null || costCenter.CompanyId != companyId)
+                return new Error(Constants.JournalCostCenterNotFoundMessage);
+
+            if (!costCenter.IsActive)
+                return new Error(string.Format(Constants.JournalCostCenterNotActiveMessage, costCenter.Code));
         }
 
         return null;

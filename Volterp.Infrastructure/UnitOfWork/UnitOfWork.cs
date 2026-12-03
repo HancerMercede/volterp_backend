@@ -32,6 +32,7 @@ public class UnitOfWork(VolterpDbContext context) : IUnitOfWork
     private readonly Lazy<ICodeSequenceRepository> _codes = new(() => new CodeSequenceRepository(context));
     private readonly Lazy<IAccountingReportRepository> _reports = new(() => new AccountingReportRepository(context));
     private readonly Lazy<IAccountingPeriodRepository> _accountingPeriods = new(() => new AccountingPeriodRepository(context));
+    private readonly Lazy<ICostCenterRepository> _costCenters = new(() => new CostCenterRepository(context));
 
     public IUserRepository Users => _users.Value;
     public ICompanyRepository Companies => _companies.Value;
@@ -48,6 +49,7 @@ public class UnitOfWork(VolterpDbContext context) : IUnitOfWork
     public IDashboardRepository Dashboard => _dashboard.Value;
     public IAccountingReportRepository Reports => _reports.Value;
     public IAccountingPeriodRepository AccountingPeriods => _accountingPeriods.Value;
+    public ICostCenterRepository CostCenters => _costCenters.Value;
     public IElectronicInvoiceSequenceRepository ElectronicInvoiceSequences => _electronicInvoiceSequences.Value;
     public ICompanyCertificateRepository CompanyCertificates => _companyCertificates.Value;
     public ICompanyIssuerRepository CompanyIssuers => _companyIssuers.Value;

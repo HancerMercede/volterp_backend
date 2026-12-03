@@ -69,6 +69,11 @@ public static class PermissionRoutes
             // El cierre de un periodo es un asiento: el permiso que lo escribe.
             ["AccountingPeriods:GET"] = Permission.AccountingRead,
             ["AccountingPeriods:POST"] = Permission.AccountingPost,
+            // Los centros de costo: la etiqueta que una linea del libro mayor lleva.
+            ["CostCenters:GET"] = Permission.AccountingRead,
+            ["CostCenters:POST"] = Permission.AccountingWrite,
+            ["CostCenters:PUT"] = Permission.AccountingWrite,
+            ["CostCenters:DELETE"] = Permission.AccountingDelete,
 
             // Recursos humanos.
             ["Employees:GET"] = Permission.EmployeesRead,
