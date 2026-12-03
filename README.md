@@ -85,13 +85,15 @@ Unit tests covering the critical application services:
    cd volterp_backend
    ```
 
-2. Put the local secrets in the **user secrets** of the API project: the repository carries none, and the API refuses to start without them.
+2. The local values live in `Volterp.Api/appsettings.json`: the database of the developer, the signing key and the master key of the certificates. To run against another database, or with another key, export the variables — they override that file:
+
    ```bash
-   dotnet user-secrets init --project Volterp.Api
-   dotnet user-secrets set "Jwt:Key" "<at least 32 characters>" --project Volterp.Api
-   dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Database=volterp;Username=volterp;Password=temppassword123;Port=5432" --project Volterp.Api
-   dotnet user-secrets set "Encryption:MasterKey" "<base64 of 32 bytes>" --project Volterp.Api
+   export ConnectionStrings__DefaultConnection="Host=localhost;Database=volterp;Username=volterp;Password=<the one of your database>;Port=5432"
+   export Jwt__Key="<at least 32 characters>"
+   export Encryption__MasterKey="<base64 of 32 bytes>"
    ```
+
+   A production instance takes the three from the environment: `Volterp.Api/appsettings.Production.json` leaves them empty and names the variables that carry them, and the API refuses to start without them.
 
    `Encryption:MasterKey` is the 256-bit base64 key that encrypts the issuer credentials at rest. It is **not** rotatable in place: changing it makes every stored credential unreadable. Generate a production one with `openssl rand -base64 32`.
 

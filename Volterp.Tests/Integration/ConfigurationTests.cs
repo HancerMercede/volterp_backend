@@ -10,6 +10,10 @@ namespace Volterp.Tests.Integration;
 [Collection("VolterpApiFactory")]
 public class ConfigurationTests
 {
+    // The files of the repository carry comments (the production one names the
+    // variable of every secret), and the parser has to skip them.
+    private static readonly JsonDocumentOptions Options = new() { CommentHandling = JsonCommentHandling.Skip };
+
     [Fact]
     public async Task TheRaisedInstance_AnswersHealth()
     {
@@ -24,16 +28,16 @@ public class ConfigurationTests
     }
 
     [Fact]
-    public void TheAppsettingsOfTheRepository_CarryNoSecret()
+    public void TheAppsettingsOfTheRepository_CarryTheLocalValues()
     {
-        var appsettings = JsonDocument.Parse(RepositoryFile("Volterp.Api", "appsettings.json")).RootElement;
+        var appsettings = JsonDocument.Parse(RepositoryFile("Volterp.Api", "appsettings.json"), Options).RootElement;
 
-        appsettings.TryGetProperty("ConnectionStrings", out _)
-            .Should().BeFalse("the password of the database is not in the repository");
-        appsettings.TryGetProperty("Encryption", out _)
-            .Should().BeFalse("the master key of the certificates is not in the repository");
-        appsettings.GetProperty("Jwt").TryGetProperty("Key", out _)
-            .Should().BeFalse("the signing key is not in the repository");
+        appsettings.GetProperty("ConnectionStrings").GetProperty("DefaultConnection").GetString()
+            .Should().Contain("Host=localhost", "the database of the developer is the one the local instance reads");
+        appsettings.GetProperty("Jwt").GetProperty("Key").GetString()
+            .Should().NotBeNullOrWhiteSpace("the signing key of the local instance is in the file");
+        appsettings.GetProperty("Encryption").GetProperty("MasterKey").GetString()
+            .Should().NotBeNullOrWhiteSpace("the master key of the certificates is in the file");
     }
 
     [Fact]
@@ -42,6 +46,16 @@ public class ConfigurationTests
         var production = RepositoryFile("Volterp.Api", "appsettings.Production.json");
 
         production.Should().ContainAll("Jwt__Key", "ConnectionStrings__DefaultConnection", "Encryption__MasterKey");
+    }
+
+    [Fact]
+    public void TheProductionAppsettings_LeaveTheSecretsEmptySoTheEnvironmentHasToCarryThem()
+    {
+        var production = JsonDocument.Parse(RepositoryFile("Volterp.Api", "appsettings.Production.json"), Options).RootElement;
+
+        production.GetProperty("Jwt").GetProperty("Key").GetString().Should().BeEmpty();
+        production.GetProperty("ConnectionStrings").GetProperty("DefaultConnection").GetString().Should().BeEmpty();
+        production.GetProperty("Encryption").GetProperty("MasterKey").GetString().Should().BeEmpty();
     }
 
     private static string RepositoryFile(string project, string file)

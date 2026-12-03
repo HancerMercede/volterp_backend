@@ -17,11 +17,11 @@ Quality bar: a company that pays gets a URL that answers, a database nobody can 
 - The migrations are **not** applied by the container on every start: the schema is applied once, by hand, when the instance is set up (today `Program.cs` applies them at boot, and a container that restarts must not touch the data).
 - The DGII simulator (`Volterp.DgiiSimulator`) is a development tool: it does not go into the compose of an instance.
 
-### S2 — "nada de secretos en el repositorio"
+### S2 — "los secretos de la instancia: los locales en el archivo, los de produccion en el entorno"
 
 > verbatim: *"nada se pasa a development sin la debida autorizacion mia entiendes"*
 
-- `Volterp.Api/appsettings.json` keeps **no secret**: the JWT key, the database password and the encryption master key come from the environment (or from user secrets in development).
+- `Volterp.Api/appsettings.json` carries the **local** values: the JWT key, the database password and the encryption master key of the development instance (the owner's decision, 2026-12-03: *"nosotros no estamos manejando secretos por el momento"*). `appsettings.Production.json` leaves the three empty and names the environment variables that carry them, so a production instance still refuses to start without them.
 - `Volterp.Api/appsettings.Production.json` carries the shape of a production instance, with the values that are not secret and the names of the environment variables that carry the rest.
 - A `.env.example` says which variables exist. The real `.env` is not in the repository (it is in `.gitignore`).
 - The encryption master key of the certificates of the DGII is the one that cannot be rotated without consequences: it is read from the environment and its absence stops the application with a message that says what is missing.
@@ -70,7 +70,7 @@ Quality bar: a company that pays gets a URL that answers, a database nobody can 
 ## Open decisions of the owner
 
 - **TLS**: the container answers HTTP and a reverse proxy in front of it terminates TLS (the common shape), or the API terminates TLS itself. The first is the recommendation: the certificate lives in the proxy and the application stays simple.
-- **The secrets in development**: the local instance reads them from user secrets (`dotnet user-secrets`), so the owner does not have to export variables by hand every day.
+- **The secrets in development**: **decided (2026-12-03)** — the local values live in `appsettings.json` again, as they were before T1. The framing *"nada de secretos en el repositorio"* was the agent's and the owner reversed it (*"nosotros no estamos manejando secretos por el momento"*): the instance is not handling real secrets yet, and the local development has to start without ceremony. The environment overrides that file, and a production instance still takes the three from the environment.
 
 ## Log
 
