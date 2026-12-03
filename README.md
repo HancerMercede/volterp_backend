@@ -107,6 +107,8 @@ Unit tests covering the critical application services:
    dotnet run --project Volterp.Api
    ```
 
+   The Swagger UI is at `/swagger`. It documents every endpoint of the API **except the three that receive the XML of the DGII** (the reception, the commercial approval and the certificate validation): a file upload that Swashbuckle cannot describe, and while they are in the document the whole thing fails to generate. The DGII calls them with its certificate, not a person.
+
 ### The instance (Docker)
 
 The image is built in two stages: the SDK builds the API and the ASP.NET runtime ships it (the image does not carry the compiler). The instance is raised with one command:

@@ -17,8 +17,13 @@ public class ElectronicInvoiceReceptionController(
 
     private readonly IElectronicInvoiceReceptionService _service = serviceManager.ElectronicInvoiceReceptions;
 
+    // These two endpoints receive the XML of the DGII as a file, and
+    // Swashbuckle cannot describe an IFormFile: while they are in the explorer
+    // the whole document falls and the Swagger UI does not load. The DGII calls
+    // them with its certificate, not a person.
     [HttpPost("fe/recepcion/api/ecf")]
     [Consumes("multipart/form-data")]
+    [ApiExplorerSettings(IgnoreApi = true)]
     [Authorize(AuthenticationSchemes = DgiiAuthenticationScheme)]
     public async Task<ActionResult<ReceivedElectronicInvoiceDto>> Receive(
         [FromForm(Name = "xml")] IFormFile file,
@@ -44,6 +49,7 @@ public class ElectronicInvoiceReceptionController(
 
     [HttpPost("fe/aprobacioncomercial/api/ecf")]
     [Consumes("multipart/form-data")]
+    [ApiExplorerSettings(IgnoreApi = true)]
     [Authorize(AuthenticationSchemes = DgiiAuthenticationScheme)]
     public async Task<ActionResult<ReceivedElectronicInvoiceDto>> ReceiveCommercialApproval(
         [FromForm(Name = "xml")] IFormFile file,
@@ -86,6 +92,7 @@ public class ElectronicInvoiceReceptionController(
 
     [HttpPost("fe/autenticacion/api/validacioncertificado")]
     [Consumes("multipart/form-data")]
+    [ApiExplorerSettings(IgnoreApi = true)]
     public async Task<ActionResult<SeedValidationDto>> ValidateCertificate(
         [FromForm(Name = "xml")] IFormFile file,
         CancellationToken ct = default)
