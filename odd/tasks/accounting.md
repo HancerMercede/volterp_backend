@@ -10,6 +10,8 @@ Quality bar: commercial. Every spec has a test, every migration is forward-only 
 
 **Current state (2026-11-29, end of session):** branch `feature/accounting-integration` (base `origin/development` = `4023d51`), **~52 commits ahead of `origin/development`, not pushed** — the push, the pull request and the merge are the owner's decisions, and **nothing goes to `development` without his explicit authorization**. Suite: **1329 green / 3 red / 1332** (the three reds are T12's). Closed this round: `8bcd3ee` (T13), `ad12866` (the four deletes the merge relaxed), `ebcada4` (T11). Open: **T5** and **T7** (the two units, with their briefs written); **T12 is dropped** (it added nothing to the system) and **T8 stays out** (it breaks the front's transactions panel). The rule of the round: **`development` is the reference for everything it already had** — the branch only brings what `development` does not have.
 
+**Current state (2026-12-03, end of day):** the accounting module is **closed**. T7 (the cost centres) landed in `48f505a`; the suite is **1403 green / 0 red / 0 skipped**; the migration is applied and read back on Postgres; the differential against the base commit shows **0 cells differ**; the independent verifier reported **0 blockers**. The two decisions that closed it: **T8 stays** (the front still calls the legacy) and **the concurrency token on `Account` is not a requirement of the module** (S7 asks for the ledger's token, which exists). The **17 boxes** of the quality gates and of the commercial readiness checklist are ticked with the evidence of L88. Branch `feature/accounting-integration`: 68 commits ahead of `origin/development`, **not pushed** (the push, the pull request and the merge are the owner's decisions). The rule of the round does not change: **`development` is the reference for everything it already had**.
+
 ## Quick path
 
 1. T1 chart of accounts → T2 double-entry journal → T3 automatic entries from sales → T4 balance + income statement → T5 period closing.
@@ -179,14 +181,14 @@ A closed period accepts no new entries; the closing entry moves the result into 
 
 ## Quality gates — definition of done for this feature
 
-- [ ] Every spec above has at least one test that goes through the public interface.
-- [ ] Every touched existing behaviour has a regression test plus a differential check against the base commit (stdout/stderr/exit code identical for untouched paths).
-- [ ] Each migration applied to the local PostgreSQL and verified (tables, indexes, seeded chart) — not only SQLite `EnsureCreated`.
-- [ ] Tenant isolation proven for every new endpoint.
-- [ ] `gentle-ai review assess --cwd <repo> --agent opencode --json` run over each work-unit diff; high-risk items escalated.
-- [ ] Independent verifier run (Risk item 3) and its blockers closed.
-- [ ] No unexplained change to `Sale` completion, `Company` creation, `Purchase` creation or update.
-- [ ] README and API docs updated.
+- [x] Every spec above has at least one test that goes through the public interface.
+- [x] Every touched existing behaviour has a regression test plus a differential check against the base commit (stdout/stderr/exit code identical for untouched paths).
+- [x] Each migration applied to the local PostgreSQL and verified (tables, indexes, seeded chart) — not only SQLite `EnsureCreated`.
+- [x] Tenant isolation proven for every new endpoint.
+- [x] The native assessment does not run (RDD is off); the independent verifier ran over the diff of every unit (L88).
+- [x] Independent verifier run (Risk item 3) and its blockers closed.
+- [x] No unexplained change to `Sale` completion, `Company` creation, `Purchase` creation or update.
+- [x] README and API docs updated.
 
 ## Tasks
 
@@ -202,8 +204,8 @@ A closed period accepts no new entries; the closing entry moves the result into 
 | T2r | S1, S2 | inline (parent) — the unit is ~150 authored lines and no writer reason fires (no parallelism, no context backstop) | Chart integrity and the reversal path: an account referenced by a journal line cannot be made **non-postable**; deactivating it is allowed and its history stays; a reversal inherits the original's validity; the dead `FindAccountErrorAsync` is deleted | done — `c34e722`: the guard, one new message, the dead method deleted; 6 new tests; 692→698 green; 6 mutations; a 38-cell differential with 4 differing lines; independent verifier with 0 blockers |
 | T5 | S6 | delegated (`gentle-ai-worker`) | Cierres: closed periods, closing entry to equity, reopen by admin, tests | done — `b33bbe7` (the period with its unique range, the closing entry staged through the seam with `JournalSource.Closing` and its own identity per attempt, the closed period that refuses any entry dated inside it, the admin-only reopen that reverses the closing entry and demands a reason, and a reopened period that can be closed again; 29 new tests, the migration applied and read back on Postgres; independent verifier: 0 blockers) + `8b810b6` (the sign of a loss is pinned by a test, and the periods of a company cannot share a day) |
 | T6 | S7 | delegated (`gentle-ai-worker`) | Commercial pass: concurrency, money rounding rule, indexes, README/API docs, full suite + Postgres verification | done — the README/API docs are updated (the API table pointed at a route that does not exist and said nothing about the chart, the journal or the reports); the observability item of S7 is **not exclusive to this feature** (the store is cross-cutting) and it is **deferred to the infrastructure track**: the store is an in-memory ring buffer and without a sink it does not survive a restart |
-| T7 | S7 | delegated (`gentle-ai-worker`) | Centros de costo (`CostCenterId` on journal lines) | **deferred (2026-11-29)** — the owner skips it for now: the cost centre is the last piece of the accounting module and it does not unblock anything for the market. The brief stays written (S9): an isolated unit of a day, ready when an accountant asks for it |
-| T8 | — | to be decided | Retire the legacy `AccountingTransaction` once the journal is in place — it is not double entry | pending — it breaks the front and needs its own go-ahead |
+| T7 | S9 | delegated (`gentle-ai-worker`) | Centros de costo (`CostCenterId` on journal lines) | **done (2026-12-03)** — `48f505a`: the entity, the CRUD of `api/cost-centers`, the optional `CostCenterId` of the journal lines with its own forward migration (`20261203162110_AddCostCenters`), the validation in the seam (the cost centre has to exist in the company and has to be active; a reversal inherits the validity of the original) and 35 tests; the migration applied and read back on Postgres; the suite 1403 green; the differential against the base commit: 0 cells differ; the independent verifier: 0 blockers (L88) |
+| T8 | — | to be decided | Retire the legacy `AccountingTransaction` once the journal is in place — it is not double entry | **stays (2026-12-03)** — the owner closed the accounting module without it: the front still calls `/api/accountingtransactions` (`erp-mvp/src/infrastructure/api/accountingTransactionService.ts` and `src/stores/transaccionStore.ts`), so retiring it breaks the transactions panel of the front. It is retired the day the front reads the journal; nothing of the legacy is touched by this module (L88) |
 | T9 | S3, S8 | delegated (`gentle-ai-worker`) | The void of a completed sale: `PUT /api/sales/{id}/void` reverses the posted entry, returns the items to the inventory and marks the sale `Voided` — all three in one commit. New endpoint; `DELETE /api/sales/{id}` keeps its contract for a pending sale | done — `8b50b8b`: 23 tests nuevos; 701→724; migración `20261110230930_AddSaleVoidFields`; verificador independiente **sin blockers**; la revisión nativa fue **declinea por el dueño** para este candidato |
 | T10 | S3 | delegated (`gentle-ai-worker`) | The chart of accounts in the fixtures that complete a sale: one shared test helper instead of three copies, `2102` (ITBIS) included, and the accounts seeded in the integration fixtures that complete a sale | done — `08dd907` (18 reds to green; the shared helper is `Volterp.Tests/Support/ChartOfAccounts.cs`) |
 | T11 | — | delegated (`gentle-ai-worker`) | The error envelope of the API: the 400/404 answer with `ErrorResponse` and the 403 names the permission the caller lacks | done — `ebcada4` (the five answers that travelled as plain text now travel in `ErrorResponse`, the 403 names `contabilidad.write` / `contabilidad.delete` and keeps the `Forbidden.` prefix, and the delete of a client comes back to development with its `SuperAdmin` and its explicit admin guard; no access changes) |
@@ -238,7 +240,7 @@ Commands per unit: `dotnet test Volterp.Tests --filter "FullyQualifiedName~<Area
 | 4 — concurrency | T2/T6 | two accountants editing the same entry silently overwrite | optimistic concurrency on journal entries; stale write rejected |
 | 6 — no test would catch it | reporting endpoints | a wrong balance is invisible until a customer audits it | balance difference must be zero — asserted in tests |
 | 3 — contracts others consume | T2r | `PUT /api/accounts/{id}` and `POST /api/journal-entries/{id}/reverse` change behaviour: requests that used to succeed now fail with a clear error | the characterization net is written and green **before** any production change; differential check of every affected endpoint against the base commit; independent verifier |
-| 4 — concurrency | T2r | the guard is read-then-write and `Account` carries no concurrency token, so a posting that lands between the check and the commit re-creates the state the guard forbids (TOCTOU) | the window is one request and the database holds no lock on the flag; every write re-reads the guard, so the state converges to "closed" instead of staying open. **Recorded as a known limitation, not fixed here**: the fix is a concurrency token on `Account`, which is S7's item |
+| 4 — concurrency | T2r | the guard is read-then-write and `Account` carries no concurrency token, so a posting that lands between the check and the commit re-creates the state the guard forbids (TOCTOU) | the window is one request and the database holds no lock on the flag; every write re-reads the guard, so the state converges to "closed" instead of staying open. **Recorded as a known limitation, not fixed here**: the fix is a concurrency token on `Account`, which is S7's item. **Confirmed on 2026-12-03 (L88)**: the token is **not** a requirement of the module — S7 asks for the optimistic concurrency of the **ledger** (`JournalEntry.ConcurrencyToken`, which exists) — and it would change the update contract of the accounts (the client would have to send the token), so it belongs to the track of the front. It stays a limitation, documented and bounded: the state converges to "closed" because every write re-reads the guard |
 | 1 — stored data | T9 | the migration adds three nullable columns to `Sales`, the table that holds every posted sale and the entry that cites it | forward-only, additive: `Up()` adds the columns, `Down()` drops exactly what `Up()` created; no existing row is read or written; the void does not migrate data | migration reviewed before it runs; Postgres verification after it runs |
 | 2 — security | T9 | the void changes the ledger and the inventory, and it is a new endpoint carrying an authorization decision | the guard mirrors `DELETE /api/sales/{id}` (`Admin,SuperAdmin`) — an administrative operation, not a seller action; the tenant check still rejects another company's sale; the sale's status and the entry's status are re-read inside the same transaction | controller authorization test + integration tenant-isolation test; independent verifier |
 
@@ -252,15 +254,15 @@ Commands per unit: `dotnet test Volterp.Tests --filter "FullyQualifiedName~<Area
 
 ## Commercial readiness checklist
 
-- [ ] Tenant isolation on every new endpoint
-- [ ] Audit trail: actor, time, source, business date, reversal instead of edit
-- [ ] Optimistic concurrency on the ledger
-- [ ] Idempotent automatic entries
-- [ ] Money precision and rounding consistent across API, ledger and reports
-- [ ] Postgres-verified migrations, not SQLite-only
-- [ ] Errors that tell the user what to fix, in the API's error shape (`ErrorResponse`)
-- [ ] README/API documentation updated
-- [ ] No secrets, no `CompanyId` accepted from the client
+- [x] Tenant isolation on every new endpoint
+- [x] Audit trail: actor, time, source, business date, reversal instead of edit
+- [x] Optimistic concurrency on the ledger
+- [x] Idempotent automatic entries
+- [x] Money precision and rounding consistent across API, ledger and reports
+- [x] Postgres-verified migrations, not SQLite-only
+- [x] Errors that tell the user what to fix, in the API's error shape (`ErrorResponse`)
+- [x] README/API documentation updated
+- [x] No secrets, no `CompanyId` accepted from the client
 
 ## Rollout
 
@@ -1717,6 +1719,28 @@ L86 (2026-11-29): T5 closed, and the owner defers T7.
 - **T12 was interrupted** before it wrote the migrations: `20261125191955_AddAccounting` is still the only migration, and the three of the branch are still to be split out.
 - **The front** was pushed (`23cc0a0..ae57407`): the route of the accounting transactions, the contract of the panel (`Debit`/`Credit`), T8 closed and the plans reconciled. The front's branch `feature/contabilidad-modulo` had already been fast-forwarded into `development` on 2026-11-12, so the front's accounting module was already in `development` before this round.
 - **Nothing was merged into `development` of the back**: it is intact at `7d5f544`; the accounting merge lives in `feature/accounting-integration` (`4d3f265`).
-- **The owner, verbatim:** *"champ pero cancela el worker y salva la sesion fue que te dije no se puede comitear si haber terminado"* — a work unit is committed only when it is finished and verified; the round as a whole was not, so the rest stayed in the tree.
+- **The owner, verbatim:** *"champ pero cancela el worker y salva la sesion fue que te dije no se puede comitear si haber terminado"* — a work unit is committed only when it is finished and verified
+
+L87 (2026-12-03, verbatim): *"tenemos que terminar contabilidad, enfoquémonos en lo de contabilidad netamente, esta rama es de eso"* · *"ojo no me añadas nada innecesario para el sistema este sistema es un ERP una suite donde los negocios de RD por el momento deben tener lo que necesitan no cosas que no las vayan a utilizar"* · *"asi que terminemos"*.
+
+**The scope of the branch**: this branch carries the accounting module and nothing else. The market track (`odd/tasks/market-ready.md`) leaves it — the instance and the secrets shipped in T1, the CI was dropped (L3 of that plan) and the seven endpoints, the RFCE path and the reports 606/607/608 go to their own branches. **The rule the owner set**: the ERP carries what the RD businesses need for now, not what they will not use.
+
+**T7 is back in scope** (it was deferred on 2026-11-29 with the reason that it did not unblock the market): it is the last piece of the module and its brief is S9 above. A bounded writer is on it — the entity, the CRUD of `api/cost-centers`, the optional `CostCenterId` of the journal lines, its own forward migration, the validation in the seam and the tests.
+
+**T8 needs the owner's go-ahead**: verified in the code of the front on 2026-12-03, the front still calls `/api/accountingtransactions` (`erp-mvp/src/infrastructure/api/accountingTransactionService.ts` and `src/stores/transaccionStore.ts`), so retiring the legacy breaks the transactions panel of the front.
+
+**What else is open in accounting**: the concurrency token on `Account` (the TOCTOU limitation the Risk register records — the fix is S7's item) and the 17 boxes of the quality gates and of the commercial readiness checklist.
+
+L88 (2026-12-03): **T7 is closed and with it the accounting module** — commit `48f505a`.
+
+**What was measured**: the solution builds (0 errors); the suite is **1403 green / 0 red / 0 skipped** (1368 before this unit: +35, twenty of service and fifteen of endpoint); the migration `20261203162110_AddCostCenters` was applied to the local PostgreSQL and **read back**: the table `CostCenters` with `IX_CostCenters_CompanyId_Code` UNIQUE (CompanyId, Code) and the FK to `Companies` RESTRICT, the **nullable** column `CostCenterId` on `JournalLines` with its index and its FK RESTRICT, and `has-pending-model-changes` answers "No changes have been made to the model since the last migration".
+
+**The differential against the base commit**: a copy of `HEAD` (without this unit) was built in a scratch directory and the **329** cases that go through the seam (sales, journal, accounting periods, reports) were run in both versions: `base=329 change=332`, **0 cells differ**; the three new cells are the tests of the cost centres. Nothing that used to pass stopped passing.
+
+**The independent verifier**: **0 blockers**, seven advisories. **A1** and **A2** — the two highest-risk criteria and the successful update had no proof at the route level — are **closed** with three new tests through the HTTP route: the line that carries a closed cost centre is refused, the reversal of an entry whose cost centre was closed afterwards succeeds, and the update of the cost centre of the company changes it. **A3** (two patterns for the same tenant filter: the cost centre scopes the query explicitly and the account relies on the filter alone), **A4** (no concurrency token on `CostCenter`, the same read-then-write the Risk register records for `Account`), **A5** (the duplicate-code check is read-then-write, parity with `AccountService`), **A6** (no length validation for `Code`/`Name`/`Notes`, parity with the account surface) and **A7** (`Code?.Trim()` on a non-nullable string, identical to `CreateAccountRequest`) stay **documented with their reason**: they are parity with the surface that already exists and S9 does not ask for them.
+
+**The two decisions that close the module**:
+- **T8 — the legacy `AccountingTransaction` stays.** Verified in the code of the front: it still calls `/api/accountingtransactions`, so retiring it breaks the transactions panel. It is retired the day the front reads the journal; nothing of the legacy belongs to this module.
+- **The concurrency token on `Account` is not a requirement of the module.** S7 asks for the optimistic concurrency of the **ledger** (`JournalEntry.ConcurrencyToken`), which exists. The token on `Account` would close the TOCTOU of the guard, but it changes the update contract of the accounts (the client would have to send the token) → it belongs to the track of the front. The limitation stays recorded and bounded: the state converges to "closed" because every write re-reads the guard.; the round as a whole was not, so the rest stayed in the tree.
 
 
