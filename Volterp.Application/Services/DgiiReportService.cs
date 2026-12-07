@@ -39,6 +39,7 @@ public class DgiiReportService(IUnitOfWork unitOfWork) : IDgiiReportService
         var rows = new List<Sales607RowDto>();
         var count = 0;
         var total = 0m;
+        var itbis = 0m;
 
         foreach (var source in sources)
         {
@@ -46,13 +47,14 @@ public class DgiiReportService(IUnitOfWork unitOfWork) : IDgiiReportService
             {
                 count++;
                 total += source.TotalAmount;
+                itbis += source.ItbisInvoiced;
                 continue;
             }
 
             rows.Add(ToRow(source));
         }
 
-        return new Sales607MonthDto(rows, new Sales607ConsumptionSummaryDto(count, total));
+        return new Sales607MonthDto(rows, new Sales607ConsumptionSummaryDto(count, total, itbis));
     }
 
     // A consumption invoice is nominative from the threshold up, and the
@@ -74,13 +76,13 @@ public class DgiiReportService(IUnitOfWork unitOfWork) : IDgiiReportService
                 new Error(Constants.DgiiReportPeriodInvalidMessage))
             .Ensure(filing => !string.IsNullOrWhiteSpace(filing.TaxpayerRnc),
                 new Error(Constants.DgiiReportTaxpayerRncRequiredMessage))
-            .FlatMap(async filing => await BuildTextAsync(filing, companyId, ct), ex => new Error(ex.Message))
+            .FlatMap(async filing => await BuildSales607TextAsync(filing, companyId, ct), ex => new Error(ex.Message))
             .Run();
     }
 
     // The file is named after the taxpayer and the period, and it carries one
     // line per fiscal document of the detail.
-    private async Task<Sales607TextDto> BuildTextAsync(Filing filing, Guid companyId, CancellationToken ct)
+    private async Task<Sales607TextDto> BuildSales607TextAsync(Filing filing, Guid companyId, CancellationToken ct)
     {
         var sources = await unitOfWork.DgiiReports.GetSales607SourcesAsync(
             companyId,
@@ -94,6 +96,58 @@ public class DgiiReportService(IUnitOfWork unitOfWork) : IDgiiReportService
             Sales607TextWriter.FileName(filing.TaxpayerRnc, filing.Year, filing.Month),
             Sales607TextWriter.Write(rows));
     }
+
+    public async Task<Either<Error, IReadOnlyList<Sales608RowDto>>> GetSales608RowsAsync(
+        int year, int month, Guid companyId, CancellationToken ct = default)
+    {
+        return await ValidPeriod(year, month)
+            .FlatMap(async period => await unitOfWork.DgiiReports.GetSales608SourcesAsync(
+                companyId,
+                new DateOnly(period.Year, period.Month, 1),
+                new DateOnly(period.Year, period.Month, DateTime.DaysInMonth(period.Year, period.Month)),
+                ct), ex => new Error(ex.Message))
+            .Map(sources => (IReadOnlyList<Sales608RowDto>)RowsOf(sources))
+            .Run();
+    }
+
+    public async Task<Either<Error, Sales608TextDto>> GetSales608TextAsync(
+        int year, int month, Guid companyId, CancellationToken ct = default)
+    {
+        var company = await unitOfWork.Companies.GetCompanyByIdAsync(companyId, ct);
+
+        return await EitherAsync<Error, Filing>
+            .FromRight(new Filing(year, month, company?.TaxId ?? string.Empty))
+            .Ensure(filing => filing.Year >= 1 && filing.Year <= 9999,
+                new Error(Constants.DgiiReportPeriodInvalidMessage))
+            .Ensure(filing => filing.Month >= 1 && filing.Month <= 12,
+                new Error(Constants.DgiiReportPeriodInvalidMessage))
+            .Ensure(filing => !string.IsNullOrWhiteSpace(filing.TaxpayerRnc),
+                new Error(Constants.DgiiReportTaxpayerRncRequiredMessage))
+            .FlatMap(async filing => await BuildSales608TextAsync(filing, companyId, ct), ex => new Error(ex.Message))
+            .Run();
+    }
+
+    private async Task<Sales608TextDto> BuildSales608TextAsync(Filing filing, Guid companyId, CancellationToken ct)
+    {
+        var sources = await unitOfWork.DgiiReports.GetSales608SourcesAsync(
+            companyId,
+            new DateOnly(filing.Year, filing.Month, 1),
+            new DateOnly(filing.Year, filing.Month, DateTime.DaysInMonth(filing.Year, filing.Month)),
+            ct);
+
+        return new Sales608TextDto(
+            Sales608TextWriter.FileName(filing.TaxpayerRnc, filing.Year, filing.Month),
+            Sales608TextWriter.Write(RowsOf(sources)));
+    }
+
+    // A document annulled before the type of the annulment existed cannot be
+    // filed: its casilla would be empty and the Office Virtual refuses the
+    // line. Those rows stay out of the report.
+    private static List<Sales608RowDto> RowsOf(IReadOnlyList<Sales608SourceDto> sources)
+        => sources.Where(source => source.AnnulmentType.HasValue).Select(ToRow).ToList();
+
+    private static Sales608RowDto ToRow(Sales608SourceDto source)
+        => new(source.DocumentNumber, source.DocumentDate, ((int)source.AnnulmentType!.Value).ToString("00"));
 
     private static EitherAsync<Error, Period> ValidPeriod(int year, int month)
         => EitherAsync<Error, Period>

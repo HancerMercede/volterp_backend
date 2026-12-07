@@ -153,7 +153,7 @@
 `| RD2 | S5 | inline (parent) | done (2026-12-07) — `44f746a` | La **fila de la 607**: el lector de las ventas del período con NCF, comprador, fecha, montos e ITBIS, en el orden y con el formato de las 23 columnas del instructivo |
 `| RD3 | S5, S2 | inline (parent) | done (2026-12-07) — el commit que lo carga está en el log (L11) | El **TXT de la 607** y el **agregado del resumen de consumo** (los B02 menores a RD$250,000): el archivo que se sube a la OFV |
 `| RD4 | S5 | inline (parent) | PENDING | La **606 de compras**: el RNC del proveedor, el NCF de la compra, la tasa de ITBIS del ítem y la fecha/forma de pago. Hoy `Purchase` no tiene nada de eso |
-`| RD5 | S5 | inline (parent) | PENDING | La **608 de anulados**: la razón y la fecha de la anulación, en el comprobante normal (que hoy no tiene estado) y en el electrónico |
+`| RD5 | S5 | inline (parent) | done (2026-12-07) — el commit que lo carga está en el log (L13) | La **608 de anulados**: la razón y la fecha de la anulación, en el comprobante normal (que hoy no tiene estado) y en el electrónico |
 `| RD6 | S5 | inline (parent) | PENDING | El **RFCE**: el mapeo de la venta al `RfceDocument` y la llamada al web service de recepción (conecta con T29 del plan de e-CF) |
 `| RD7 | S2, S3 | handoff al front (`erp-mvp`) | PENDING | La pantalla del período: qué se generó, qué falta y qué se subió. Es el módulo que hoy no existe |
 `| RD2b | S5 | inline (parent) | done (2026-12-07) — `a178731` | La **forma de pago** y el **tipo de ingreso** en la venta: las siete casillas de pago (17-23) del instructivo de la 607 y su casilla 5. Sin ellas la suma de las casillas de pago no puede igualar el total de la factura, y el archivo lo rechaza la OFV. Columnas nuevas en `Sale`, enums del dominio y migración |
@@ -333,3 +333,23 @@
 **El hueco que queda anotado**: la anulación del e-CF **ante la DGII** (el web service) no está cableada → la 608 declarará las anulaciones que el sistema conoce (las ventas que el operador anuló) ✓, y eso se dice en el Log de la unidad ✓.
 
 **Verificación**: RED observado (el enum, el constructor del request y la migración no existían) → 60 verdes en el foco → suite completa del back ✓.
+
+### L13 — 2026-12-07 — RD5: la 608, y lo que encontró el verificador del TXT
+
+**Qué se construyó (la 608)**:
+- \`Sales608SourceDto\`, \`Sales608RowDto\` y \`Sales608TextDto\` — los tres DTOs ✓.
+- \`Volterp.Application/Mappers/Sales608TextWriter.cs\` — el layout de la 608 en un solo punto versionado (\`DGII-608-INSTRUCTIVO-2026-03\`): tres campos por línea, \`|\`, la fecha \`AAAAMMDD\`, el tipo de anulación con dos dígitos ✓, y el nombre \`DGII_F_608_<RNC><AAAAMM>.TXT\` ✓.
+- \`DgiiReportRepository.GetSales608SourcesAsync\` — los documentos **anulados** cuyo \`AnnulmentDate\` cae en el mes (el electrónico y el de papel) ✓.
+- \`DgiiReportService.GetSales608RowsAsync\` y \`GetSales608TextAsync\` — el mes con el RNC del contribuyente, validado ✓.
+- \`GET api/dgii-reports/sales-608.txt?year=&month=\` ✓.
+
+**Lo que encontró el verificador del TXT (riesgo 3 ✓)** — siete puntos, **seis OK**: los 23 campos en el orden del instructivo (comprobados byte por byte ✓), los formatos (fechas, montos con cultura invariante, códigos de dos dígitos, RNC sin guiones, sin BOM ✓), los campos que el dominio no tiene en cero ✓, **la suma de las casillas de pago da el total de la factura** ✓, el lector solo trae el papel del mes ✓ (una venta con e-CF, una de otro mes, una pendiente y una comercial quedaron fuera ✓) y el corte de 250.000 ✓ (249.999,99 fuera; 250.000 dentro ✓).
+
+**El punto que el verificador marcó como problema era un error del encargo, no del código**: se le pidió contrastar el nombre del archivo con \`DGII_F_607_<RNC><AAAAMM>.TXT\` (sin guion bajo) mientras el **instructivo oficial** (pág. 10) dice *"Nombre de Archivo = ...DGII_F_607_130000000_201807.TXT"* → **el código está bien** ✓.
+
+**Lo que sí se corrigió**:
+- **El doble reporte de la contingencia** (P3): una venta en papel cuyo comprobante fue **reemplazado por un e-CF** no entra en la 607 → el e-CF es el comprobante válido y la DGII ya lo tiene ✓ (lo prueba un test sobre SQLite ✓).
+- **El módulo del resumen de consumo** (P2): ahora lleva el **ITBIS** además del conteo y el monto ✓; los otros tres campos del módulo (ISC, otros impuestos y propina) no existen en el dominio y los entra el contador en la OFV ✓.
+- **La versión del layout** (P7): ahora nombra el instructivo que el código cita (\`DGII-607-INSTRUCTIVO-2025-12\` y \`DGII-608-INSTRUCTIVO-2026-03\`) ✓.
+
+**Lo que queda anotado sin cambiar** (asesorías del verificador, inalcanzables por la API ✓): un tipo de pago guardado a mano que no sea una casilla dejaría las siete casillas en cero (la suma no daría el total → la OFV rechaza la línea ✓), el \`Digits()\` quita las letras (un pasaporte las perdería ✓, hoy el tipo 3 no tiene caso de uso real ✓) y el RNC de la empresa no se valida como RNC (la API solo lo deja escribir con \`Rnc\` ✓).

@@ -35,4 +35,18 @@ public class DgiiReportsController(IServiceManager serviceManager) : BaseControl
             error => BadRequest(new ErrorResponse(error.Message)),
             text => File(Encoding.UTF8.GetBytes(text.Content), "text/plain; charset=utf-8", text.FileName));
     }
+
+    [HttpGet("sales-608.txt")]
+    public async Task<IActionResult> GetSales608Text(
+        [FromQuery] int year,
+        [FromQuery] int month,
+        CancellationToken ct = default)
+    {
+        var companyId = GetCurrentUserCompanyId();
+        var result = await serviceManager.DgiiReports.GetSales608TextAsync(year, month, companyId, ct);
+
+        return result.Match<IActionResult>(
+            error => BadRequest(new ErrorResponse(error.Message)),
+            text => File(Encoding.UTF8.GetBytes(text.Content), "text/plain; charset=utf-8", text.FileName));
+    }
 }

@@ -14,7 +14,7 @@ namespace Volterp.Application.Mappers;
 public static class Sales607TextWriter
 {
     /// <summary>The edition of the instructivo this layout follows.</summary>
-    public const string LayoutVersion = "DGII-607-NG07-2018-05";
+    public const string LayoutVersion = "DGII-607-INSTRUCTIVO-2025-12";
 
     public const string Delimiter = "|";
     public const string LineSeparator = "\r\n";
@@ -66,7 +66,7 @@ public static class Sales607TextWriter
         => date?.ToString(DateFormat, CultureInfo.InvariantCulture) ?? string.Empty;
 
     private static string Code(string? code)
-        => code?.PadLeft(2, '0') ?? string.Empty;
+        => code?.PadLeft(CodeFormat.Length, '0') ?? string.Empty;
 
     private static string Digits(string? identification)
         => identification is null ? string.Empty : new string(identification.Where(char.IsAsciiDigit).ToArray());

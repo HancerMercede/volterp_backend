@@ -267,6 +267,8 @@ public class DgiiReportServiceTests
             "a consumption invoice below the threshold does not go in the detail: it goes in the summary.");
         month.Consumption.Count.Should().Be(1);
         month.Consumption.TotalAmount.Should().Be(1180m);
+        month.Consumption.ItbisInvoiced.Should().Be(180m,
+            "the module of the consumption asks for the ITBIS too.");
     }
 
     [Fact]
@@ -348,6 +350,39 @@ public class DgiiReportServiceTests
         result.Should().BeOfType<Either<Error, Sales607TextDto>.Left>();
         var error = ((Either<Error, Sales607TextDto>.Left)result).Value;
         error.Message.Should().Be(Constants.DgiiReportTaxpayerRncRequiredMessage);
+    }
+
+    [Fact]
+    public async Task GetSales608TextAsync_WithAMonth_ReturnsTheFileOfTheAnnulledDocuments()
+    {
+        // ARRANGE
+        var mockUnitOfWork = new Mock<IUnitOfWork>();
+        var mockReports = new Mock<IDgiiReportRepository>();
+        var mockCompanies = new Mock<ICompanyRepository>();
+
+        mockReports.Setup(r => r.GetSales608SourcesAsync(
+                It.IsAny<Guid>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<Sales608SourceDto>
+            {
+                new("B0100000048", new DateOnly(2026, 11, 15), AnnulmentType.ProductReturn)
+            });
+        mockCompanies.Setup(r => r.GetCompanyByIdAsync(Guid7TestValues.CompanyA, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Company { Id = Guid7TestValues.CompanyA, TaxId = CompanyRnc });
+        mockUnitOfWork.Setup(u => u.DgiiReports).Returns(mockReports.Object);
+        mockUnitOfWork.Setup(u => u.Companies).Returns(mockCompanies.Object);
+
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetSales608TextAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, Sales608TextDto>.Right>();
+        var file = ((Either<Error, Sales608TextDto>.Right)result).Value;
+        file.FileName.Should().Be("DGII_F_608_101234563_202611.TXT");
+        var lines = file.Content.Split("\r\n");
+        lines.Should().HaveCount(1);
+        lines[0].Split('|').Should().HaveCount(3);
     }
 
     [Fact]

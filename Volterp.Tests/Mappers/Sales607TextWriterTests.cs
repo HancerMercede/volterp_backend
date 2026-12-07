@@ -1,3 +1,4 @@
+using System.Globalization;
 using FluentAssertions;
 using Volterp.Application.DTOs.DgiiReportDtos;
 using Volterp.Application.Mappers;
@@ -98,6 +99,48 @@ public class Sales607TextWriterTests
         var lines = text.Split("\r\n");
         lines.Should().HaveCount(2, "each line of the file is one fiscal document.");
         lines[1].Split(Sales607TextWriter.Delimiter)[2].Should().Be("B0200001234");
+    }
+
+    [Fact]
+    public void Write_WithASale_KeepsTheSumOfThePaymentCasillasInTheTotalOfTheInvoice()
+    {
+        // ARRANGE
+        var row = Row(invoicedAmount: 1000m, itbisInvoiced: 180m, cashAmount: 1180m);
+
+        // ACT
+        var fields = Sales607TextWriter.Write([row]).Split(Sales607TextWriter.Delimiter);
+
+        // ASSERT
+        var payment = fields.Skip(16)
+            .Select(field => decimal.Parse(field, CultureInfo.InvariantCulture))
+            .Sum();
+
+        payment.Should().Be(1180m,
+            "the format says the sum of the payment casillas is the total of the invoice.");
+    }
+
+    [Fact]
+    public void Write_WhenTheMachineSpeaksSpanish_KeepsThePointAsTheDecimalSeparator()
+    {
+        // ARRANGE
+        var culture = CultureInfo.CurrentCulture;
+
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("es-DO");
+
+            // ACT
+            var fields = Sales607TextWriter.Write([Row(invoicedAmount: 1234567.89m)])
+                .Split(Sales607TextWriter.Delimiter);
+
+            // ASSERT
+            fields[7].Should().Be("1234567.89",
+                "the Office Virtual refuses a line whose amount carries a comma.");
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+        }
     }
 
     [Fact]
