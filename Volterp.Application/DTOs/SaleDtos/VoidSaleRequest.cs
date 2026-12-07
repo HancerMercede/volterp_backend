@@ -1,3 +1,9 @@
+using Volterp.Domain.Enums;
+
 namespace Volterp.Application.DTOs.SaleDtos;
 
-public record VoidSaleRequest(string Reason);
+/// <summary>
+/// The annulment of a sale: the reason the taxpayer writes and the type the
+/// format 608 reports.
+/// </summary>
+public record VoidSaleRequest(string Reason, AnnulmentType AnnulmentType);

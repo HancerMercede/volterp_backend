@@ -200,7 +200,7 @@ public class SaleCancellationIntegrationTests : IClassFixture<ApiFactory>
         (await ReadTheProductAsync(productId)).Stock.Should().Be(15, "the completion deducts the stock.");
 
         // ACT
-        var response = await _client.PutAsJsonAsync($"/api/sales/{saleId}/void", new { reason = VoidReason });
+        var response = await _client.PutAsJsonAsync($"/api/sales/{saleId}/void", new { reason = VoidReason, annulmentType = "ProductReturn" });
 
         // ASSERT
         response.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -251,7 +251,7 @@ public class SaleCancellationIntegrationTests : IClassFixture<ApiFactory>
 
         // ACT
         var response = await _client.PutAsJsonAsync($"/api/sales/{otherSaleId}/void",
-            new { reason = VoidReason });
+            new { reason = VoidReason, annulmentType = "ProductReturn" });
 
         // ASSERT - the tenant filter hides the sale of another company
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
@@ -266,11 +266,11 @@ public class SaleCancellationIntegrationTests : IClassFixture<ApiFactory>
         SetAuth(Guid7TestValues.CompanyA, Guid7TestValues.UserA);
         var saleId = await CreateAndCompleteSaleAsync(productId, 5);
 
-        var first = await _client.PutAsJsonAsync($"/api/sales/{saleId}/void", new { reason = VoidReason });
+        var first = await _client.PutAsJsonAsync($"/api/sales/{saleId}/void", new { reason = VoidReason, annulmentType = "ProductReturn" });
         first.StatusCode.Should().Be(HttpStatusCode.OK);
 
         // ACT
-        var second = await _client.PutAsJsonAsync($"/api/sales/{saleId}/void", new { reason = VoidReason });
+        var second = await _client.PutAsJsonAsync($"/api/sales/{saleId}/void", new { reason = VoidReason, annulmentType = "ProductReturn" });
 
         // ASSERT
         second.StatusCode.Should().Be(HttpStatusCode.NotFound);
@@ -287,7 +287,7 @@ public class SaleCancellationIntegrationTests : IClassFixture<ApiFactory>
         var saleId = await CreateAndCompleteSaleAsync(productId, 5);
 
         // ACT
-        var response = await _client.PutAsJsonAsync($"/api/sales/{saleId}/void", new { reason = "   " });
+        var response = await _client.PutAsJsonAsync($"/api/sales/{saleId}/void", new { reason = "   ", annulmentType = "ProductReturn" });
 
         // ASSERT
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
@@ -307,7 +307,7 @@ public class SaleCancellationIntegrationTests : IClassFixture<ApiFactory>
         SetAuth(Guid7TestValues.CompanyA, Guid7TestValues.UserA, "Contador");
 
         // ACT
-        var response = await _client.PutAsJsonAsync($"/api/sales/{saleId}/void", new { reason = VoidReason });
+        var response = await _client.PutAsJsonAsync($"/api/sales/{saleId}/void", new { reason = VoidReason, annulmentType = "ProductReturn" });
 
         // ASSERT
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);

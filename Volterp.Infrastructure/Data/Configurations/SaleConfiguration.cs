@@ -23,6 +23,7 @@ public class SaleConfiguration : IEntityTypeConfiguration<Sale>
         entity.Property(e => e.Total).HasPrecision(18, 2);
         entity.Property(e => e.Notes).HasColumnType("text");
         entity.Property(e => e.VoidReason).HasMaxLength(200);
+        entity.Property(e => e.AnnulmentType).HasConversion<int>();
         entity.Property(e => e.Status).HasConversion<int>();
         // The two facts of the format 607 have a default the sale keeps when a
         // request does not bring them: the default lives in the model so the

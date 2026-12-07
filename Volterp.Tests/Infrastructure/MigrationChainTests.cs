@@ -140,6 +140,25 @@ public class MigrationChainTests
     }
 
     [Fact]
+    public void TheMigrationOfTheAnnulmentFactsLeavesTheSalesThatAreAlreadyThereAlone()
+    {
+        var migration = (Migration)Activator.CreateInstance(
+            typeof(Volterp.Infrastructure.Migrations.AddSaleAnnulmentFacts))!;
+
+        var operations = UpOperationsOf(migration);
+
+        var type = operations.OfType<AddColumnOperation>().Single(operation => operation.Name == "AnnulmentType");
+        type.Table.Should().Be("Sales");
+        type.IsNullable.Should().BeTrue(
+            "the sales that are already there were not annulled: the column stays empty for them.");
+
+        var date = operations.OfType<AddColumnOperation>().Single(operation => operation.Name == "AnnulmentDate");
+        date.Table.Should().Be("Sales");
+        date.IsNullable.Should().BeTrue(
+            "the sales that are already there were not annulled: the column stays empty for them.");
+    }
+
+    [Fact]
     public void TheMigrationOfThePaymentFactsSeedsTheSalesThatAreAlreadyThereWithACasilla()
     {
         var migration = (Migration)Activator.CreateInstance(

@@ -163,7 +163,7 @@ public class SaleBehaviorTests
     {
         var sale = CreateSale(items: [CreateSaleItem()], status: SaleStatus.Completed);
 
-        sale.Void("The customer returned the merchandise.");
+        sale.Void("The customer returned the merchandise.", AnnulmentType.ProductReturn);
 
         sale.Status.Should().Be(SaleStatus.Voided);
         sale.VoidReason.Should().Be("The customer returned the merchandise.");
@@ -171,11 +171,24 @@ public class SaleBehaviorTests
     }
 
     [Fact]
+    public void Void_WithAnAnnulmentType_RecordsTheTypeAndTheDayItWasAnnulled()
+    {
+        var sale = CreateSale(items: [CreateSaleItem()], status: SaleStatus.Completed);
+
+        sale.Void("The customer returned the merchandise.", AnnulmentType.ProductReturn);
+
+        sale.AnnulmentType.Should().Be(AnnulmentType.ProductReturn,
+            "the format 608 asks for the type of the annulment, and the value of the enum is its code.");
+        sale.AnnulmentDate.Should().NotBeNull(
+            "the annulled document belongs to the month it was annulled in, not to the month it was issued in.");
+    }
+
+    [Fact]
     public void Void_OfAPendingSale_Throws()
     {
         var sale = CreateSale(items: [CreateSaleItem()], status: SaleStatus.Pending);
 
-        var act = () => sale.Void("The customer returned the merchandise.");
+        var act = () => sale.Void("The customer returned the merchandise.", AnnulmentType.ProductReturn);
 
         act.Should().Throw<InvalidSaleStateTransitionException>()
             .Which.FromStatus.Should().Be("Pending");
@@ -187,7 +200,7 @@ public class SaleBehaviorTests
     {
         var sale = CreateSale(items: [CreateSaleItem()], status: SaleStatus.Voided);
 
-        var act = () => sale.Void("The customer returned the merchandise.");
+        var act = () => sale.Void("The customer returned the merchandise.", AnnulmentType.ProductReturn);
 
         act.Should().Throw<InvalidSaleStateTransitionException>()
             .Which.FromStatus.Should().Be("Voided");
@@ -199,7 +212,7 @@ public class SaleBehaviorTests
     {
         var sale = CreateSale(items: [CreateSaleItem()], status: SaleStatus.Completed);
 
-        var act = () => sale.Void("   ");
+        var act = () => sale.Void("   ", AnnulmentType.ProductReturn);
 
         act.Should().Throw<ArgumentException>()
             .WithMessage("*reason*");

@@ -432,6 +432,8 @@ public class SaleService(
                 new Error(Constants.SaleVoidRequiresCompletedMessage))
             .Ensure(_ => !string.IsNullOrWhiteSpace(request.Reason),
                 new Error(Constants.SaleVoidReasonRequiredMessage))
+            .Ensure(_ => Enum.IsDefined(request.AnnulmentType),
+                new Error(Constants.SaleAnnulmentTypeInvalidMessage))
             .FlatMap(sale => VoidAsync(sale!, request, companyId, userId, ct))
             .FlatMap(async sale =>
             {
@@ -477,7 +479,7 @@ public class SaleService(
             .Map(_ => sale)
             .FlatMap(async s =>
             {
-                s.Void(request.Reason);
+                s.Void(request.Reason, request.AnnulmentType);
                 s.VoidedBy = userId;
                 RestoreTheReservedStock(s, products);
                 s.UpdatedAt = DateTime.UtcNow;

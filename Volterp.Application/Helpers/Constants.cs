@@ -71,5 +71,6 @@ public static class Constants
     public const string DgiiReportTaxpayerRncRequiredMessage = "The company has no RNC to file the report with.";
 
     public const string SalePaymentMethodInvalidMessage = "The form of payment is not valid.";
+    public const string SaleAnnulmentTypeInvalidMessage = "The type of the annulment is not valid.";
     public const string SaleIncomeTypeInvalidMessage = "The type of income is not valid.";
 }

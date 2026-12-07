@@ -159,7 +159,7 @@
 `| RD2b | S5 | inline (parent) | done (2026-12-07) — `a178731` | La **forma de pago** y el **tipo de ingreso** en la venta: las siete casillas de pago (17-23) del instructivo de la 607 y su casilla 5. Sin ellas la suma de las casillas de pago no puede igualar el total de la factura, y el archivo lo rechaza la OFV. Columnas nuevas en `Sale`, enums del dominio y migración |
 | RD2d | S5 | inline (parent) | done (2026-12-07) — `754a7e3` | La fila de la 607 con los datos de la venta: el **código del tipo de ingreso** en su casilla y el **total con impuestos** en la casilla de la forma de pago, con las otras seis vacías |
 | RD2e | S5 | inline (parent) | done (2026-12-07) — `ebb1994` | El detalle de la 607 son las ventas **en papel** (el e-CF reemplaza a la 607) y las facturas de consumo menores de RD$250,000 no van al detalle: van al módulo "Resumen General de Facturas de Consumo" (el conteo de NCF y el monto facturado, en cero si no hay) |
-`| RD5b | S5 | inline (parent) | PENDING | El **tipo de anulación** (los diez valores de la casilla 3 de la 608) y la **fecha de anulación de negocio**: hoy `Sale.VoidReason` es texto libre y `Sale.VoidedAt` es un instante UTC, y la 608 pide el tipo y la fecha de emisión del comprobante |
+`| RD5b | S5 | inline (parent) | done (2026-12-07) — el commit que lo carga está en el log (L12) | El **tipo de anulación** (los diez valores de la casilla 3 de la 608) y la **fecha de anulación de negocio**: hoy `Sale.VoidReason` es texto libre y `Sale.VoidedAt` es un instante UTC, y la 608 pide el tipo y la fecha de emisión del comprobante |
 `
 `## Riesgos
 `
@@ -318,3 +318,18 @@
 **Lo que NO se hizo**: bajar la plantilla oficial y compararla con el layout ✓ (pendiente, con el riesgo 3 del plan ✓) → hasta ese momento el archivo es conforme a las guías y al instructivo de las casillas, y **nadie lo ha subido a la OFV** ✓.
 
 **Una regla que quedó escrita en el código**: los montos van con **cultura invariante** → el punto decimal es el punto, aunque la máquina hable en español ✓ (si saliera una coma, la OFV rechaza la línea) ✓.
+
+### L12 — 2026-12-07 — RD5b: el tipo de anulación y el día en que se anuló
+
+**Qué se construyó**: los dos hechos que la 608 pide y que el dominio no tenía.
+- \`Volterp.Domain/Enums/AnnulmentType.cs\` — los **diez** tipos de anulación de la 608, con el número de casilla como valor (1 a 10) ✓.
+- \`Sale\` — \`AnnulmentType\` y \`AnnulmentDate\` (el **día de negocio** en que se anuló, no el instante UTC) ✓, y \`Void(reason, annulmentType)\` los deja ✓.
+- \`VoidSaleRequest\` — lleva el tipo ✓ (el front **no llama hoy al void** → no se rompe nada del front ✓).
+- \`SaleService\` — el guard: un tipo que no sea uno de los diez → \`Left\` ✓ (el mismo patrón que la forma de pago ✓).
+- La migración \`AddSaleAnnulmentFacts\` — **dos columnas nullable** (\`AnnulmentType\`, \`AnnulmentDate\`) → **las ventas que ya están no se tocan** ✓.
+
+**Por qué el día y no el instante**: el comprobante anulado va en la 608 **del mes en que se anuló**, no del mes en que se emitió → hace falta el día, no la fecha y la hora ✓.
+
+**El hueco que queda anotado**: la anulación del e-CF **ante la DGII** (el web service) no está cableada → la 608 declarará las anulaciones que el sistema conoce (las ventas que el operador anuló) ✓, y eso se dice en el Log de la unidad ✓.
+
+**Verificación**: RED observado (el enum, el constructor del request y la migración no existían) → 60 verdes en el foco → suite completa del back ✓.

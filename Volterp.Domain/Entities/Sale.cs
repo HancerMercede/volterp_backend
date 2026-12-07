@@ -62,6 +62,12 @@ public class Sale : AuditEntity, ITenantScoped
     /// <summary>Why the sale was annulled: a void without a reason is an audit hole.</summary>
     public string? VoidReason { get; set; }
 
+    /// <summary>The type of the annulment: the format 608 reports it in one of its three casillas.</summary>
+    public AnnulmentType? AnnulmentType { get; set; }
+
+    /// <summary>The business day the sale was annulled: the annulled document belongs to the month it was annulled in.</summary>
+    public DateOnly? AnnulmentDate { get; set; }
+
     /// <summary>The actor who annulled the sale.</summary>
     public Guid? VoidedBy { get; set; }
 
@@ -124,7 +130,7 @@ public class Sale : AuditEntity, ITenantScoped
     /// The annulment of a completed sale: the entry is reversed, the items return to
     /// the inventory and the sale stays visible with the reason and the actor.
     /// </summary>
-    public void Void(string reason)
+    public void Void(string reason, AnnulmentType annulmentType)
     {
         if (Status != SaleStatus.Completed)
             throw new InvalidSaleStateTransitionException(Status.ToString(), SaleStatus.Voided.ToString());
@@ -134,6 +140,8 @@ public class Sale : AuditEntity, ITenantScoped
 
         Status = SaleStatus.Voided;
         VoidReason = reason;
+        AnnulmentType = annulmentType;
+        AnnulmentDate = BusinessCalendar.Today(DateTime.UtcNow);
         VoidedAt = DateTime.UtcNow;
     }
 

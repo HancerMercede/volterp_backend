@@ -96,7 +96,7 @@ public class SaleServiceJournalTests
 
         // ACT
         var result = await harness.Service.VoidSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA,
-            new VoidSaleRequest("The customer returned the merchandise."), Guid7TestValues.UserA);
+            new VoidSaleRequest("The customer returned the merchandise.", AnnulmentType.ProductReturn), Guid7TestValues.UserA);
 
         // ASSERT - the entry is reversed, the sale is voided and the stock comes back
         result.Should().BeOfType<Either<Error, SaleDto>.Right>();
@@ -117,13 +117,28 @@ public class SaleServiceJournalTests
 
         // ACT
         var result = await harness.Service.VoidSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA,
-            new VoidSaleRequest("Too early."), Guid7TestValues.UserA);
+            new VoidSaleRequest("Too early.", AnnulmentType.ProductReturn), Guid7TestValues.UserA);
 
         // ASSERT - only a completed sale can be voided
         result.Should().BeOfType<Either<Error, SaleDto>.Left>();
         harness.Stager.Verify(s => s.StageReversalAsync(
             It.IsAny<JournalEntry>(), It.IsAny<Guid>(), It.IsAny<Guid?>(),
             It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task VoidSaleAsync_RefusesAnAnnulmentTypeThatIsNotOneOfTheTen()
+    {
+        // ARRANGE
+        var harness = BuildHarness(CompletedSale(), PostedEntryOfTheSale());
+
+        // ACT
+        var result = await harness.Service.VoidSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA,
+            new VoidSaleRequest("The customer returned the merchandise.", (AnnulmentType)99), Guid7TestValues.UserA);
+
+        // ASSERT - a type that belongs to no case of the format cannot be filed
+        result.Should().BeOfType<Either<Error, SaleDto>.Left>();
+        harness.UnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -134,7 +149,7 @@ public class SaleServiceJournalTests
 
         // ACT
         var result = await harness.Service.VoidSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA,
-            new VoidSaleRequest("  "), Guid7TestValues.UserA);
+            new VoidSaleRequest("  ", AnnulmentType.ProductReturn), Guid7TestValues.UserA);
 
         // ASSERT - the reason of the void is what tells the taxpayer why
         result.Should().BeOfType<Either<Error, SaleDto>.Left>();
@@ -149,7 +164,7 @@ public class SaleServiceJournalTests
 
         // ACT
         var result = await harness.Service.VoidSaleAsync(Guid7TestValues.SaleA, Guid7TestValues.CompanyA,
-            new VoidSaleRequest("The customer returned the merchandise."), Guid7TestValues.UserA);
+            new VoidSaleRequest("The customer returned the merchandise.", AnnulmentType.ProductReturn), Guid7TestValues.UserA);
 
         // ASSERT - there is no posted entry to reverse
         result.Should().BeOfType<Either<Error, SaleDto>.Left>();

@@ -1514,6 +1514,12 @@ namespace Volterp.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateOnly?>("AnnulmentDate")
+                        .HasColumnType("date");
+
+                    b.Property<int?>("AnnulmentType")
+                        .HasColumnType("integer");
+
                     b.Property<DateOnly>("BusinessDate")
                         .HasColumnType("date");
 
