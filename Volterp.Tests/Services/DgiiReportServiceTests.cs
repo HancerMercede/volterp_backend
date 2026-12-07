@@ -1,0 +1,215 @@
+using EitherWay;
+using FluentAssertions;
+using Moq;
+using Volterp.Application.DTOs.DgiiReportDtos;
+using Volterp.Application.Exceptions.AppErrors;
+using Volterp.Application.Helpers;
+using Volterp.Application.Interfaces;
+using Volterp.Application.Services;
+using Volterp.Tests.TestHelpers;
+using Xunit;
+
+namespace Volterp.Tests.Services;
+
+public class DgiiReportServiceTests
+{
+    // The two identifications the domain's own validator accepts: a company
+    // RNC (nine digits with its check digit) and a citizen id (eleven digits).
+    private const string CompanyRnc = "101234563";
+    private const string CitizenId = "00100759932";
+
+    private static readonly DateOnly DocumentDate = new(2026, 11, 15);
+
+    private static (Mock<IUnitOfWork> UnitOfWork, Mock<IDgiiReportRepository> Reports) BuildUnitOfWork(
+        params Sales607SourceDto[] sources)
+    {
+        var mockUnitOfWork = new Mock<IUnitOfWork>();
+        var mockReports = new Mock<IDgiiReportRepository>();
+
+        mockUnitOfWork.Setup(u => u.DgiiReports).Returns(mockReports.Object);
+        mockReports
+            .Setup(r => r.GetSales607SourcesAsync(
+                It.IsAny<Guid>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((IReadOnlyList<Sales607SourceDto>)sources.ToList());
+
+        return (mockUnitOfWork, mockReports);
+    }
+
+    private static Sales607SourceDto Source(
+        string documentNumber = "B0100000001",
+        string? buyerIdentification = null,
+        decimal invoicedAmount = 1000m,
+        decimal itbisInvoiced = 180m)
+        => new(
+            documentNumber,
+            buyerIdentification,
+            "Cliente de prueba",
+            null,
+            DocumentDate,
+            invoicedAmount,
+            itbisInvoiced);
+
+    [Fact]
+    public async Task GetSales607RowsAsync_WithASale_ReturnsOneRowPerFiscalDocument()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWork(Source("B0100000001", CompanyRnc, 1000m, 180m));
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetSales607RowsAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, IReadOnlyList<Sales607RowDto>>.Right>();
+        var rows = ((Either<Error, IReadOnlyList<Sales607RowDto>>.Right)result).Value;
+        rows.Should().HaveCount(1);
+        var row = rows[0];
+        row.DocumentNumber.Should().Be("B0100000001");
+        row.BuyerIdentification.Should().Be(CompanyRnc);
+        row.DocumentDate.Should().Be(DocumentDate);
+        row.InvoicedAmount.Should().Be(1000m);
+        row.ItbisInvoiced.Should().Be(180m);
+    }
+
+    [Fact]
+    public async Task GetSales607RowsAsync_WithACompanyRnc_SaysTheIdentificationTypeIsOne()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWork(Source(buyerIdentification: CompanyRnc));
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetSales607RowsAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        var row = ((Either<Error, IReadOnlyList<Sales607RowDto>>.Right)result).Value[0];
+        row.IdentificationType.Should().Be("1");
+    }
+
+    [Fact]
+    public async Task GetSales607RowsAsync_WithACitizenId_SaysTheIdentificationTypeIsTwo()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWork(Source(buyerIdentification: CitizenId));
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetSales607RowsAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        var row = ((Either<Error, IReadOnlyList<Sales607RowDto>>.Right)result).Value[0];
+        row.IdentificationType.Should().Be("2");
+    }
+
+    [Fact]
+    public async Task GetSales607RowsAsync_WithAnIdentificationThatIsNeitherRncNorCitizenId_SaysTheIdentificationTypeIsThree()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWork(Source(buyerIdentification: "X-1234567"));
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetSales607RowsAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        var row = ((Either<Error, IReadOnlyList<Sales607RowDto>>.Right)result).Value[0];
+        row.IdentificationType.Should().Be("3",
+            "the format reserves the third type for a passport or another tax identification.");
+    }
+
+    [Fact]
+    public async Task GetSales607RowsAsync_WithoutABuyer_SaysTheIdentificationTypeIsThree()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWork(Source(buyerIdentification: null));
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetSales607RowsAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        var row = ((Either<Error, IReadOnlyList<Sales607RowDto>>.Right)result).Value[0];
+        row.IdentificationType.Should().Be("3",
+            "a sale to a final consumer has no identification, and the format puts it in the third type.");
+    }
+
+    [Fact]
+    public async Task GetSales607RowsAsync_WithAMonthOutsideTheYear_ReturnsLeft()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWork();
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetSales607RowsAsync(2026, 13, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, IReadOnlyList<Sales607RowDto>>.Left>();
+        var error = ((Either<Error, IReadOnlyList<Sales607RowDto>>.Left)result).Value;
+        error.Message.Should().Be(Constants.DgiiReportPeriodInvalidMessage);
+    }
+
+    [Fact]
+    public async Task GetSales607RowsAsync_WithAYearOutsideTheYear_ReturnsLeft()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWork();
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetSales607RowsAsync(0, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, IReadOnlyList<Sales607RowDto>>.Left>();
+        var error = ((Either<Error, IReadOnlyList<Sales607RowDto>>.Left)result).Value;
+        error.Message.Should().Be(Constants.DgiiReportPeriodInvalidMessage);
+    }
+
+    [Fact]
+    public async Task GetSales607RowsAsync_WithAMonth_AsksTheRepositoryForTheWholeMonth()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, mockReports) = BuildUnitOfWork();
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        await service.GetSales607RowsAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        mockReports.Verify(r => r.GetSales607SourcesAsync(
+            Guid7TestValues.CompanyA,
+            new DateOnly(2026, 11, 1),
+            new DateOnly(2026, 11, 30),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task GetSales607RowsAsync_WithASale_LeavesTheFieldsTheDomainDoesNotCarryEmpty()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWork(Source(buyerIdentification: CompanyRnc));
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetSales607RowsAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        var row = ((Either<Error, IReadOnlyList<Sales607RowDto>>.Right)result).Value[0];
+        row.IncomeType.Should().BeNull("the domain does not carry the type of income yet.");
+        row.RetentionDate.Should().BeNull();
+        row.ItbisWithheld.Should().BeNull();
+        row.ItbisPerceived.Should().BeNull();
+        row.IncomeTaxWithheld.Should().BeNull();
+        row.IsrPerceived.Should().BeNull();
+        row.SelectiveConsumptionTax.Should().BeNull();
+        row.OtherTaxes.Should().BeNull();
+        row.LegalTipAmount.Should().BeNull();
+        row.CashAmount.Should().BeNull();
+        row.ChequeTransferDepositAmount.Should().BeNull();
+        row.DebitCreditCardAmount.Should().BeNull();
+        row.CreditSaleAmount.Should().BeNull();
+        row.GiftVoucherAmount.Should().BeNull();
+        row.BarterAmount.Should().BeNull();
+        row.OtherSaleFormsAmount.Should().BeNull();
+    }
+}

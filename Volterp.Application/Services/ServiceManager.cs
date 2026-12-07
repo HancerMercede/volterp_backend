@@ -85,4 +85,7 @@ public class ServiceManager(IUnitOfWork unitOfWork,
 
     private ICostCenterService? _costCenters;
     public ICostCenterService CostCenters => _costCenters ??= new CostCenterService(unitOfWork);
+
+    private IDgiiReportService? _dgiiReports;
+    public IDgiiReportService DgiiReports => _dgiiReports ??= new DgiiReportService(unitOfWork);
 }

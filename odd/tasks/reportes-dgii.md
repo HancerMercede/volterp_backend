@@ -1,13 +1,13 @@
 # Los reportes que la DGII le pide al contribuyente: 607, 606, 608 y el resumen de consumo
 
 Feature: `reportes-dgii`
-Rama: `development`
+Rama: `feature/reportes-dgii` (creada el 2026-12-07 desde `development` @ `191c936`)
 Delivery: ask-on-risk
 Test runner: `dotnet test Volterp.Tests/Volterp.Tests.csproj`
 
 Objetivo: que el sistema produzca lo que la DGII pide periódicamente (la 607 con el detalle de las ventas, el resumen de facturas de consumo, la 606 de compras, la 608 de comprobantes anulados) sin que el contador exporte a mano.
 
-Estado: **PLAN. Nada implementado.** El dueño lo señaló como un hueco ("hay que tener en cuenta las B01 y B02 etc."); la investigación de abajo es lo que se sabe hoy.
+Estado: **EN CURSO — nada implementado todavía.** La feature arrancó el 2026-12-07 en la rama `feature/reportes-dgii` (log L5 ✓), con el alcance que fijó el dueño: solo los reportes, en el orden de RD0 ✓.
 
 ## Specs
 
@@ -150,12 +150,14 @@ La norma es clara acá (ver el log L4 ✓): **cada factura de consumo electróni
 
 | ID | S# linked | Route | Status | Commit |
 |---|---|---|---|---|
-| RD2 | S5 | inline (parent) | PENDING | La **fila de la 607**: el lector de las ventas del período con NCF, comprador, fecha, montos e ITBIS, en el orden y con el formato de las 23 columnas del instructivo |
+| RD2 | S5 | inline (parent) | done (2026-12-07) — el commit que lo carga está en el log (L7) | La **fila de la 607**: el lector de las ventas del período con NCF, comprador, fecha, montos e ITBIS, en el orden y con el formato de las 23 columnas del instructivo |
 | RD3 | S5, S2 | inline (parent) | PENDING | El **TXT de la 607** y el **agregado del resumen de consumo** (los B02 menores a RD$250,000): el archivo que se sube a la OFV |
 | RD4 | S5 | inline (parent) | PENDING | La **606 de compras**: el RNC del proveedor, el NCF de la compra, la tasa de ITBIS del ítem y la fecha/forma de pago. Hoy `Purchase` no tiene nada de eso |
 | RD5 | S5 | inline (parent) | PENDING | La **608 de anulados**: la razón y la fecha de la anulación, en el comprobante normal (que hoy no tiene estado) y en el electrónico |
 | RD6 | S5 | inline (parent) | PENDING | El **RFCE**: el mapeo de la venta al `RfceDocument` y la llamada al web service de recepción (conecta con T29 del plan de e-CF) |
 | RD7 | S2, S3 | handoff al front (`erp-mvp`) | PENDING | La pantalla del período: qué se generó, qué falta y qué se subió. Es el módulo que hoy no existe |
+| RD2b | S5 | inline (parent) | PENDING | La **forma de pago** y el **tipo de ingreso** en la venta: las siete casillas de pago (17-23) del instructivo de la 607 y su casilla 5. Sin ellas la suma de las casillas de pago no puede igualar el total de la factura, y el archivo lo rechaza la OFV. Columnas nuevas en `Sale`, enums del dominio y migración |
+| RD5b | S5 | inline (parent) | PENDING | El **tipo de anulación** (los diez valores de la casilla 3 de la 608) y la **fecha de anulación de negocio**: hoy `Sale.VoidReason` es texto libre y `Sale.VoidedAt` es un instante UTC, y la 608 pide el tipo y la fecha de emisión del comprobante |
 
 ## Riesgos
 
@@ -204,3 +206,52 @@ Filas que salen de la tabla de tareas: el trabajo ya está hecho. El commit de c
 ### L4 — 2026-11-25 — reconciliación: la tabla de tareas queda solo con lo que falta
 
 **RD0 y RD1 salen de la tabla** (RD0 era la decisión del orden: 607 → 608 → 606 → RFCE; RD1 quedó cancelada: la norma no define el período fiscal). **La tabla queda con RD2-RD7, ninguna implementada.** RD2/RD3 dependen del instructivo de la DGII (las 23 columnas y el formato TXT de la OFV) y de la cadencia que confirma la contadora · RD4 necesita `Supplier.TaxId` y `PurchaseItem.TaxCode` (no existen) · RD5 necesita el estado de anulado en `NormalFiscalDocument` · RD6 es el mismo trabajo que T29c del plan e-CF · RD7 es la pantalla del período, en el front.
+
+### L5 — 2026-12-07 — la feature arranca: rama propia y alcance cerrado
+
+**Decisión del dueño** (textual): *"pues creamos ese feat y creemos los reportes eso de mierda mano"* · el alcance elegido es **solo los reportes DGII**, en el orden que RD0 ya había fijado: **607 → 608 → 606 → RFCE** ✓.
+
+**La rama**: `feature/reportes-dgii`, creada desde `development` @ `191c936` ✓ (`development` es la referencia y no se toca ✓).
+
+**Lo que aportó la reconciliación del 2026-12-07** (contra el código, no contra los planes):
+- RD1 sigue **CANCELADA** ✓ y ahora con más razón: el módulo de contabilidad entregó `AccountingPeriod` (estado `Open/Closed`, `ClosedAt`, `ClosedBy`, `ClosedEntryId` ✓) → la generación contra un período cerrado tiene dónde apoyarse sin inventar una entidad fiscal ✓.
+- El front ya tiene su pantalla de reportes contables (`src/pages/Reportes` ✓) y la config de los endpoints contables (`ACCOUNTING_REPORTS`, `ACCOUNTING_PERIODS` ✓), pero **no** hay ningún endpoint de la OFV → RD7 sigue siendo el handoff nuevo ✓.
+- El plan del front anota el hueco de fondo de la 606: *"`PurchaseDto` no tiene `subtotal` ni `itbis` → hoy no se puede calcular el 606"* ✓ → **RD4 arranca por el modelo de compra, no por el generador** ✓.
+- La otra mitad (el back) de los 7 endpoints de invitación **no es parte de esta feature**: en `development` no hay ninguna ruta de esos endpoints (verificado sobre todos los `.cs` el 2026-12-07 ✓) y el plan del front la tiene como `T8 PENDING` ✓ → vive en el carril de mercado ✓.
+
+**Los riesgos que este plan declara** (y que la entrega tiene que verificar): item 1 (datos — los archivos se generan contra datos **congelados** del período cerrado ✓), item 3 (contrato — el formato del TXT es el que la OFV acepta ✓) e item 6 (sin test — el formato se prueba con las columnas del instructivo, no con un caso real de la OFV ✓).
+
+### L6 — 2026-12-07 — el instructivo oficial de la DGII: los tres formatos, campo por campo
+
+**Lo que faltaba y se encontró**: los tres instructivos oficiales de la DGII — la 607 y la 606 ("Llenado y Remisión") y la 608 ("Instructivo de llenado y envío") — con su URL y su fecha de publicación (diciembre 2025 y marzo 2026). Con ellos salen las 23 casillas de la 607, las 23 del 606 y las 3 de la 608, con sus listas de valores permitidos y sus reglas. El detalle vive en la memoria `dgii/formatos-envio-607-606` ✓.
+
+**Lo que el instructivo cambia en el plan**:
+- **RD2b (fila nueva)**: la 607 exige la **forma de pago** (las siete casillas 17-23) y el **tipo de ingreso** (casilla 5), y la suma de las casillas de pago **tiene que ser igual al total de la factura** → sin ellas en el dominio el archivo es inválido → la venta necesita las dos columnas ✓.
+- **RD5b (fila nueva)**: la 608 pide el **tipo de anulación** (diez valores: deterioro de preimpresa, error de impresión, impresión defectuosa, corrección de la información, cambio de productos, devolución, omisión de productos, error de secuencia de NCF, cese de operaciones, pérdida o hurto de talonarios) y su **casilla 2 es la fecha en que se emitió el comprobante**, no la de la anulación → el void tiene que guardar el tipo y una fecha de negocio ✓.
+- La 607 **no tiene columna de tipo de comprobante**: lo dice el NCF (B01/B02 en el papel, 31/32 en el electrónico) → la fila no lo lleva ✓.
+- El tipo de identificación 3 es "pasaporte o ID tributaria" (en la versión anterior a mayo 2018 era "sin identificación, solo consumidores finales") → el dominio no tiene pasaporte: cae en el 3 y se anota como hueco ✓.
+- El **TXT** de la 607 se llama `DGII_F_607_<RNC>_<AAAAMM>.TXT` (el 606 y el 608, igual) → el generador debe producir ese nombre ✓.
+- La 606 admite **10.000** registros, la 607 **65.000** y la 608 **4.999** ✓.
+
+### L7 — 2026-12-07 — RD2: la fila de la 607
+
+**Qué se construyó**: el lector de las ventas del mes y la fila de los 23 campos del instructivo, en su orden.
+- `Volterp.Application/DTOs/DgiiReportDtos/Sales607RowDto.cs` — la fila: los 23 campos del instructivo en su orden (los que el dominio todavía no tiene, vacíos).
+- `Volterp.Application/DTOs/DgiiReportDtos/Sales607SourceDto.cs` — los hechos fiscales que lee la consulta.
+- `Volterp.Application/Interfaces/IDgiiReportRepository.cs` e `IDgiiReportService.cs`.
+- `Volterp.Application/Services/DgiiReportService.cs` — el pipeline `Either`: el período (año y mes) se valida, se pide el mes al repositorio y cada hecho fiscal se convierte en fila.
+- `Volterp.Infrastructure/Repositories/DgiiReportRepository.cs` — read model (no extiende `RepositoryBase`): los e-CF que salieron de `Draft` y los comprobantes normales de papel, unidos y ordenados por fecha y número.
+- `Volterp.Api/Controllers/DgiiReportsController.cs` — `GET api/dgii-reports/sales-607?year=&month=`.
+- El cableado: `IUnitOfWork`, `UnitOfWork`, `IServiceManager`, `ServiceManager` y el mapa de rutas (`["DgiiReports:GET"] = Permission.ReportsRead`) ✓.
+
+**Las decisiones que quedaron escritas en el código**:
+- A la 607 entran las ventas **completadas** con comprobante fiscal: las pendientes y las canceladas no tienen comprobante, las comerciales no llevan NCF, y las anuladas van a la 608 del mes en que se anulan ✓.
+- El e-CF en `Draft` no se emitió; el `Rejected` nunca fue una venta que reportar; el `Annulled` es de la 608 ✓.
+- El tipo de identificación sale del validador del dominio: `1` RNC de persona jurídica, `2` cédula, `3` pasaporte u otra identificación, o ninguna ✓.
+- El período es un filtro sobre `Sale.BusinessDate` (la fecha de negocio), no un rango congelado ✓.
+
+**Los huecos que quedan (y por eso la fila todavía no sirve para subir el TXT)**: los 13 campos que el dominio no tiene —tipo de ingreso, fecha de retención, retenciones, ITBIS percibido, ISC, otros impuestos, propina y las siete formas de pago— quedan vacíos, y hay un test que lo fija ✓ → van en **RD2b** (las columnas y la migración) y **RD2c** (el front) ✓.
+
+**Verificación**: RED observado (el proyecto de tests no compilaba: `CS0234`/`CS0246` sobre `DgiiReportDtos`, `Sales607SourceDto` e `IDgiiReportRepository`) → **13 tests verdes** (9 del servicio, 4 del controller) → suite completa del back como diferencial (el diff toca el wiring compartido: `IUnitOfWork`, `ServiceManager`, `IServiceManager` y el mapa de rutas) ✓.
+
+**Lo que sigue igual**: el período del reporte es un filtro sobre `Sale.BusinessDate` (la fecha de negocio), no un rango congelado ✓ · la 607 sale de las ventas **completadas** con comprobante fiscal (las anuladas van a la 608 del mes en que se anulan, según la Norma General 07-2018) ✓ · el remitente es el RNC de la empresa (`Company.TaxId`) ✓.

@@ -66,6 +66,8 @@ public static class PermissionRoutes
             ["JournalEntries:PUT"] = Permission.AccountingWrite,
             ["JournalEntries:DELETE"] = Permission.AccountingDelete,
             ["AccountingReports:GET"] = Permission.AccountingRead,
+            // Los reportes que el contribuyente remite a la DGII.
+            ["DgiiReports:GET"] = Permission.ReportsRead,
             // El cierre de un periodo es un asiento: el permiso que lo escribe.
             ["AccountingPeriods:GET"] = Permission.AccountingRead,
             ["AccountingPeriods:POST"] = Permission.AccountingPost,

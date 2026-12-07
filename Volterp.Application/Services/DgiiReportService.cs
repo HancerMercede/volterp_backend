@@ -1,0 +1,78 @@
+using EitherWay;
+using Volterp.Application.DTOs.DgiiReportDtos;
+using Volterp.Application.Exceptions.AppErrors;
+using Volterp.Application.Helpers;
+using Volterp.Application.Interfaces;
+using Volterp.Domain.Enums;
+using Volterp.Domain.ValueObjects;
+
+namespace Volterp.Application.Services;
+
+public class DgiiReportService(IUnitOfWork unitOfWork) : IDgiiReportService
+{
+    private sealed record Period(int Year, int Month);
+
+    public async Task<Either<Error, IReadOnlyList<Sales607RowDto>>> GetSales607RowsAsync(
+        int year, int month, Guid companyId, CancellationToken ct = default)
+    {
+        return await ValidPeriod(year, month)
+            .FlatMap(async period => await unitOfWork.DgiiReports.GetSales607SourcesAsync(
+                companyId,
+                new DateOnly(period.Year, period.Month, 1),
+                new DateOnly(period.Year, period.Month, DateTime.DaysInMonth(period.Year, period.Month)),
+                ct), ex => new Error(ex.Message))
+            .Map(sources => (IReadOnlyList<Sales607RowDto>)sources.Select(ToRow).ToList())
+            .Run();
+    }
+
+    private static EitherAsync<Error, Period> ValidPeriod(int year, int month)
+        => EitherAsync<Error, Period>
+            .FromRight(new Period(year, month))
+            .Ensure(period => period.Year >= 1 && period.Year <= 9999,
+                new Error(Constants.DgiiReportPeriodInvalidMessage))
+            .Ensure(period => period.Month >= 1 && period.Month <= 12,
+                new Error(Constants.DgiiReportPeriodInvalidMessage));
+
+    // The row carries the twenty-three fields of the instructivo in its order.
+    // The ones the domain does not carry yet stay empty: the format has the
+    // space, the data does not exist yet.
+    private static Sales607RowDto ToRow(Sales607SourceDto source)
+        => new(
+            BuyerIdentification: source.BuyerIdentification,
+            IdentificationType: IdentificationType(source.BuyerIdentification),
+            DocumentNumber: source.DocumentNumber,
+            ModifiedDocumentNumber: source.ModifiedDocumentNumber,
+            IncomeType: null,
+            DocumentDate: source.DocumentDate,
+            RetentionDate: null,
+            InvoicedAmount: source.InvoicedAmount,
+            ItbisInvoiced: source.ItbisInvoiced,
+            ItbisWithheld: null,
+            ItbisPerceived: null,
+            IncomeTaxWithheld: null,
+            IsrPerceived: null,
+            SelectiveConsumptionTax: null,
+            OtherTaxes: null,
+            LegalTipAmount: null,
+            CashAmount: null,
+            ChequeTransferDepositAmount: null,
+            DebitCreditCardAmount: null,
+            CreditSaleAmount: null,
+            GiftVoucherAmount: null,
+            BarterAmount: null,
+            OtherSaleFormsAmount: null);
+
+    // The format asks for the type of the buyer's identification: one for a
+    // company RNC, two for a citizen id and three for anything else (a
+    // passport, another tax identification, or no identification at all).
+    private static string IdentificationType(string? buyerIdentification)
+    {
+        if (string.IsNullOrWhiteSpace(buyerIdentification))
+            return "3";
+
+        if (!Rnc.TryParse(buyerIdentification, out var rnc))
+            return "3";
+
+        return rnc.Type == RncType.PersonaJuridica ? "1" : "2";
+    }
+}

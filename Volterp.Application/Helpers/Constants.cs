@@ -66,4 +66,6 @@ public static class Constants
     public const string CostCenterHasJournalLinesMessage = "The cost centre cannot be deleted because it has journal entries.";
     public const string JournalCostCenterNotFoundMessage = "One of the cost centres of the entry does not exist in this company.";
     public const string JournalCostCenterNotActiveMessage = "The cost centre {0} is not active.";
+
+    public const string DgiiReportPeriodInvalidMessage = "The report needs the month it covers: the year and the month must be real.";
 }

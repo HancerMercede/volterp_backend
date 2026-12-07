@@ -28,4 +28,5 @@ public interface IServiceManager
     IAccountingReportService AccountingReports { get; }
     IAccountingPeriodService AccountingPeriods { get; }
     ICostCenterService CostCenters { get; }
+    IDgiiReportService DgiiReports { get; }
 }
