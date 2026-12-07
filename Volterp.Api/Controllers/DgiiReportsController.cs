@@ -1,3 +1,4 @@
+using System.Text;
 using Volterp.Application.DTOs.DgiiReportDtos;
 
 namespace Volterp.Api.Controllers;
@@ -19,5 +20,19 @@ public class DgiiReportsController(IServiceManager serviceManager) : BaseControl
         return result.Match<ActionResult<Sales607MonthDto>>(
             error => BadRequest(new ErrorResponse(error.Message)),
             month => Ok(month));
+    }
+
+    [HttpGet("sales-607.txt")]
+    public async Task<IActionResult> GetSales607Text(
+        [FromQuery] int year,
+        [FromQuery] int month,
+        CancellationToken ct = default)
+    {
+        var companyId = GetCurrentUserCompanyId();
+        var result = await serviceManager.DgiiReports.GetSales607TextAsync(year, month, companyId, ct);
+
+        return result.Match<IActionResult>(
+            error => BadRequest(new ErrorResponse(error.Message)),
+            text => File(Encoding.UTF8.GetBytes(text.Content), "text/plain; charset=utf-8", text.FileName));
     }
 }

@@ -9,4 +9,8 @@ public interface IDgiiReportService
     /// <summary>The month of the format 607: the rows of the detail and the summary of the consumption.</summary>
     Task<Either<Error, Sales607MonthDto>> GetSales607RowsAsync(
         int year, int month, Guid companyId, CancellationToken ct = default);
+
+    /// <summary>The file of the format 607 of a month, ready for the Office Virtual.</summary>
+    Task<Either<Error, Sales607TextDto>> GetSales607TextAsync(
+        int year, int month, Guid companyId, CancellationToken ct = default);
 }

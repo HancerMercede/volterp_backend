@@ -6,6 +6,7 @@ using Volterp.Application.Exceptions.AppErrors;
 using Volterp.Application.Helpers;
 using Volterp.Application.Interfaces;
 using Volterp.Application.Services;
+using Volterp.Domain.Entities;
 using Volterp.Domain.Enums;
 using Volterp.Tests.TestHelpers;
 using Xunit;
@@ -302,6 +303,51 @@ public class DgiiReportServiceTests
         month.Rows.Should().HaveCount(1,
             "the credit fiscal always names its buyer, so it always goes in the detail.");
         month.Consumption.Count.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task GetSales607TextAsync_WithAMonth_ReturnsTheFileTheOfficeVirtualExpects()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWork(Source("B0100000001", CompanyRnc));
+        var mockCompanies = new Mock<ICompanyRepository>();
+        mockCompanies.Setup(r => r.GetCompanyByIdAsync(Guid7TestValues.CompanyA, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Company { Id = Guid7TestValues.CompanyA, TaxId = CompanyRnc });
+        mockUnitOfWork.Setup(u => u.Companies).Returns(mockCompanies.Object);
+
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetSales607TextAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, Sales607TextDto>.Right>();
+        var file = ((Either<Error, Sales607TextDto>.Right)result).Value;
+        file.FileName.Should().Be("DGII_F_607_101234563_202611.TXT");
+        var lines = file.Content.Split("\r\n");
+        lines.Should().HaveCount(1);
+        lines[0].Split('|').Should().HaveCount(23);
+    }
+
+    [Fact]
+    public async Task GetSales607TextAsync_WithACompanyWithoutAnRnc_ReturnsLeft()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWork(Source("B0100000001", CompanyRnc));
+        var mockCompanies = new Mock<ICompanyRepository>();
+        mockCompanies.Setup(r => r.GetCompanyByIdAsync(Guid7TestValues.CompanyA, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Company { Id = Guid7TestValues.CompanyA, TaxId = string.Empty });
+        mockUnitOfWork.Setup(u => u.Companies).Returns(mockCompanies.Object);
+
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetSales607TextAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, Sales607TextDto>.Left>();
+        var error = ((Either<Error, Sales607TextDto>.Left)result).Value;
+        error.Message.Should().Be(Constants.DgiiReportTaxpayerRncRequiredMessage);
     }
 
     [Fact]

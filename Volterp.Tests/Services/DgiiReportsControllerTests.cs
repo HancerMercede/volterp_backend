@@ -54,6 +54,18 @@ public class DgiiReportsControllerTests
     }
 
     [Fact]
+    public void DgiiReportsController_ExposesTheSales607FileAsADownload()
+    {
+        // ASSERT
+        var file = Actions().SingleOrDefault(m => m.Name == nameof(DgiiReportsController.GetSales607Text));
+
+        file.Should().NotBeNull();
+        file!.GetCustomAttribute<HttpGetAttribute>()!.Template.Should().Be("sales-607.txt");
+        file.GetParameters().Should().Contain(p => p.Name == "year");
+        file.GetParameters().Should().Contain(p => p.Name == "month");
+    }
+
+    [Fact]
     public void DgiiReportsController_ExposesNoWriteAction()
     {
         // ASSERT — a report reads the sales; it never writes them.

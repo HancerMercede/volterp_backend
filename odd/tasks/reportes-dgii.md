@@ -151,7 +151,7 @@
 `| ID | S# linked | Route | Status | Commit |
 `|---|---|---|---|---|
 `| RD2 | S5 | inline (parent) | done (2026-12-07) — `44f746a` | La **fila de la 607**: el lector de las ventas del período con NCF, comprador, fecha, montos e ITBIS, en el orden y con el formato de las 23 columnas del instructivo |
-`| RD3 | S5, S2 | inline (parent) | PENDING | El **TXT de la 607** y el **agregado del resumen de consumo** (los B02 menores a RD$250,000): el archivo que se sube a la OFV |
+`| RD3 | S5, S2 | inline (parent) | done (2026-12-07) — el commit que lo carga está en el log (L11) | El **TXT de la 607** y el **agregado del resumen de consumo** (los B02 menores a RD$250,000): el archivo que se sube a la OFV |
 `| RD4 | S5 | inline (parent) | PENDING | La **606 de compras**: el RNC del proveedor, el NCF de la compra, la tasa de ITBIS del ítem y la fecha/forma de pago. Hoy `Purchase` no tiene nada de eso |
 `| RD5 | S5 | inline (parent) | PENDING | La **608 de anulados**: la razón y la fecha de la anulación, en el comprobante normal (que hoy no tiene estado) y en el electrónico |
 `| RD6 | S5 | inline (parent) | PENDING | El **RFCE**: el mapeo de la venta al `RfceDocument` y la llamada al web service de recepción (conecta con T29 del plan de e-CF) |
@@ -304,3 +304,17 @@
 **La regla que quedó escrita**: una factura de consumo es nominativa desde el umbral (250.000) y **el resumen existe por debajo** → es el mismo corte que usa el RFCE (\`BuyerTaxIdPolicy.NominativeFrom\`) ✓, así que no se inventó ninguna constante ✓. El crédito fiscal (B01) va siempre al detalle, que nombra siempre al comprador ✓.
 
 **Lo que sigue igual**: la fila sigue hablando solo de lo que el dominio tiene ✓ y el TXT es el que pone en cero los campos que no existen ✓ → **falta el TXT** (RD3) ✓.
+
+### L11 — 2026-12-07 — RD3: el archivo de la 607
+
+**Qué se construyó**: el archivo que se sube a la Oficina Virtual.
+- \`Volterp.Application/Mappers/Sales607TextWriter.cs\` — **el layout del archivo, en un solo punto versionado**: el delimitador (\`|\`), el separador de línea, el formato de las fechas (\`AAAAMMDD\`), el de los montos (\`0.00\`, con cultura invariante para que el punto sea el punto) y el de los códigos (\`01\`..\`06\`) ✓. El writer proyecta la fila de 23 campos a la línea, en el orden del instructivo ✓.
+- \`Sales607TextDto\` — el nombre del archivo y su contenido ✓.
+- \`DgiiReportService.GetSales607TextAsync\` — el pipeline carga **una sola cosa**: el período con el RNC del contribuyente (\`Filing\`), lo valida (año, mes y RNC) y arma el archivo ✓.
+- \`DgiiReportsController\` — \`GET api/dgii-reports/sales-607.txt?year=&month=\` devuelve el archivo con el nombre que la OFV espera (\`DGII_F_607_<RNC><AAAAMM>.TXT\`) ✓.
+
+**El layout, y de dónde sale**: el instructivo oficial documenta las **casillas** (23, en su orden); la **forma del archivo** la produce la macro de Excel que publica la DGII. Las dos guías del formato (la del 606, para los contadores, y la del 607) coinciden: TXT delimitado por pipes, una línea por comprobante, 23 columnas, fechas \`AAAAMMDD\`, montos con punto y sin separador de miles, y sin BOM ✓ → así queda implementado, con el layout **aislado en un solo punto versionado** (\`LayoutVersion\`) para que la diferencia con la plantilla oficial se corrija en un lugar ✓.
+
+**Lo que NO se hizo**: bajar la plantilla oficial y compararla con el layout ✓ (pendiente, con el riesgo 3 del plan ✓) → hasta ese momento el archivo es conforme a las guías y al instructivo de las casillas, y **nadie lo ha subido a la OFV** ✓.
+
+**Una regla que quedó escrita en el código**: los montos van con **cultura invariante** → el punto decimal es el punto, aunque la máquina hable en español ✓ (si saliera una coma, la OFV rechaza la línea) ✓.

@@ -3,6 +3,7 @@ using Volterp.Application.DTOs.DgiiReportDtos;
 using Volterp.Application.Exceptions.AppErrors;
 using Volterp.Application.Helpers;
 using Volterp.Application.Interfaces;
+using Volterp.Application.Mappers;
 using Volterp.Domain.Enums;
 using Volterp.Domain.Policies;
 using Volterp.Domain.ValueObjects;
@@ -12,6 +13,10 @@ namespace Volterp.Application.Services;
 public class DgiiReportService(IUnitOfWork unitOfWork) : IDgiiReportService
 {
     private sealed record Period(int Year, int Month);
+
+    // What the file needs to be named and dated: the month and the RNC of
+    // the taxpayer that files it.
+    private sealed record Filing(int Year, int Month, string TaxpayerRnc);
 
     public async Task<Either<Error, Sales607MonthDto>> GetSales607RowsAsync(
         int year, int month, Guid companyId, CancellationToken ct = default)
@@ -55,6 +60,40 @@ public class DgiiReportService(IUnitOfWork unitOfWork) : IDgiiReportService
     private static bool GoesToTheConsumptionSummary(Sales607SourceDto source)
         => source.DocumentType == NormalFiscalDocumentType.Consumer
             && source.TotalAmount < BuyerTaxIdPolicy.NominativeFrom;
+
+    public async Task<Either<Error, Sales607TextDto>> GetSales607TextAsync(
+        int year, int month, Guid companyId, CancellationToken ct = default)
+    {
+        var company = await unitOfWork.Companies.GetCompanyByIdAsync(companyId, ct);
+
+        return await EitherAsync<Error, Filing>
+            .FromRight(new Filing(year, month, company?.TaxId ?? string.Empty))
+            .Ensure(filing => filing.Year >= 1 && filing.Year <= 9999,
+                new Error(Constants.DgiiReportPeriodInvalidMessage))
+            .Ensure(filing => filing.Month >= 1 && filing.Month <= 12,
+                new Error(Constants.DgiiReportPeriodInvalidMessage))
+            .Ensure(filing => !string.IsNullOrWhiteSpace(filing.TaxpayerRnc),
+                new Error(Constants.DgiiReportTaxpayerRncRequiredMessage))
+            .FlatMap(async filing => await BuildTextAsync(filing, companyId, ct), ex => new Error(ex.Message))
+            .Run();
+    }
+
+    // The file is named after the taxpayer and the period, and it carries one
+    // line per fiscal document of the detail.
+    private async Task<Sales607TextDto> BuildTextAsync(Filing filing, Guid companyId, CancellationToken ct)
+    {
+        var sources = await unitOfWork.DgiiReports.GetSales607SourcesAsync(
+            companyId,
+            new DateOnly(filing.Year, filing.Month, 1),
+            new DateOnly(filing.Year, filing.Month, DateTime.DaysInMonth(filing.Year, filing.Month)),
+            ct);
+
+        var rows = Split(sources).Rows;
+
+        return new Sales607TextDto(
+            Sales607TextWriter.FileName(filing.TaxpayerRnc, filing.Year, filing.Month),
+            Sales607TextWriter.Write(rows));
+    }
 
     private static EitherAsync<Error, Period> ValidPeriod(int year, int month)
         => EitherAsync<Error, Period>
