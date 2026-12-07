@@ -2,7 +2,6 @@ using Microsoft.EntityFrameworkCore;
 using Volterp.Application.DTOs.DgiiReportDtos;
 using Volterp.Application.Interfaces;
 using Volterp.Domain.Enums;
-using Volterp.ElectronicInvoicing;
 using Volterp.Infrastructure.Data;
 
 namespace Volterp.Infrastructure.Repositories;
@@ -14,33 +13,13 @@ public class DgiiReportRepository(VolterpDbContext context) : IDgiiReportReposit
     public async Task<IReadOnlyList<Sales607SourceDto>> GetSales607SourcesAsync(
         Guid companyId, DateOnly from, DateOnly to, CancellationToken ct = default)
     {
-        // The electronic document: the one that left the draft. A document the
-        // DGII rejected never was a sale to report, and an annulled one belongs
-        // to the 608 of the month it was annulled.
-        var electronic = await context.ElectronicInvoices
-            .Where(invoice => invoice.CompanyId == companyId
-                && invoice.Status != EcfStatus.Draft
-                && invoice.Status != EcfStatus.Rejected
-                && invoice.Status != EcfStatus.Annulled
-                && invoice.Sale.Status == SaleStatus.Completed
-                && !invoice.Sale.IsCommercialInvoice
-                && invoice.Sale.BusinessDate >= from
-                && invoice.Sale.BusinessDate <= to)
-            .Select(invoice => new Sales607SourceDto(
-                invoice.ENCF,
-                invoice.Sale.ReceptorTaxId,
-                invoice.Sale.ClienteName,
-                invoice.Sale.ModifiedENCF,
-                invoice.Sale.BusinessDate,
-                invoice.Subtotal,
-                invoice.Itbis,
-                invoice.Sale.PaymentMethod,
-                invoice.Sale.IncomeType,
-                invoice.Total))
-            .ToListAsync(ct);
-
         // The document on paper: the normal fiscal document carries no state,
         // so the one that exists is the one that was issued.
+        //
+        // The electronic document is not here: the e-CF replaced the 607, so
+        // the DGII already has those sales. A sale that went out on paper
+        // while the company emits electronic (the contingency) is here: the
+        // DGII never received an e-CF of it.
         var paper = await context.NormalFiscalDocuments
             .Join(context.Sales,
                 document => document.SaleId,
@@ -61,11 +40,11 @@ public class DgiiReportRepository(VolterpDbContext context) : IDgiiReportReposit
                 pair.document.Itbis,
                 pair.sale.PaymentMethod,
                 pair.sale.IncomeType,
-                pair.document.Total))
+                pair.document.Total,
+                pair.document.DocumentType))
             .ToListAsync(ct);
 
-        return electronic
-            .Concat(paper)
+        return paper
             .OrderBy(source => source.DocumentDate)
             .ThenBy(source => source.DocumentNumber)
             .ToList();

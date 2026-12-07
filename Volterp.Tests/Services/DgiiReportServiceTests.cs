@@ -42,7 +42,8 @@ public class DgiiReportServiceTests
         decimal invoicedAmount = 1000m,
         decimal itbisInvoiced = 180m,
         PaymentMethod paymentMethod = PaymentMethod.Cash,
-        IncomeType incomeType = IncomeType.OperatingIncome)
+        IncomeType incomeType = IncomeType.OperatingIncome,
+        NormalFiscalDocumentType documentType = NormalFiscalDocumentType.FiscalCredit)
         => new(
             documentNumber,
             buyerIdentification,
@@ -53,7 +54,11 @@ public class DgiiReportServiceTests
             itbisInvoiced,
             paymentMethod,
             incomeType,
-            invoicedAmount + itbisInvoiced);
+            invoicedAmount + itbisInvoiced,
+            documentType);
+
+    private static Sales607MonthDto Month(Either<Error, Sales607MonthDto> result)
+        => ((Either<Error, Sales607MonthDto>.Right)result).Value;
 
     [Fact]
     public async Task GetSales607RowsAsync_WithASale_ReturnsOneRowPerFiscalDocument()
@@ -66,10 +71,10 @@ public class DgiiReportServiceTests
         var result = await service.GetSales607RowsAsync(2026, 11, Guid7TestValues.CompanyA);
 
         // ASSERT
-        result.Should().BeOfType<Either<Error, IReadOnlyList<Sales607RowDto>>.Right>();
-        var rows = ((Either<Error, IReadOnlyList<Sales607RowDto>>.Right)result).Value;
-        rows.Should().HaveCount(1);
-        var row = rows[0];
+        result.Should().BeOfType<Either<Error, Sales607MonthDto>.Right>();
+        var month = Month(result);
+        month.Rows.Should().HaveCount(1);
+        var row = month.Rows[0];
         row.DocumentNumber.Should().Be("B0100000001");
         row.BuyerIdentification.Should().Be(CompanyRnc);
         row.DocumentDate.Should().Be(DocumentDate);
@@ -88,8 +93,7 @@ public class DgiiReportServiceTests
         var result = await service.GetSales607RowsAsync(2026, 11, Guid7TestValues.CompanyA);
 
         // ASSERT
-        var row = ((Either<Error, IReadOnlyList<Sales607RowDto>>.Right)result).Value[0];
-        row.IdentificationType.Should().Be("1");
+        Month(result).Rows[0].IdentificationType.Should().Be("1");
     }
 
     [Fact]
@@ -103,8 +107,7 @@ public class DgiiReportServiceTests
         var result = await service.GetSales607RowsAsync(2026, 11, Guid7TestValues.CompanyA);
 
         // ASSERT
-        var row = ((Either<Error, IReadOnlyList<Sales607RowDto>>.Right)result).Value[0];
-        row.IdentificationType.Should().Be("2");
+        Month(result).Rows[0].IdentificationType.Should().Be("2");
     }
 
     [Fact]
@@ -118,8 +121,7 @@ public class DgiiReportServiceTests
         var result = await service.GetSales607RowsAsync(2026, 11, Guid7TestValues.CompanyA);
 
         // ASSERT
-        var row = ((Either<Error, IReadOnlyList<Sales607RowDto>>.Right)result).Value[0];
-        row.IdentificationType.Should().Be("3",
+        Month(result).Rows[0].IdentificationType.Should().Be("3",
             "the format reserves the third type for a passport or another tax identification.");
     }
 
@@ -134,8 +136,7 @@ public class DgiiReportServiceTests
         var result = await service.GetSales607RowsAsync(2026, 11, Guid7TestValues.CompanyA);
 
         // ASSERT
-        var row = ((Either<Error, IReadOnlyList<Sales607RowDto>>.Right)result).Value[0];
-        row.IdentificationType.Should().Be("3",
+        Month(result).Rows[0].IdentificationType.Should().Be("3",
             "a sale to a final consumer has no identification, and the format puts it in the third type.");
     }
 
@@ -150,8 +151,8 @@ public class DgiiReportServiceTests
         var result = await service.GetSales607RowsAsync(2026, 13, Guid7TestValues.CompanyA);
 
         // ASSERT
-        result.Should().BeOfType<Either<Error, IReadOnlyList<Sales607RowDto>>.Left>();
-        var error = ((Either<Error, IReadOnlyList<Sales607RowDto>>.Left)result).Value;
+        result.Should().BeOfType<Either<Error, Sales607MonthDto>.Left>();
+        var error = ((Either<Error, Sales607MonthDto>.Left)result).Value;
         error.Message.Should().Be(Constants.DgiiReportPeriodInvalidMessage);
     }
 
@@ -166,8 +167,8 @@ public class DgiiReportServiceTests
         var result = await service.GetSales607RowsAsync(0, 11, Guid7TestValues.CompanyA);
 
         // ASSERT
-        result.Should().BeOfType<Either<Error, IReadOnlyList<Sales607RowDto>>.Left>();
-        var error = ((Either<Error, IReadOnlyList<Sales607RowDto>>.Left)result).Value;
+        result.Should().BeOfType<Either<Error, Sales607MonthDto>.Left>();
+        var error = ((Either<Error, Sales607MonthDto>.Left)result).Value;
         error.Message.Should().Be(Constants.DgiiReportPeriodInvalidMessage);
     }
 
@@ -200,8 +201,7 @@ public class DgiiReportServiceTests
         var result = await service.GetSales607RowsAsync(2026, 11, Guid7TestValues.CompanyA);
 
         // ASSERT
-        var row = ((Either<Error, IReadOnlyList<Sales607RowDto>>.Right)result).Value[0];
-        row.IncomeType.Should().Be("4",
+        Month(result).Rows[0].IncomeType.Should().Be("4",
             "the format wants the code of the type of income, and the value of the enum is that code.");
     }
 
@@ -216,7 +216,7 @@ public class DgiiReportServiceTests
         var result = await service.GetSales607RowsAsync(2026, 11, Guid7TestValues.CompanyA);
 
         // ASSERT
-        var row = ((Either<Error, IReadOnlyList<Sales607RowDto>>.Right)result).Value[0];
+        var row = Month(result).Rows[0];
         row.DebitCreditCardAmount.Should().Be(1180m,
             "the amounts of the payment casillas include the taxes, so the sum is the total of the invoice.");
         row.CashAmount.Should().BeNull();
@@ -238,7 +238,7 @@ public class DgiiReportServiceTests
         var result = await service.GetSales607RowsAsync(2026, 11, Guid7TestValues.CompanyA);
 
         // ASSERT
-        var row = ((Either<Error, IReadOnlyList<Sales607RowDto>>.Right)result).Value[0];
+        var row = Month(result).Rows[0];
         row.RetentionDate.Should().BeNull();
         row.ItbisWithheld.Should().BeNull();
         row.ItbisPerceived.Should().BeNull();
@@ -247,5 +247,77 @@ public class DgiiReportServiceTests
         row.SelectiveConsumptionTax.Should().BeNull();
         row.OtherTaxes.Should().BeNull();
         row.LegalTipAmount.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task GetSales607RowsAsync_WithAConsumptionSaleBelowTheThreshold_LeavesItOutOfTheDetailAndCountsItInTheSummary()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWork(
+            Source("B0200000001", null, 1000m, 180m, documentType: NormalFiscalDocumentType.Consumer));
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetSales607RowsAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        var month = Month(result);
+        month.Rows.Should().BeEmpty(
+            "a consumption invoice below the threshold does not go in the detail: it goes in the summary.");
+        month.Consumption.Count.Should().Be(1);
+        month.Consumption.TotalAmount.Should().Be(1180m);
+    }
+
+    [Fact]
+    public async Task GetSales607RowsAsync_WithAConsumptionSaleFromTheThreshold_LeavesItInTheDetail()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWork(
+            Source("B0200000002", CompanyRnc, 250000m, 45000m, documentType: NormalFiscalDocumentType.Consumer));
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetSales607RowsAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        var month = Month(result);
+        month.Rows.Should().HaveCount(1);
+        month.Consumption.Count.Should().Be(0);
+        month.Consumption.TotalAmount.Should().Be(0m);
+    }
+
+    [Fact]
+    public async Task GetSales607RowsAsync_WithACreditFiscalSale_LeavesItInTheDetailEvenBelowTheThreshold()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWork(
+            Source("B0100000003", CompanyRnc, 1000m, 180m, documentType: NormalFiscalDocumentType.FiscalCredit));
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetSales607RowsAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        var month = Month(result);
+        month.Rows.Should().HaveCount(1,
+            "the credit fiscal always names its buyer, so it always goes in the detail.");
+        month.Consumption.Count.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task GetSales607RowsAsync_WithoutConsumptionSales_SummarisesZero()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWork();
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetSales607RowsAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        var month = Month(result);
+        month.Rows.Should().BeEmpty();
+        month.Consumption.Count.Should().Be(0);
+        month.Consumption.TotalAmount.Should().Be(0m);
     }
 }

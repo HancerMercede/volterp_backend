@@ -8,7 +8,7 @@ namespace Volterp.Api.Controllers;
 public class DgiiReportsController(IServiceManager serviceManager) : BaseController
 {
     [HttpGet("sales-607")]
-    public async Task<ActionResult<IReadOnlyList<Sales607RowDto>>> GetSales607Rows(
+    public async Task<ActionResult<Sales607MonthDto>> GetSales607Rows(
         [FromQuery] int year,
         [FromQuery] int month,
         CancellationToken ct = default)
@@ -16,8 +16,8 @@ public class DgiiReportsController(IServiceManager serviceManager) : BaseControl
         var companyId = GetCurrentUserCompanyId();
         var result = await serviceManager.DgiiReports.GetSales607RowsAsync(year, month, companyId, ct);
 
-        return result.Match<ActionResult<IReadOnlyList<Sales607RowDto>>>(
+        return result.Match<ActionResult<Sales607MonthDto>>(
             error => BadRequest(new ErrorResponse(error.Message)),
-            rows => Ok(rows));
+            month => Ok(month));
     }
 }

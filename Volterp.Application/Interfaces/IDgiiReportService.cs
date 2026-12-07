@@ -6,7 +6,7 @@ namespace Volterp.Application.Interfaces;
 
 public interface IDgiiReportService
 {
-    /// <summary>The rows of the format 607 of a month: one per fiscal document.</summary>
-    Task<Either<Error, IReadOnlyList<Sales607RowDto>>> GetSales607RowsAsync(
+    /// <summary>The month of the format 607: the rows of the detail and the summary of the consumption.</summary>
+    Task<Either<Error, Sales607MonthDto>> GetSales607RowsAsync(
         int year, int month, Guid companyId, CancellationToken ct = default);
 }

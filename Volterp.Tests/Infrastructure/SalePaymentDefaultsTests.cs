@@ -24,32 +24,25 @@ public class SalePaymentDefaultsTests
     }
 
     [Fact]
-    public void ThePaymentMethodOfTheSaleDefaultsToCash()
+    public void TheDefaultsOfTheSaleAreTheCasillasOfThe607AndTheStoreNeverGeneratesThem()
     {
         using var context = Context();
 
-        var property = context.Model.FindEntityType(typeof(Sale))!
-            .FindProperty(nameof(Sale.PaymentMethod))!;
+        var sale = context.Model.FindEntityType(typeof(Sale))!;
 
-        Convert.ToInt32(property.GetDefaultValue()).Should().Be((int)PaymentMethod.Cash,
+        var payment = sale.FindProperty(nameof(Sale.PaymentMethod))!;
+        var income = sale.FindProperty(nameof(Sale.IncomeType))!;
+
+        Convert.ToInt32(payment.GetDefaultValue()).Should().Be((int)PaymentMethod.Cash,
             "the sales that are already there have to stay reportable: the format 607 needs the form they were paid in.");
-        property.IsNullable.Should().BeFalse();
-        property.ValueGenerated.Should().Be(ValueGenerated.Never,
-            "the store must not generate the form of payment: the value the operator chose has to reach the database.");
-    }
-
-    [Fact]
-    public void TheIncomeTypeOfTheSaleDefaultsToOperatingIncome()
-    {
-        using var context = Context();
-
-        var property = context.Model.FindEntityType(typeof(Sale))!
-            .FindProperty(nameof(Sale.IncomeType))!;
-
-        Convert.ToInt32(property.GetDefaultValue()).Should().Be((int)IncomeType.OperatingIncome,
+        Convert.ToInt32(income.GetDefaultValue()).Should().Be((int)IncomeType.OperatingIncome,
             "the sales that are already there have to stay reportable: the format 607 needs the type of income they are.");
-        property.IsNullable.Should().BeFalse();
-        property.ValueGenerated.Should().Be(ValueGenerated.Never,
+
+        payment.IsNullable.Should().BeFalse();
+        income.IsNullable.Should().BeFalse();
+        payment.ValueGenerated.Should().Be(ValueGenerated.Never,
+            "the store must not generate the form of payment: the value the operator chose has to reach the database.");
+        income.ValueGenerated.Should().Be(ValueGenerated.Never,
             "the store must not generate the type of income: the value the operator chose has to reach the database.");
     }
 

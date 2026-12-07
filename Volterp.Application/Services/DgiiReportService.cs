@@ -4,6 +4,7 @@ using Volterp.Application.Exceptions.AppErrors;
 using Volterp.Application.Helpers;
 using Volterp.Application.Interfaces;
 using Volterp.Domain.Enums;
+using Volterp.Domain.Policies;
 using Volterp.Domain.ValueObjects;
 
 namespace Volterp.Application.Services;
@@ -12,7 +13,7 @@ public class DgiiReportService(IUnitOfWork unitOfWork) : IDgiiReportService
 {
     private sealed record Period(int Year, int Month);
 
-    public async Task<Either<Error, IReadOnlyList<Sales607RowDto>>> GetSales607RowsAsync(
+    public async Task<Either<Error, Sales607MonthDto>> GetSales607RowsAsync(
         int year, int month, Guid companyId, CancellationToken ct = default)
     {
         return await ValidPeriod(year, month)
@@ -21,9 +22,39 @@ public class DgiiReportService(IUnitOfWork unitOfWork) : IDgiiReportService
                 new DateOnly(period.Year, period.Month, 1),
                 new DateOnly(period.Year, period.Month, DateTime.DaysInMonth(period.Year, period.Month)),
                 ct), ex => new Error(ex.Message))
-            .Map(sources => (IReadOnlyList<Sales607RowDto>)sources.Select(ToRow).ToList())
+            .Map(Split)
             .Run();
     }
+
+    // The detail of the 607 is the sales of the period. The consumption
+    // invoices below the threshold are not in it: they go in the summary of
+    // consumption, the module the format asks for beside the file.
+    private static Sales607MonthDto Split(IReadOnlyList<Sales607SourceDto> sources)
+    {
+        var rows = new List<Sales607RowDto>();
+        var count = 0;
+        var total = 0m;
+
+        foreach (var source in sources)
+        {
+            if (GoesToTheConsumptionSummary(source))
+            {
+                count++;
+                total += source.TotalAmount;
+                continue;
+            }
+
+            rows.Add(ToRow(source));
+        }
+
+        return new Sales607MonthDto(rows, new Sales607ConsumptionSummaryDto(count, total));
+    }
+
+    // A consumption invoice is nominative from the threshold up, and the
+    // summary exists below it: that is the same threshold the RFCE uses.
+    private static bool GoesToTheConsumptionSummary(Sales607SourceDto source)
+        => source.DocumentType == NormalFiscalDocumentType.Consumer
+            && source.TotalAmount < BuyerTaxIdPolicy.NominativeFrom;
 
     private static EitherAsync<Error, Period> ValidPeriod(int year, int month)
         => EitherAsync<Error, Period>

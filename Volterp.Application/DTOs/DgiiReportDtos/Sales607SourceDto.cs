@@ -16,4 +16,5 @@ public record Sales607SourceDto(
     decimal ItbisInvoiced,
     PaymentMethod PaymentMethod,
     IncomeType IncomeType,
-    decimal TotalAmount);
+    decimal TotalAmount,
+    NormalFiscalDocumentType DocumentType);

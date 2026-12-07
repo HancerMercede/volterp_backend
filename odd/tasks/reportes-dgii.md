@@ -158,7 +158,7 @@
 `| RD7 | S2, S3 | handoff al front (`erp-mvp`) | PENDING | La pantalla del período: qué se generó, qué falta y qué se subió. Es el módulo que hoy no existe |
 `| RD2b | S5 | inline (parent) | done (2026-12-07) — `a178731` | La **forma de pago** y el **tipo de ingreso** en la venta: las siete casillas de pago (17-23) del instructivo de la 607 y su casilla 5. Sin ellas la suma de las casillas de pago no puede igualar el total de la factura, y el archivo lo rechaza la OFV. Columnas nuevas en `Sale`, enums del dominio y migración |
 | RD2d | S5 | inline (parent) | done (2026-12-07) — `754a7e3` | La fila de la 607 con los datos de la venta: el **código del tipo de ingreso** en su casilla y el **total con impuestos** en la casilla de la forma de pago, con las otras seis vacías |
-| RD2e | S5 | inline (parent) | PENDING | El detalle de la 607 son las ventas **en papel** (el e-CF reemplaza a la 607) y las facturas de consumo menores de RD$250,000 no van al detalle: van al módulo "Resumen General de Facturas de Consumo" (el conteo de NCF y el monto facturado, en cero si no hay) |
+| RD2e | S5 | inline (parent) | done (2026-12-07) — el commit que lo carga está en el log (L10) | El detalle de la 607 son las ventas **en papel** (el e-CF reemplaza a la 607) y las facturas de consumo menores de RD$250,000 no van al detalle: van al módulo "Resumen General de Facturas de Consumo" (el conteo de NCF y el monto facturado, en cero si no hay) |
 `| RD5b | S5 | inline (parent) | PENDING | El **tipo de anulación** (los diez valores de la casilla 3 de la 608) y la **fecha de anulación de negocio**: hoy `Sale.VoidReason` es texto libre y `Sale.VoidedAt` es un instante UTC, y la 608 pide el tipo y la fecha de emisión del comprobante |
 `
 `## Riesgos
@@ -290,3 +290,17 @@
 **Lo que sigue igual**: la fila sigue hablando solo de lo que el dominio tiene (los campos que no existen van vacíos) y el TXT es el que los pone en cero ✓.
 
 **Lo que falta corregir** (fila **RD2e**): el detalle de la 607 son las ventas **en papel** — el e-CF reemplaza a la 607, así que un contribuyente electrónico no la remite (S6 ✓) — y las facturas de consumo menores de RD$250,000 no van al detalle sino al módulo "Resumen General de Facturas de Consumo" (RD0 ✓). El lector de RD2 todavía mete las dos cosas ✓ → es lo que corrige RD2e, antes del TXT ✓.
+
+### L10 — 2026-12-07 — RD2e: el detalle es el papel y el resumen de consumo
+
+**Qué se construyó**:
+- `DgiiReportRepository` — la consulta de los electrónicos **se va**: el e-CF reemplazó a la 607, así que la DGII ya tiene esas ventas ✓. La consulta de papel queda y suma el **tipo del documento** ✓.
+- `DgiiReportService` — una sola consulta y el reparto: el detalle son las ventas que no van al resumen, y el resumen cuenta las de consumo por debajo del umbral y suma su monto ✓.
+- `Sales607MonthDto` (las filas + el resumen) y `Sales607ConsumptionSummaryDto` (conteo + monto) ✓.
+- `DgiiReportsController` — la ruta devuelve el mes completo ✓.
+
+**El corte es por documento, no por modo de empresa** ✓: una venta que salió en papel mientras la empresa factura electrónico (la contingencia, cuando la DGII no estaba) **sí** va a la 607, porque a la DGII nunca le llegó un e-CF de esa venta ✓.
+
+**La regla que quedó escrita**: una factura de consumo es nominativa desde el umbral (250.000) y **el resumen existe por debajo** → es el mismo corte que usa el RFCE (\`BuyerTaxIdPolicy.NominativeFrom\`) ✓, así que no se inventó ninguna constante ✓. El crédito fiscal (B01) va siempre al detalle, que nombra siempre al comprador ✓.
+
+**Lo que sigue igual**: la fila sigue hablando solo de lo que el dominio tiene ✓ y el TXT es el que pone en cero los campos que no existen ✓ → **falta el TXT** (RD3) ✓.
