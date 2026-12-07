@@ -1,3 +1,5 @@
+using Volterp.Domain.Enums;
+
 namespace Volterp.Application.DTOs.DgiiReportDtos;
 
 /// <summary>
@@ -11,4 +13,7 @@ public record Sales607SourceDto(
     string? ModifiedDocumentNumber,
     DateOnly DocumentDate,
     decimal InvoicedAmount,
-    decimal ItbisInvoiced);
+    decimal ItbisInvoiced,
+    PaymentMethod PaymentMethod,
+    IncomeType IncomeType,
+    decimal TotalAmount);

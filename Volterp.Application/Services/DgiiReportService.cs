@@ -37,12 +37,15 @@ public class DgiiReportService(IUnitOfWork unitOfWork) : IDgiiReportService
     // The ones the domain does not carry yet stay empty: the format has the
     // space, the data does not exist yet.
     private static Sales607RowDto ToRow(Sales607SourceDto source)
-        => new(
+    {
+        var payment = PaymentOf(source.PaymentMethod, source.TotalAmount);
+
+        return new Sales607RowDto(
             BuyerIdentification: source.BuyerIdentification,
             IdentificationType: IdentificationType(source.BuyerIdentification),
             DocumentNumber: source.DocumentNumber,
             ModifiedDocumentNumber: source.ModifiedDocumentNumber,
-            IncomeType: null,
+            IncomeType: ((int)source.IncomeType).ToString(),
             DocumentDate: source.DocumentDate,
             RetentionDate: null,
             InvoicedAmount: source.InvoicedAmount,
@@ -54,13 +57,39 @@ public class DgiiReportService(IUnitOfWork unitOfWork) : IDgiiReportService
             SelectiveConsumptionTax: null,
             OtherTaxes: null,
             LegalTipAmount: null,
-            CashAmount: null,
-            ChequeTransferDepositAmount: null,
-            DebitCreditCardAmount: null,
-            CreditSaleAmount: null,
-            GiftVoucherAmount: null,
-            BarterAmount: null,
-            OtherSaleFormsAmount: null);
+            CashAmount: payment.Cash,
+            ChequeTransferDepositAmount: payment.ChequeTransferDeposit,
+            DebitCreditCardAmount: payment.DebitCreditCard,
+            CreditSaleAmount: payment.CreditSale,
+            GiftVoucherAmount: payment.GiftVoucher,
+            BarterAmount: payment.Barter,
+            OtherSaleFormsAmount: payment.Other);
+    }
+
+    // The format asks for the amount of every form of payment, and the sum of
+    // those amounts has to be the total of the invoice. A sale is paid in one
+    // form, so that form carries the total (the amounts include the taxes)
+    // and the others stay empty.
+    private sealed record PaymentAmounts(
+        decimal? Cash = null,
+        decimal? ChequeTransferDeposit = null,
+        decimal? DebitCreditCard = null,
+        decimal? CreditSale = null,
+        decimal? GiftVoucher = null,
+        decimal? Barter = null,
+        decimal? Other = null);
+
+    private static PaymentAmounts PaymentOf(PaymentMethod method, decimal total) => method switch
+    {
+        PaymentMethod.Cash => new(Cash: total),
+        PaymentMethod.ChequeTransferDeposit => new(ChequeTransferDeposit: total),
+        PaymentMethod.DebitCreditCard => new(DebitCreditCard: total),
+        PaymentMethod.CreditSale => new(CreditSale: total),
+        PaymentMethod.GiftVoucher => new(GiftVoucher: total),
+        PaymentMethod.Barter => new(Barter: total),
+        PaymentMethod.Other => new(Other: total),
+        _ => new()
+    };
 
     // The format asks for the type of the buyer's identification: one for a
     // company RNC, two for a citizen id and three for anything else (a

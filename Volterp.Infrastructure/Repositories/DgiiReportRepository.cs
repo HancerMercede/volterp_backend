@@ -33,7 +33,10 @@ public class DgiiReportRepository(VolterpDbContext context) : IDgiiReportReposit
                 invoice.Sale.ModifiedENCF,
                 invoice.Sale.BusinessDate,
                 invoice.Subtotal,
-                invoice.Itbis))
+                invoice.Itbis,
+                invoice.Sale.PaymentMethod,
+                invoice.Sale.IncomeType,
+                invoice.Total))
             .ToListAsync(ct);
 
         // The document on paper: the normal fiscal document carries no state,
@@ -55,7 +58,10 @@ public class DgiiReportRepository(VolterpDbContext context) : IDgiiReportReposit
                 pair.sale.ModifiedENCF,
                 pair.sale.BusinessDate,
                 pair.document.Subtotal,
-                pair.document.Itbis))
+                pair.document.Itbis,
+                pair.sale.PaymentMethod,
+                pair.sale.IncomeType,
+                pair.document.Total))
             .ToListAsync(ct);
 
         return electronic

@@ -6,6 +6,7 @@ using Volterp.Application.Exceptions.AppErrors;
 using Volterp.Application.Helpers;
 using Volterp.Application.Interfaces;
 using Volterp.Application.Services;
+using Volterp.Domain.Enums;
 using Volterp.Tests.TestHelpers;
 using Xunit;
 
@@ -39,7 +40,9 @@ public class DgiiReportServiceTests
         string documentNumber = "B0100000001",
         string? buyerIdentification = null,
         decimal invoicedAmount = 1000m,
-        decimal itbisInvoiced = 180m)
+        decimal itbisInvoiced = 180m,
+        PaymentMethod paymentMethod = PaymentMethod.Cash,
+        IncomeType incomeType = IncomeType.OperatingIncome)
         => new(
             documentNumber,
             buyerIdentification,
@@ -47,7 +50,10 @@ public class DgiiReportServiceTests
             null,
             DocumentDate,
             invoicedAmount,
-            itbisInvoiced);
+            itbisInvoiced,
+            paymentMethod,
+            incomeType,
+            invoicedAmount + itbisInvoiced);
 
     [Fact]
     public async Task GetSales607RowsAsync_WithASale_ReturnsOneRowPerFiscalDocument()
@@ -184,6 +190,44 @@ public class DgiiReportServiceTests
     }
 
     [Fact]
+    public async Task GetSales607RowsAsync_WithAnIncomeType_SaysItsCodeInTheIncomeCasilla()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWork(Source(buyerIdentification: CompanyRnc, incomeType: IncomeType.RentalsIncome));
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetSales607RowsAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        var row = ((Either<Error, IReadOnlyList<Sales607RowDto>>.Right)result).Value[0];
+        row.IncomeType.Should().Be("4",
+            "the format wants the code of the type of income, and the value of the enum is that code.");
+    }
+
+    [Fact]
+    public async Task GetSales607RowsAsync_WithAPaymentMethod_PutsTheTotalInItsCasillaAndLeavesTheOthersEmpty()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWork(Source(buyerIdentification: CompanyRnc, paymentMethod: PaymentMethod.DebitCreditCard));
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetSales607RowsAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        var row = ((Either<Error, IReadOnlyList<Sales607RowDto>>.Right)result).Value[0];
+        row.DebitCreditCardAmount.Should().Be(1180m,
+            "the amounts of the payment casillas include the taxes, so the sum is the total of the invoice.");
+        row.CashAmount.Should().BeNull();
+        row.ChequeTransferDepositAmount.Should().BeNull();
+        row.CreditSaleAmount.Should().BeNull();
+        row.GiftVoucherAmount.Should().BeNull();
+        row.BarterAmount.Should().BeNull();
+        row.OtherSaleFormsAmount.Should().BeNull();
+    }
+
+    [Fact]
     public async Task GetSales607RowsAsync_WithASale_LeavesTheFieldsTheDomainDoesNotCarryEmpty()
     {
         // ARRANGE
@@ -195,7 +239,6 @@ public class DgiiReportServiceTests
 
         // ASSERT
         var row = ((Either<Error, IReadOnlyList<Sales607RowDto>>.Right)result).Value[0];
-        row.IncomeType.Should().BeNull("the domain does not carry the type of income yet.");
         row.RetentionDate.Should().BeNull();
         row.ItbisWithheld.Should().BeNull();
         row.ItbisPerceived.Should().BeNull();
@@ -204,12 +247,5 @@ public class DgiiReportServiceTests
         row.SelectiveConsumptionTax.Should().BeNull();
         row.OtherTaxes.Should().BeNull();
         row.LegalTipAmount.Should().BeNull();
-        row.CashAmount.Should().BeNull();
-        row.ChequeTransferDepositAmount.Should().BeNull();
-        row.DebitCreditCardAmount.Should().BeNull();
-        row.CreditSaleAmount.Should().BeNull();
-        row.GiftVoucherAmount.Should().BeNull();
-        row.BarterAmount.Should().BeNull();
-        row.OtherSaleFormsAmount.Should().BeNull();
     }
 }
