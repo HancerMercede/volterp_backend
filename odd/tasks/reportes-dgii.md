@@ -150,7 +150,7 @@ La norma es clara acá (ver el log L4 ✓): **cada factura de consumo electróni
 
 | ID | S# linked | Route | Status | Commit |
 |---|---|---|---|---|
-| RD2 | S5 | inline (parent) | done (2026-12-07) — el commit que lo carga está en el log (L7) | La **fila de la 607**: el lector de las ventas del período con NCF, comprador, fecha, montos e ITBIS, en el orden y con el formato de las 23 columnas del instructivo |
+| RD2 | S5 | inline (parent) | done (2026-12-07) — `44f746a` | La **fila de la 607**: el lector de las ventas del período con NCF, comprador, fecha, montos e ITBIS, en el orden y con el formato de las 23 columnas del instructivo |
 | RD3 | S5, S2 | inline (parent) | PENDING | El **TXT de la 607** y el **agregado del resumen de consumo** (los B02 menores a RD$250,000): el archivo que se sube a la OFV |
 | RD4 | S5 | inline (parent) | PENDING | La **606 de compras**: el RNC del proveedor, el NCF de la compra, la tasa de ITBIS del ítem y la fecha/forma de pago. Hoy `Purchase` no tiene nada de eso |
 | RD5 | S5 | inline (parent) | PENDING | La **608 de anulados**: la razón y la fecha de la anulación, en el comprobante normal (que hoy no tiene estado) y en el electrónico |
