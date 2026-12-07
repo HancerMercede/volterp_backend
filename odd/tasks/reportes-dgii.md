@@ -156,7 +156,7 @@ La norma es clara acá (ver el log L4 ✓): **cada factura de consumo electróni
 | RD5 | S5 | inline (parent) | PENDING | La **608 de anulados**: la razón y la fecha de la anulación, en el comprobante normal (que hoy no tiene estado) y en el electrónico |
 | RD6 | S5 | inline (parent) | PENDING | El **RFCE**: el mapeo de la venta al `RfceDocument` y la llamada al web service de recepción (conecta con T29 del plan de e-CF) |
 | RD7 | S2, S3 | handoff al front (`erp-mvp`) | PENDING | La pantalla del período: qué se generó, qué falta y qué se subió. Es el módulo que hoy no existe |
-| RD2b | S5 | inline (parent) | done (2026-12-07) — el commit que lo carga está en el log (L8) | La **forma de pago** y el **tipo de ingreso** en la venta: las siete casillas de pago (17-23) del instructivo de la 607 y su casilla 5. Sin ellas la suma de las casillas de pago no puede igualar el total de la factura, y el archivo lo rechaza la OFV. Columnas nuevas en `Sale`, enums del dominio y migración |
+| RD2b | S5 | inline (parent) | done (2026-12-07) — `a178731` | La **forma de pago** y el **tipo de ingreso** en la venta: las siete casillas de pago (17-23) del instructivo de la 607 y su casilla 5. Sin ellas la suma de las casillas de pago no puede igualar el total de la factura, y el archivo lo rechaza la OFV. Columnas nuevas en `Sale`, enums del dominio y migración |
 | RD5b | S5 | inline (parent) | PENDING | El **tipo de anulación** (los diez valores de la casilla 3 de la 608) y la **fecha de anulación de negocio**: hoy `Sale.VoidReason` es texto libre y `Sale.VoidedAt` es un instante UTC, y la 608 pide el tipo y la fecha de emisión del comprobante |
 
 ## Riesgos
