@@ -159,7 +159,7 @@
 `| RD2b | S5 | inline (parent) | done (2026-12-07) — `a178731` | La **forma de pago** y el **tipo de ingreso** en la venta: las siete casillas de pago (17-23) del instructivo de la 607 y su casilla 5. Sin ellas la suma de las casillas de pago no puede igualar el total de la factura, y el archivo lo rechaza la OFV. Columnas nuevas en `Sale`, enums del dominio y migración |
 | RD2d | S5 | inline (parent) | done (2026-12-07) — `754a7e3` | La fila de la 607 con los datos de la venta: el **código del tipo de ingreso** en su casilla y el **total con impuestos** en la casilla de la forma de pago, con las otras seis vacías |
 | RD2e | S5 | inline (parent) | done (2026-12-07) — `ebb1994` | El detalle de la 607 son las ventas **en papel** (el e-CF reemplaza a la 607) y las facturas de consumo menores de RD$250,000 no van al detalle: van al módulo "Resumen General de Facturas de Consumo" (el conteo de NCF y el monto facturado, en cero si no hay) |
-`| RD5b | S5 | inline (parent) | done (2026-12-07) — el commit que lo carga está en el log (L12) | El **tipo de anulación** (los diez valores de la casilla 3 de la 608) y la **fecha de anulación de negocio**: hoy `Sale.VoidReason` es texto libre y `Sale.VoidedAt` es un instante UTC, y la 608 pide el tipo y la fecha de emisión del comprobante |
+`| RD5b | S5 | inline (parent) | done (2026-12-07) — `074e087` | El **tipo de anulación** (los diez valores de la casilla 3 de la 608) y la **fecha de anulación de negocio**: hoy `Sale.VoidReason` es texto libre y `Sale.VoidedAt` es un instante UTC, y la 608 pide el tipo y la fecha de emisión del comprobante |
 `
 `## Riesgos
 `
