@@ -1541,6 +1541,10 @@ namespace Volterp.Infrastructure.Migrations
                     b.Property<int>("DocumentType")
                         .HasColumnType("integer");
 
+                    b.Property<int>("IncomeType")
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
                     b.Property<bool>("IsCommercialInvoice")
                         .HasColumnType("boolean");
 
@@ -1567,6 +1571,10 @@ namespace Volterp.Infrastructure.Migrations
 
                     b.Property<string>("Notes")
                         .HasColumnType("text");
+
+                    b.Property<int>("PaymentMethod")
+                        .HasColumnType("integer")
+                        .HasDefaultValue(17);
 
                     b.Property<string>("ReceptorTaxId")
                         .HasMaxLength(20)

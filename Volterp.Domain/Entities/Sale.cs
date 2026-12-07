@@ -50,6 +50,12 @@ public class Sale : AuditEntity, ITenantScoped
     public decimal Subtotal { get; set; }
     public decimal Itbis { get; set; }
     public decimal Total { get; set; }
+
+    /// <summary>The form the sale was paid in: the format 607 reports the sale in one of its payment casillas.</summary>
+    public PaymentMethod PaymentMethod { get; set; } = PaymentMethod.Cash;
+
+    /// <summary>The type of income the sale is: the format 607 reports it in its income casilla.</summary>
+    public IncomeType IncomeType { get; set; } = IncomeType.OperatingIncome;
     
     public string? Notes { get; set; }
 

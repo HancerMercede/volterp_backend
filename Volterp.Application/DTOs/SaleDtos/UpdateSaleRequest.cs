@@ -13,5 +13,7 @@ public record UpdateSaleRequest(
     EcfDocumentType DocumentType = EcfDocumentType.Consumer,
     string? Code = null,
     string? IssuerTaxId = null,
-    string? ReceptorTaxId = null
+    string? ReceptorTaxId = null,
+    PaymentMethod? PaymentMethod = null,
+    IncomeType? IncomeType = null
 );

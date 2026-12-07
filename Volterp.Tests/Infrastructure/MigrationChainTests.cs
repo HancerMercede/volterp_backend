@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Volterp.Domain.Entities;
+using Volterp.Domain.Enums;
 using Volterp.Infrastructure.Data;
 using Xunit;
 
@@ -136,6 +137,46 @@ public class MigrationChainTests
             .Options;
 
         return new VolterpDbContext(options);
+    }
+
+    [Fact]
+    public void TheMigrationOfThePaymentFactsSeedsTheSalesThatAreAlreadyThereWithACasilla()
+    {
+        var migration = (Migration)Activator.CreateInstance(
+            typeof(Volterp.Infrastructure.Migrations.AddSalePaymentMethodAndIncomeType))!;
+
+        var operations = UpOperationsOf(migration);
+
+        var payment = operations.OfType<AddColumnOperation>().Single(operation => operation.Name == "PaymentMethod");
+        payment.Table.Should().Be("Sales");
+        payment.IsNullable.Should().BeFalse();
+        payment.DefaultValue.Should().Be((int)PaymentMethod.Cash,
+            "the sales that are already there have to be seeded with a form of payment that exists.");
+
+        var income = operations.OfType<AddColumnOperation>().Single(operation => operation.Name == "IncomeType");
+        income.Table.Should().Be("Sales");
+        income.IsNullable.Should().BeFalse();
+        income.DefaultValue.Should().Be((int)IncomeType.OperatingIncome,
+            "the sales that are already there have to be seeded with a type of income that exists.");
+    }
+
+    // The operations of the up are built the first time the migration runs.
+    // Here they are asked for directly, so the test does not need a database.
+    private static IReadOnlyList<MigrationOperation> UpOperationsOf(Migration migration)
+    {
+        var operations = migration.UpOperations;
+
+        if (operations is { Count: > 0 })
+            return operations;
+
+        var builder = Builder();
+        var up = migration.GetType().GetMethod("Up", BindingFlags.Instance | BindingFlags.NonPublic);
+
+        up.Should().NotBeNull("a migration without an up is not a migration of this chain");
+
+        up!.Invoke(migration, [builder]);
+
+        return builder.Operations;
     }
 
     // The operations of the down are built the first time the migration runs.

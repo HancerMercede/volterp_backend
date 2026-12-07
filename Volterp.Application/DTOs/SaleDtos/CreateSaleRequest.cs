@@ -15,7 +15,9 @@ public record CreateSaleRequest(
     bool IsCommercialInvoice = false,
     string? Code = null,
     string? IssuerTaxId = null,
-    string? ReceptorTaxId = null
+    string? ReceptorTaxId = null,
+    PaymentMethod? PaymentMethod = null,
+    IncomeType? IncomeType = null
 ) : IMapTo<Sale>
 {
     public Sale MapTo()
@@ -30,7 +32,7 @@ public record CreateSaleRequest(
         // ReceptorTaxId is NOT copied here: the tax id of the buyer is a fact of
         // the sale, and SaleService decides whose it is (the one that travels with
         // the request, or the one of the client when the request does not bring one).
-        return new Sale
+        var sale = new Sale
         {
             ClienteId = ClienteId,
             ClienteName = ClienteName,
@@ -42,5 +44,16 @@ public record CreateSaleRequest(
             IssuerTaxId = IssuerTaxId,
             Items = Items.Map(i => i.Project())
         };
+
+        // The form of payment and the type of income are facts of the sale: a
+        // request that brings them sets them, a request that does not leaves
+        // the defaults of the entity.
+        if (PaymentMethod.HasValue)
+            sale.PaymentMethod = PaymentMethod.Value;
+
+        if (IncomeType.HasValue)
+            sale.IncomeType = IncomeType.Value;
+
+        return sale;
     }
 }

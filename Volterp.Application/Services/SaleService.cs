@@ -61,6 +61,12 @@ public class SaleService(
             .Ensure(r => r.Items.Count > 0, new Error("Sale must have at least one item."))
             .Ensure(r => string.IsNullOrWhiteSpace(r.ReceptorTaxId) || Rnc.TryParse(r.ReceptorTaxId, out _),
                 new Error("The receptor tax id is not valid."))
+            // The API binds the enums by name but accepts any number: a value
+            // that is not a casilla of the format cannot reach a sale.
+            .Ensure(r => !r.PaymentMethod.HasValue || Enum.IsDefined(r.PaymentMethod.Value),
+                new Error(Constants.SalePaymentMethodInvalidMessage))
+            .Ensure(r => !r.IncomeType.HasValue || Enum.IsDefined(r.IncomeType.Value),
+                new Error(Constants.SaleIncomeTypeInvalidMessage))
             .FlatMap(async req =>
             {
                 var sale = req.Project();
@@ -128,6 +134,10 @@ public class SaleService(
                 new Error("A completed sale cannot be updated."))
             .Ensure(sale => string.IsNullOrWhiteSpace(request.ReceptorTaxId) || Rnc.TryParse(request.ReceptorTaxId, out _),
                 new Error("The receptor tax id is not valid."))
+            .Ensure(_ => !request.PaymentMethod.HasValue || Enum.IsDefined(request.PaymentMethod.Value),
+                new Error(Constants.SalePaymentMethodInvalidMessage))
+            .Ensure(_ => !request.IncomeType.HasValue || Enum.IsDefined(request.IncomeType.Value),
+                new Error(Constants.SaleIncomeTypeInvalidMessage))
             .FlatMap(async sale =>
             {
                 // The code is resolved before any stock movement: a rejected code
@@ -199,6 +209,14 @@ public class SaleService(
                     // A request that brings a buyer replaces it; a request that
                     // does not bring one keeps the one the sale already has.
                     s.SetReceptorTaxId(TheTaxIdOfTheBuyer(request.ReceptorTaxId));
+
+                    // The same rule for the form of payment and the type of
+                    // income: a request that brings them replaces them.
+                    if (request.PaymentMethod.HasValue)
+                        s.PaymentMethod = request.PaymentMethod.Value;
+
+                    if (request.IncomeType.HasValue)
+                        s.IncomeType = request.IncomeType.Value;
 
                     s.UpdatedAt = DateTime.UtcNow;
                     if (userId.HasValue) s.SetUpdatedBy(userId.Value);

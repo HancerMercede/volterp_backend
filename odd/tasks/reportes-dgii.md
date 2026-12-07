@@ -156,7 +156,7 @@ La norma es clara acá (ver el log L4 ✓): **cada factura de consumo electróni
 | RD5 | S5 | inline (parent) | PENDING | La **608 de anulados**: la razón y la fecha de la anulación, en el comprobante normal (que hoy no tiene estado) y en el electrónico |
 | RD6 | S5 | inline (parent) | PENDING | El **RFCE**: el mapeo de la venta al `RfceDocument` y la llamada al web service de recepción (conecta con T29 del plan de e-CF) |
 | RD7 | S2, S3 | handoff al front (`erp-mvp`) | PENDING | La pantalla del período: qué se generó, qué falta y qué se subió. Es el módulo que hoy no existe |
-| RD2b | S5 | inline (parent) | PENDING | La **forma de pago** y el **tipo de ingreso** en la venta: las siete casillas de pago (17-23) del instructivo de la 607 y su casilla 5. Sin ellas la suma de las casillas de pago no puede igualar el total de la factura, y el archivo lo rechaza la OFV. Columnas nuevas en `Sale`, enums del dominio y migración |
+| RD2b | S5 | inline (parent) | done (2026-12-07) — el commit que lo carga está en el log (L8) | La **forma de pago** y el **tipo de ingreso** en la venta: las siete casillas de pago (17-23) del instructivo de la 607 y su casilla 5. Sin ellas la suma de las casillas de pago no puede igualar el total de la factura, y el archivo lo rechaza la OFV. Columnas nuevas en `Sale`, enums del dominio y migración |
 | RD5b | S5 | inline (parent) | PENDING | El **tipo de anulación** (los diez valores de la casilla 3 de la 608) y la **fecha de anulación de negocio**: hoy `Sale.VoidReason` es texto libre y `Sale.VoidedAt` es un instante UTC, y la 608 pide el tipo y la fecha de emisión del comprobante |
 
 ## Riesgos
@@ -255,3 +255,23 @@ Filas que salen de la tabla de tareas: el trabajo ya está hecho. El commit de c
 **Verificación**: RED observado (el proyecto de tests no compilaba: `CS0234`/`CS0246` sobre `DgiiReportDtos`, `Sales607SourceDto` e `IDgiiReportRepository`) → **13 tests verdes** (9 del servicio, 4 del controller) → suite completa del back como diferencial (el diff toca el wiring compartido: `IUnitOfWork`, `ServiceManager`, `IServiceManager` y el mapa de rutas) ✓.
 
 **Lo que sigue igual**: el período del reporte es un filtro sobre `Sale.BusinessDate` (la fecha de negocio), no un rango congelado ✓ · la 607 sale de las ventas **completadas** con comprobante fiscal (las anuladas van a la 608 del mes en que se anulan, según la Norma General 07-2018) ✓ · el remitente es el RNC de la empresa (`Company.TaxId`) ✓.
+
+### L8 — 2026-12-07 — RD2b: la venta lleva la forma de pago y el tipo de ingreso
+
+**Qué se construyó**: los dos hechos que el instructivo de la 607 exige y que el dominio no tenía.
+- `Volterp.Domain/Enums/PaymentMethod.cs` — las siete formas de pago de la 607, con **el número de casilla como valor** (17 a 23), como lo hacen `EcfDocumentType` y `NormalFiscalDocumentType` con el código oficial de la DGII ✓.
+- `Volterp.Domain/Enums/IncomeType.cs` — los seis tipos de ingreso (1 a 6) ✓.
+- `Sale` — `PaymentMethod` (efectivo por defecto) e `IncomeType` (ingresos por operaciones por defecto) ✓.
+- `SaleConfiguration` — las dos columnas con el default **en el modelo**, que es lo que la migración siembra ✓.
+- `CreateSaleRequest` y `UpdateSaleRequest` — los dos campos opcionales: un request que no los trae deja los defaults de la venta ✓.
+- La migración `AddSalePaymentMethodAndIncomeType` — dos columnas `integer` NOT NULL: `PaymentMethod` con default 17 e `IncomeType` con default 1 ✓.
+
+**El error que la unidad casi deja commiteado**: la primera migración que generó el EF puso `defaultValue: 0` en las dos columnas → **las ventas que ya estaban en la base quedaban con un valor que no pertenece a ninguna forma de pago ni a ningún tipo de ingreso** → la 607 de esas ventas reportaría una casilla que el instructivo no tiene. La causa: **el EF lee el default del modelo, no el del CLR** (`= PaymentMethod.Cash` en C# no lo ve). El arreglo: declararlo en la configuración (`HasDefaultValue(...)`) **con `ValueGeneratedNever()`**: sin eso el EF trata la columna como generada por el store y **omite el centinela 0** del INSERT → una venta con ese valor se guardaría con el default (17 o 1) en vez del que se eligió; con `ValueGeneratedNever()` la columna viaja siempre con el valor que el request trae ✓.
+
+**Lo que encontró el verificador independiente** (riesgo 1, datos ✓): los siete puntos, **OK** — la migración siembra 17 y 1 y su `Down` quita las dos columnas ✓ · los defaults están en el modelo ✓ · `ValueGeneratedNever` está en las dos ✓ · los enums usan solo casillas válidas (17-23 y 1-6, ningún miembro con 0) ✓ · el request lleva los dos valores en create y en update ✓ · el snapshot coincide con el modelo ✓ · sin otro riesgo para los datos de las ventas que ya están ✓. Dos asesorías aplicadas: **la API ata los enums por nombre pero acepta cualquier número** (mismo patrón de la casa con `SaleStatus` o `TaxCode`), así que ahora el servicio **rechaza un valor que no es una casilla** (`Enum.IsDefined`) ✓ · y el `SaleDto` todavía no expone los dos campos → es parte de **RD2c** (el handoff al front) ✓.
+
+**Lo que NO se pudo verificar sin una base de verdad** (queda pendiente del Postgres del dueño): la aplicación real de la migración y su rollback (`dotnet ef database update`), y el SQL sin base (`dotnet ef migrations script`). El verificador inspeccionó el SQL generado pero **nunca lo ejecutó** ✓.
+
+**Los tests que lo fijan**: `SalePaymentDefaultsTests` (los defaults del modelo, que el store no los genera, y que las casillas son las del instructivo), `SalePaymentFactsTests` (los defaults de la venta, los dos requests, el update parcial y los valores que no son casilla) y `MigrationChainTests` (el modelo contra el snapshot, y que la migración siembre las ventas que ya están con una casilla que existe) → una columna con el default mal puesto se ve en la suite sola ✓.
+
+**Verificación**: RED observado (el proyecto de tests no compilaba: `CS0103`/`CS1061`/`CS1739` sobre `PaymentMethod` e `IncomeType`) → **1418 verdes / 0 rojos / 8 saltados** (1426; los 8 necesitan un Postgres real) → **la migración NO se aplicó contra un Postgres real** (en esta máquina no hay ninguna instancia corriendo): el \`has-pending-model-changes\` y la cadena de migraciones quedan pendientes del Postgres del dueño ✓.

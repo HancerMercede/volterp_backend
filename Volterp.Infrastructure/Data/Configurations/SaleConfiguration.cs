@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Volterp.Domain.Entities;
+using Volterp.Domain.Enums;
 
 namespace Volterp.Infrastructure.Data.Configurations;
 
@@ -23,6 +24,13 @@ public class SaleConfiguration : IEntityTypeConfiguration<Sale>
         entity.Property(e => e.Notes).HasColumnType("text");
         entity.Property(e => e.VoidReason).HasMaxLength(200);
         entity.Property(e => e.Status).HasConversion<int>();
+        // The two facts of the format 607 have a default the sale keeps when a
+        // request does not bring them: the default lives in the model so the
+        // migration seeds the rows that are already there with it.
+        entity.Property(e => e.PaymentMethod).HasConversion<int>()
+            .HasDefaultValue(PaymentMethod.Cash).ValueGeneratedNever();
+        entity.Property(e => e.IncomeType).HasConversion<int>()
+            .HasDefaultValue(IncomeType.OperatingIncome).ValueGeneratedNever();
         entity.Property(e => e.DocumentType).HasConversion<int>();
         entity.Property(e => e.ReceptorTaxId).HasMaxLength(20);
         entity.Property(e => e.ModifiedENCF).HasMaxLength(13);
