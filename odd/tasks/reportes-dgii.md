@@ -7,7 +7,7 @@
 `
 `Objetivo: que el sistema produzca lo que la DGII pide periódicamente (la 607 con el detalle de las ventas, el resumen de facturas de consumo, la 606 de compras, la 608 de comprobantes anulados) sin que el contador exporte a mano.
 `
-`Estado: **EN CURSO — nada implementado todavía.** La feature arrancó el 2026-12-07 en la rama `feature/reportes-dgii` (log L5 ✓), con el alcance que fijó el dueño: solo los reportes, en el orden de RD0 ✓.
+`Estado: **EN CURSO — 7 filas cerradas (RD2, RD2b, RD2d, RD2e, RD3, RD5, RD5b) y 6 abiertas (RD4, RD4b, RD6, RD7, RD2c, RD8).** La feature arrancó el 2026-12-07 en la rama `feature/reportes-dgii` (log L5 ✓), con el alcance que fijó el dueño: solo los reportes, en el orden de RD0 ✓.
 `
 `## Specs
 `
@@ -145,22 +145,23 @@
 `**Lo que NO hace falta** (y por eso el trabajo es mucho más chico de lo que parecía): la entidad de período ✓, el contador por período ✓, el congelamiento de ventas ✓ (la norma ya resuelve las correcciones con notas de crédito/débito ✓).
 `
 `**Lo que hay que confirmar con la DGII** (no está en los documentos del repo ✓): la cadencia y el plazo de los 606/607/608 ✓ → lo consulta tu esposa ✓.
-`
-`## Tasks
-`
-`| ID | S# linked | Route | Status | Commit |
-`|---|---|---|---|---|
-`| RD2 | S5 | inline (parent) | done (2026-12-07) — `44f746a` | La **fila de la 607**: el lector de las ventas del período con NCF, comprador, fecha, montos e ITBIS, en el orden y con el formato de las 23 columnas del instructivo |
-`| RD3 | S5, S2 | inline (parent) | done (2026-12-07) — el commit que lo carga está en el log (L11) | El **TXT de la 607** y el **agregado del resumen de consumo** (los B02 menores a RD$250,000): el archivo que se sube a la OFV |
-`| RD4 | S5 | inline (parent) | PENDING | La **606 de compras**: el RNC del proveedor, el NCF de la compra, la tasa de ITBIS del ítem y la fecha/forma de pago. Hoy `Purchase` no tiene nada de eso |
-`| RD5 | S5 | inline (parent) | done (2026-12-07) — `7c434cf` | La **608 de anulados**: la razón y la fecha de la anulación, en el comprobante normal (que hoy no tiene estado) y en el electrónico |
-`| RD6 | S5 | inline (parent) | PENDING | El **RFCE**: el mapeo de la venta al `RfceDocument` y la llamada al web service de recepción (conecta con T29 del plan de e-CF) |
-`| RD7 | S2, S3 | handoff al front (`erp-mvp`) | PENDING | La pantalla del período: qué se generó, qué falta y qué se subió. Es el módulo que hoy no existe |
-`| RD2b | S5 | inline (parent) | done (2026-12-07) — `a178731` | La **forma de pago** y el **tipo de ingreso** en la venta: las siete casillas de pago (17-23) del instructivo de la 607 y su casilla 5. Sin ellas la suma de las casillas de pago no puede igualar el total de la factura, y el archivo lo rechaza la OFV. Columnas nuevas en `Sale`, enums del dominio y migración |
+## Tasks
+
+| ID | S# linked | Route | Status | Commit |
+|---|---|---|---|---|
+| RD2 | S5 | inline (parent) | done (2026-12-07) — `44f746a` | La **fila de la 607**: el lector de las ventas del período con NCF, comprador, fecha, montos e ITBIS, en el orden y con el formato de las 23 columnas del instructivo |
+| RD3 | S5, S2 | inline (parent) | done (2026-12-07) — el commit que lo carga está en el log (L11) | El **TXT de la 607** y el **agregado del resumen de consumo** (los B02 menores a RD$250,000): el archivo que se sube a la OFV |
+| RD4 | S5 | inline (parent) | PENDING | La **606 de compras**: el lector + `Sales606TextWriter` + `GET api/dgii-reports/sales-606.txt`. Hoy el **100% de la compra es bien** (casilla 9) y la casilla 8 va en cero (decisión del dueño, L14); la clasificación vive en la línea de la compra para que el primer servicio sea **dato, no código** |
+| RD4b | S5 | inline (parent) | PENDING | El **dominio de la compra** para la 606: `Supplier.TaxId`, el NCF de la compra, la forma y la fecha de pago, el tipo de retención de ISR, la tasa de ITBIS del ítem (copiada del producto, como en la venta) y la clasificación bien/servicio de la línea (default **Bien**, L14). Una compra recibida como e-CF también va en la 606 (`docs/Informe-Tecnico-eCF-v1.0.txt:534`) |
+| RD5 | S5 | inline (parent) | done (2026-12-07) — `7c434cf` | La **608 de anulados**: la razón y la fecha de la anulación, en el comprobante normal (que hoy no tiene estado) y en el electrónico |
+| RD6 | S5 | inline (parent) | PENDING | El **RFCE**: el mapeo de la venta al `RfceDocument` y la llamada al web service de recepción (conecta con T29 del plan de e-CF) |
+| RD7 | S2, S3 | handoff al front (`erp-mvp`) | PENDING | La pantalla del período: qué se generó, qué falta y qué se subió. Es el módulo que hoy no existe |
+| RD2b | S5 | inline (parent) | done (2026-12-07) — `a178731` | La **forma de pago** y el **tipo de ingreso** en la venta: las siete casillas de pago (17-23) del instructivo de la 607 y su casilla 5. Sin ellas la suma de las casillas de pago no puede igualar el total de la factura, y el archivo lo rechaza la OFV. Columnas nuevas en `Sale`, enums del dominio y migración |
+| RD2c | S5 | handoff al front (`erp-mvp`) | PENDING | El `SaleDto` del front expone los cuatro campos que el back ya creó (`paymentMethod`, `incomeType`, `annulmentType`, `annulmentDate`): hoy **0 coincidencias** en `erp-mvp/src` → las columnas de RD2b y RD5b no tienen consumidor |
 | RD2d | S5 | inline (parent) | done (2026-12-07) — `754a7e3` | La fila de la 607 con los datos de la venta: el **código del tipo de ingreso** en su casilla y el **total con impuestos** en la casilla de la forma de pago, con las otras seis vacías |
-| RD2e | S5 | inline (parent) | done (2026-12-07) — `ebb1994` | El detalle de la 607 son las ventas **en papel** (el e-CF reemplaza a la 607) y las facturas de consumo menores de RD$250,000 no van al detalle: van al módulo "Resumen General de Facturas de Consumo" (el conteo de NCF y el monto facturado, en cero si no hay) |
-`| RD5b | S5 | inline (parent) | done (2026-12-07) — `074e087` | El **tipo de anulación** (los diez valores de la casilla 3 de la 608) y la **fecha de anulación de negocio**: hoy `Sale.VoidReason` es texto libre y `Sale.VoidedAt` es un instante UTC, y la 608 pide el tipo y la fecha de emisión del comprobante |
-`
+| RD2e | S5 | inline (parent) | done (2026-12-07) | El detalle de la 607 son las ventas **en papel** (el e-CF reemplaza a la 607) y las facturas de consumo menores de RD$250,000 no van al detalle: van al módulo "Resumen General de Facturas de Consumo" (el conteo de NCF y el monto facturado, en cero si no hay) |
+| RD5b | S5 | inline (parent) | done (2026-12-07) — `074e087` | El **tipo de anulación** (los diez valores de la casilla 3 de la 608) y la **fecha de anulación de negocio**: hoy `Sale.VoidReason` es texto libre y `Sale.VoidedAt` es un instante UTC, y la 608 pide el tipo y la fecha de emisión del comprobante |
+| RD8 | S5 | inline (parent) | PENDING | **El encabezado del TXT (607 y 608)**: el instructivo pide un "Encabezado del Formato" (RNC o Cédula, período AAAAMM y cantidad de registros) y el archivo que genera el código **no lo escribe** → confirmar contra la macro oficial y la herramienta de pre-validación de la DGII (L15) |
 `## Riesgos
 `
 `- **item 1 (datos)**: la 607 y la 606 se remiten con los números que el contribuyente ya usó; un archivo mal formado es un problema con la DGII, no un bug de la pantalla → los archivos se generan contra datos **congelados** del período cerrado.
@@ -353,3 +354,51 @@
 - **La versión del layout** (P7): ahora nombra el instructivo que el código cita (\`DGII-607-INSTRUCTIVO-2025-12\` y \`DGII-608-INSTRUCTIVO-2026-03\`) ✓.
 
 **Lo que queda anotado sin cambiar** (asesorías del verificador, inalcanzables por la API ✓): un tipo de pago guardado a mano que no sea una casilla dejaría las siete casillas en cero (la suma no daría el total → la OFV rechaza la línea ✓), el \`Digits()\` quita las letras (un pasaporte las perdería ✓, hoy el tipo 3 no tiene caso de uso real ✓) y el RNC de la empresa no se valida como RNC (la API solo lo deja escribir con \`Rnc\` ✓).
+
+### L14 — 2026-12-10 — la decisión del bien y del servicio (para la 606)
+
+**Del dueño, textual**: "bueno es que no manejamos bienes por el momento estamos trabajando con almacen y productos aunque seria bueno crear una categoria para cuando el aporte es un servicio suplido por la empresa aparesca como un tipo prestado como servicio seria favorable pero no urgente."
+
+**Qué significa**: la empresa trabaja con almacén y productos; hoy **no hay servicios** en la operación. El dueño quiere que exista la **categoría** para el caso de que la empresa supla un servicio (que aparezca como un tipo "prestado como servicio"), y lo califica de **favorable pero no urgente**.
+
+**Lo que la 606 exige**: separar el monto de la compra en la **casilla 8 (servicios)** y la **casilla 9 (bienes)**.
+
+**Consecuencia de diseño (decidida con esta decisión)**:
+- Hoy el **100% es bien**: la casilla 8 va en cero y la casilla 9 lleva el total.
+- El modelo **no hornea ese cero**: la línea de la compra lleva la clasificación (bien/servicio) con default **Bien**, así que el día que exista el primer servicio es **dato**, no un cambio de código. Se modela como columna en `PurchaseItem`, copiada del producto (como la tasa de ITBIS en la venta) → el histórico no se altera si después se reclasifica un producto.
+- Lo **urgente** es el modelo (va en la misma migración de RD4b). Lo **no urgente** es la pantalla de la categoría en el catálogo: no se construye ahora.
+- La clasificación de la **casilla 3** (tipo de bienes y servicios comprados, 11 valores) es otra cosa y no la decide esta entrada.
+
+### L15 — 2026-12-10 — los documentos oficiales de los formatos de envío (bajados a `docs/`)
+
+**Lo que se comprobó**: los instructivos de la **607, la 606 y la 608 no estaban en el repo**. Se verificó en `Volterp/docs/` (40 archivos, todos del e-CF), en **todas las ramas** del repo (nunca existieron), en `D:/source/my_projects`, en `ZynstormECFPlatform` (tiene la documentación del e-CF, pero su proyecto `Reports` está vacío), en `erp-mvp/docs/` y en Descargas/Escritorio/Documentos. La sesión anterior los **leyó de la web** y no los guardó.
+
+**Lo que se bajó** (a `docs/`, **sin commitear**): los 8 documentos de la página oficial `dgii.gov.do/publicacionesOficiales/bibliotecaVirtual/contribuyentes/formatoEnvioDatos/` — `Guia-Informativa-Formatos-Envio-Datos.pdf` (mayo 2026, 10 pág.), `Paso-a-paso-envio-de-datos.pdf` (marzo 2026), `Instructivo-Formato-607.pdf` (dic 2025, 19 pág.), `Instructivo-Formato-608.pdf` (marzo 2026, 18 pág.), `Llenado-y-Envio-Formato-606.pdf` (28 pág.), `Instructivo-Llenado-y-Envio-Formato-606.pdf` (20 pág.), `Llenado-y-envio-Formato-607-Hasta-Abril.pdf` (17 pág.) e `Instructivo-Herramienta-Pre-validacion-Envio-Datos.pdf`.
+
+**Lo que los instructivos confirman del código ya entregado** ✓: el nombre del archivo (el 607, pág. 10, muestra `DGII_F_607_130000000_201807.TXT`; el 608, pág. 10, muestra `DGII_F_608_00100000001_201805` → igual que `FileName()`), el orden y los 23 campos, el punto decimal, la casilla 7 en blanco, los ceros en lo que el dominio no tiene, y la versión del layout (`DGII-607-INSTRUCTIVO-2025-12` = diciembre 2025 ✓; `DGII-608-INSTRUCTIVO-2026-03` = marzo 2026 ✓).
+
+**Lo que los instructivos abren** (riesgo 3): el formato pide un **"Encabezado del Formato"** (RNC o Cédula del contribuyente, período AAAAMM y cantidad de registros — máximo 65.000 en la 607 y 4.999 en la 608) y **nuestro TXT no escribe ninguna línea de encabezado**: `Sales607TextWriter.Write(rows)` devuelve solo las líneas de detalle, y el RNC y el período solo viajan en el nombre del archivo. Los instructivos **no dicen** si la macro escribe ese encabezado en el TXT (eso lo dice la macro) → pregunta abierta, con dos caminos: (a) bajar la "Herramienta de Envío Formato 607" del portal (*Herramientas → Formularios → Formatos Envíos de Datos*; es un ZIP con macros) y leer la macro, o (b) pasar nuestro TXT por la **herramienta de pre-validación de la DGII** (*Herramientas → Formularios → Herramientas de Pre-validación*; aplica a 606, 607 y 608): se le adjunta el TXT y se pulsa "Verificar" → lista los errores. **El riesgo 6 (sin prueba contra la OFV) se cierra con esa herramienta**, no con un test.
+
+**Hallazgo nuevo, anotado sin ejecutar** (regla: el plan es la guía; un hallazgo de la norma se anota y espera el visto bueno del dueño): la guía oficial lista el **formato 609 — Pagos por Servicios al Exterior** (mensual, día 15) y el "Paso a paso" de marzo 2026 cubre "606, 607, 608 y 609". No está en el alcance de esta feature (el dueño fijó "solo los reportes": 607, 608, 606 y el RFCE) → queda anotado, no se implementa.
+
+### L16 — 2026-12-10 — el encabezado del TXT: decisión del dueño
+
+**Del dueño, textual**: "vamos hacerlo como pide la DGII con el encabezado asi estamos correctos. y avancemos no podemos perder mas tiempo estamos retrasados".
+
+**Qué se decidió**: el TXT de la 607 y el de la 608 **llevan la línea de encabezado** que pide el instructivo (RNC o Cédula del contribuyente, período `AAAAMM` y cantidad de registros), escrita con el mismo delimitador de las líneas de detalle: `RNC|AAAAMM|CANTIDAD`, y la cantidad es igual al número de líneas de detalle del archivo.
+
+**Qué se sabe y qué no**: el instructivo documenta los **campos** del encabezado, no la **forma** de la línea en el TXT (eso lo define la macro del Excel que publica la DGII) → la forma se lleva en el **mismo punto versionado del layout** (`Sales607TextWriter` / `Sales608TextWriter`), donde se corrige en una línea si la macro o el pre-validador dicen otra cosa. Se anota otra vez que el **riesgo 6** (sin prueba contra la OFV real) se cierra con la **herramienta de pre-validación** de la DGII, no con un test.
+
+**Alcance**: RD8 (los dos writers, el servicio y los tests). No se tocan las líneas de detalle ni el nombre del archivo.
+### L17 — 2026-12-10 — la forma de la 606: qué es de la compra y qué es de la línea
+
+**Cómo se reparte la línea del TXT**: el formato 606 es **una línea por NCF de la compra**, no una línea por ítem. Entonces las casillas que describen **el comprobante** (1 RNC del proveedor, 2 tipo de id, 4 NCF, 5 NCF modificado, 6 fecha del comprobante, 7 fecha de pago, 17 tipo de retención de ISR, 18 monto de la retención, 23 forma de pago) viven en la **compra**, y las que describen **la operación** (3 tipo de bienes y servicios comprados, 8 monto en servicios, 9 monto en bienes, 10 total, 11 ITBIS facturado) se **agregan** desde las líneas de la compra.
+
+**Qué se guarda y qué se calcula**:
+- En la **compra**: el NCF, el NCF modificado, la fecha del comprobante, la forma de pago, la fecha de pago, el tipo y el monto de la retención de renta, el ITBIS retenido, el ITBIS al costo, el ITBIS por adelantar, el ISC, los otros impuestos y la propina.
+- En la **línea de la compra**: la tasa de ITBIS (**copiada del producto**, como la venta copia `SaleItem.TaxCode`) y la clasificación **bien/servicio** (default **Bien**, por L14).
+- El **proveedor**: su RNC o cédula (casillas 1 y 2); el **tipo de identificación** (1 RNC, 2 cédula) **no se guarda**: se deriva con `Rnc.TryParse` en la lectura, igual que la 607 deriva el tipo del comprador.
+- Los montos de las casillas 8, 9, 10 y 11 **se calculan en la lectura** a partir de las líneas (la suma de las líneas de servicios → casilla 8; la de las de bienes → casilla 9). **Esta unidad no cambia cómo se precifica ni cómo se muestra una compra**: los totales de la compra no se tocan.
+
+**El principio de la foto**: la línea guarda una **copia** del dato (la tasa, la clasificación) → si mañana se reclasifica un producto o se le cambia la tasa, **el histórico no se mueve**.
+
