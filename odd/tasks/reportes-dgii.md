@@ -402,3 +402,16 @@
 
 **El principio de la foto**: la línea guarda una **copia** del dato (la tasa, la clasificación) → si mañana se reclasifica un producto o se le cambia la tasa, **el histórico no se mueve**.
 
+### L18 — 2026-12-10 — el corte de la rama y cómo se entrega
+
+**Estado de la rama**: `feature/reportes-dgii` va **15 commits adelante de `origin/development`** (≈115.900 líneas escritas, PDFs y archivos de bloqueo excluidos). La rama **pasó con holgura** el corte de ~400 líneas por unidad de trabajo → no se puede entregar como un solo pull request: nadie lo revisa.
+
+**La estrategia de entrega que se aplica**:
+1. La feature se construyó como **una unidad de trabajo por commit** (RD2, RD2b, RD2d, RD2e, RD3, RD5b, RD5, y ahora RD8, RD4b, RD4) → cada commit es una unidad revisable por sí sola, con sus tests y su plan al lado.
+2. Si la entrega es un **pull request**, va como **PRs encadenados** (uno por unidad, en orden), no como uno solo.
+3. Si la entrega es un **merge**, el dueño decide el corte; la rama no se reorganiza sin su visto bueno.
+
+**Lo que el dueño tiene que decidir**: cómo se entrega la rama (merge directo, PRs encadenados, o revisión larga) y si los PDF oficiales que se bajaron hoy entran al repo (26 MB, el repo ya tiene 17 PDF de la DGII en `docs/` → la convención dice que sí).
+
+**Nota**: el plan y los documentos se commitearon aparte del código (`docs(reportes-dgii)` y `docs(dgii)`) para que el commit del código de RD8 se pueda leer sin el ruido de 26 MB de binarios.
+
