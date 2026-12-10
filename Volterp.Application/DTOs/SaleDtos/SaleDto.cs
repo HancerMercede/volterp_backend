@@ -41,6 +41,15 @@ public record SaleDto:IMapFrom<Sale>
     public EcfFiscalState? FiscalState { get; set; }
     public string? FiscalNote { get; set; }
 
+    // The accounting facts of the sale: the form it was paid in, the type of
+    // income and the annulment of the document. They belong to the reports of
+    // the DGII: the screen of the accounting module reads them, and the
+    // screens of the business do not show them.
+    public PaymentMethod PaymentMethod { get; set; }
+    public IncomeType IncomeType { get; set; }
+    public AnnulmentType? AnnulmentType { get; set; }
+    public DateOnly? AnnulmentDate { get; set; }
+
     public void MapFrom(Sale source)
     {
         Id = source.Id;
@@ -78,6 +87,11 @@ public record SaleDto:IMapFrom<Sale>
         // conversation with the DGII carries its token, and what leaves the
         // API never carries a credential.
         FiscalNote = invoice is null ? null : RawResponseSanitizer.Redact(invoice.VerdictNote);
+
+        PaymentMethod = source.PaymentMethod;
+        IncomeType = source.IncomeType;
+        AnnulmentType = source.AnnulmentType;
+        AnnulmentDate = source.AnnulmentDate;
     }
 
 }
