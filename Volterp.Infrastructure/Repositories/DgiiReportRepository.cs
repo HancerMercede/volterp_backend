@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Volterp.Application.DTOs.DgiiReportDtos;
 using Volterp.Application.Interfaces;
+using Volterp.Domain.Entities;
 using Volterp.Domain.Enums;
 using Volterp.ElectronicInvoicing;
 using Volterp.ElectronicInvoicing.Printing;
@@ -156,11 +157,11 @@ public class DgiiReportRepository(VolterpDbContext context) : IDgiiReportReposit
         var invoices = await context.ReceivedElectronicInvoices
             .Where(invoice => invoice.CompanyId == companyId)
             .OrderBy(invoice => invoice.ENCF)
-            .Select(invoice => new { invoice.IssuerTaxId, invoice.ENCF, invoice.SignedXml })
+            .Select(invoice => new { invoice.IssuerTaxId, invoice.ENCF, invoice.SignedXml, invoice.ApprovalStatus })
             .ToListAsync(ct);
 
         return invoices
-            .Select(invoice => Read(invoice.IssuerTaxId, invoice.ENCF, invoice.SignedXml))
+            .Select(invoice => Read(invoice.IssuerTaxId, invoice.ENCF, invoice.SignedXml, invoice.ApprovalStatus))
             .ToList();
     }
 
@@ -169,8 +170,27 @@ public class DgiiReportRepository(VolterpDbContext context) : IDgiiReportReposit
     // and it fails closed: a document whose signature does not verify does
     // not read, so it does not reach the file, and the reason it could not
     // be read travels with it for the screen of the period.
-    private static ReceivedEcf606SourceDto Read(string issuerTaxId, string documentNumber, string signedXml)
+    private static ReceivedEcf606SourceDto Read(
+        string issuerTaxId,
+        string documentNumber,
+        string signedXml,
+        ReceivedElectronicInvoiceApprovalStatus approvalStatus)
     {
+        // The commercial approval is the DGII's word on the document: one it
+        // rejected is not standing, so it is not a purchase to file. It is
+        // the same rule the reader follows with a purchase without a fiscal
+        // document: one line the Office Virtual refuses rejects the form.
+        if (approvalStatus == ReceivedElectronicInvoiceApprovalStatus.Rejected)
+        {
+            return new ReceivedEcf606SourceDto(
+                issuerTaxId,
+                documentNumber,
+                null,
+                [],
+                false,
+                "The commercial approval of the document was rejected by the DGII.");
+        }
+
         try
         {
             var document = EcfSignedDocumentReader.Read(signedXml).Document;
@@ -180,6 +200,7 @@ public class DgiiReportRepository(VolterpDbContext context) : IDgiiReportReposit
                 document.Identity.ENCF,
                 DateOnly.FromDateTime(document.Issuer.IssuedAt),
                 document.Items.Select(Item).ToList(),
+                document.Identity.LineAmountsIncludeItbis,
                 null);
         }
         catch (Exception exception)
@@ -189,6 +210,7 @@ public class DgiiReportRepository(VolterpDbContext context) : IDgiiReportReposit
                 documentNumber,
                 null,
                 [],
+                false,
                 exception.Message);
         }
     }

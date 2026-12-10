@@ -306,6 +306,13 @@ public class DgiiReportService(IUnitOfWork unitOfWork) : IDgiiReportService
 
         var items = received?.Items ?? purchase?.Items ?? [];
 
+        // The electronic document can say that its amounts already include the
+        // ITBIS (the "IndicadorMontoGravado"). The format asks for the amount
+        // without taxes, so the base of the line is the amount divided by one
+        // plus the rate, and the ITBIS is the rate of that base.
+        if (received?.AmountsIncludeItbis == true)
+            items = items.Select(BaseOf).ToList();
+
         var services = AmountOf(items, SupplyKind.Service);
         var goods = AmountOf(items, SupplyKind.Good);
         var supplierIdentification = received?.IssuerTaxId ?? purchase?.SupplierIdentification;
@@ -355,6 +362,18 @@ public class DgiiReportService(IUnitOfWork unitOfWork) : IDgiiReportService
     // the line, rounded at the line, the way the sale does it.
     private static decimal ItbisOf(IReadOnlyList<Sales606ItemSourceDto> items)
         => items.Sum(item => decimal.Round(item.Subtotal * EcfTaxRates.FractionOf(item.TaxCode), 2));
+
+    // The base of a line whose amount already includes the ITBIS: the amount
+    // divided by one plus the rate of the line.
+    private static Sales606ItemSourceDto BaseOf(Sales606ItemSourceDto item)
+    {
+        var rate = EcfTaxRates.FractionOf(item.TaxCode);
+
+        if (rate <= 0m)
+            return item;
+
+        return item with { Subtotal = decimal.Round(item.Subtotal / (1m + rate), 2) };
+    }
 
     // The format asks for the type of the identification of the supplier: one
     // for a company RNC and two for a cedula. The type is not stored: it is

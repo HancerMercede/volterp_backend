@@ -15,10 +15,15 @@ public record ReceivedEcf606SourceDto(
     // The fiscal document number (the e-NCF).
     string DocumentNumber,
     // The date of the document, read from the signed document. Null when the
-    // document does not read.
+    // document is not filed.
     DateOnly? DocumentDate,
     // The lines of the signed document, which split the amount between the
     // goods and the services and carry the rate of the ITBIS.
     IReadOnlyList<Sales606ItemSourceDto> Items,
-    // Why the document could not be read. Null when it did read.
-    string? UnreadableReason);
+    // The signed document can say that its amounts already include the ITBIS
+    // (the "IndicadorMontoGravado"). The format asks for the amount without
+    // taxes, so the base of the line is the amount divided by one plus the
+    // rate.
+    bool AmountsIncludeItbis,
+    // Why the document is not filed. Null when it is.
+    string? ExcludedReason);

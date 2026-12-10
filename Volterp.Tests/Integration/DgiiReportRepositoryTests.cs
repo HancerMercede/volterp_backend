@@ -425,7 +425,7 @@ public class DgiiReportRepositoryTests
         source.DocumentNumber.Should().Be("E310000000001");
         source.DocumentDate.Should().Be(new DateOnly(2026, 11, 14),
             "the date of the document is the date of issue of the signed document.");
-        source.UnreadableReason.Should().BeNull();
+        source.ExcludedReason.Should().BeNull();
         source.Items.Should().ContainSingle(item =>
             item.SupplyKind == SupplyKind.Good && item.Subtotal == 1000m && item.TaxCode == TaxCode.ItbisTasa1);
         source.Items.Should().ContainSingle(item =>
@@ -496,7 +496,7 @@ public class DgiiReportRepositoryTests
         source.DocumentDate.Should().BeNull(
             "a document whose signature does not verify does not read, so it does not reach the file.");
         source.Items.Should().BeEmpty();
-        source.UnreadableReason.Should().NotBeNullOrWhiteSpace(
+        source.ExcludedReason.Should().NotBeNullOrWhiteSpace(
             "the reason travels with the document for the screen of the period.");
     }
 }
@@ -518,7 +518,8 @@ internal static class ReceivedEcfTestDocuments
         Guid companyId,
         string signedXml,
         string encf = Encf,
-        string issuerTaxId = IssuerTaxId)
+        string issuerTaxId = IssuerTaxId,
+        ReceivedElectronicInvoiceApprovalStatus approvalStatus = ReceivedElectronicInvoiceApprovalStatus.Received)
         => new()
         {
             Id = Guid.CreateVersion7(),
@@ -529,7 +530,8 @@ internal static class ReceivedEcfTestDocuments
             DocumentType = EcfDocumentType.FiscalCredit,
             SignedXml = signedXml,
             SignedAt = new DateTime(2026, 11, 14, 10, 30, 0, DateTimeKind.Utc),
-            ReceivedAt = new DateTime(2026, 11, 14, 12, 0, 0, DateTimeKind.Utc)
+            ReceivedAt = new DateTime(2026, 11, 14, 12, 0, 0, DateTimeKind.Utc),
+            ApprovalStatus = approvalStatus
         };
 
     // A signed document with the lines it carries.
@@ -537,6 +539,15 @@ internal static class ReceivedEcfTestDocuments
         DateOnly issuedAt,
         params (decimal Amount, EcfItemKind Kind, TaxCode TaxCode)[] items)
         => new XmlDsigEcfSigner().Sign(new EcfXmlWriter().Write(Document(issuedAt, items)), Certificate);
+
+    // A signed document whose amounts already include the ITBIS (the
+    // "IndicadorMontoGravado" of the document says it).
+    public static string SignedWithTaxIncluded(
+        DateOnly issuedAt,
+        params (decimal Amount, EcfItemKind Kind, TaxCode TaxCode)[] items)
+        => new XmlDsigEcfSigner().Sign(
+            new EcfXmlWriter().Write(Document(issuedAt, items, amountsIncludeItbis: true)),
+            Certificate);
 
     // The same document with one byte changed after it was signed: the
     // signature does not verify anymore, and the document does not read.
@@ -547,7 +558,8 @@ internal static class ReceivedEcfTestDocuments
 
     private static EcfDocument Document(
         DateOnly issuedAt,
-        (decimal Amount, EcfItemKind Kind, TaxCode TaxCode)[] items)
+        (decimal Amount, EcfItemKind Kind, TaxCode TaxCode)[] items,
+        bool amountsIncludeItbis = false)
     {
         var lines = (items.Length > 0
                 ? items
@@ -571,7 +583,7 @@ internal static class ReceivedEcfTestDocuments
             DocumentType = EcfDocumentType.FiscalCredit,
             Identity = new EcfIdentity
             {
-                LineAmountsIncludeItbis = false,
+                LineAmountsIncludeItbis = amountsIncludeItbis,
                 ENCF = Encf,
                 SequenceExpiresAt = new DateTime(2028, 12, 31),
                 TypeIncome = EcfTypeIncome.Operations,

@@ -449,7 +449,8 @@ public class DgiiReportServiceTests
         DateOnly? documentDate = null,
         string documentNumber = "E310000000001",
         string issuerTaxId = CompanyRnc,
-        string? unreadableReason = null,
+        string? excludedReason = null,
+        bool amountsIncludeItbis = false,
         params Sales606ItemSourceDto[] items)
         => new(
             issuerTaxId,
@@ -458,7 +459,8 @@ public class DgiiReportServiceTests
             items.Length > 0
                 ? items
                 : [new Sales606ItemSourceDto(1000m, SupplyKind.Good, TaxCode.ItbisTasa1)],
-            unreadableReason);
+            amountsIncludeItbis,
+            excludedReason);
 
     private static (Mock<IUnitOfWork> UnitOfWork, Mock<IDgiiReportRepository> Reports) BuildUnitOfWorkWithPurchases(
         params Sales606SourceDto[] sources)
@@ -701,7 +703,7 @@ public class DgiiReportServiceTests
         var (mockUnitOfWork, _) = BuildUnitOfWorkWithPurchasesAndReceived(
             [Received(
                 documentDate: null,
-                unreadableReason: "The digital signature of the signed document does not verify.")]);
+                excludedReason: "The digital signature of the signed document does not verify.")]);
         var service = new DgiiReportService(mockUnitOfWork.Object);
 
         // ACT
@@ -999,6 +1001,68 @@ public class DgiiReportServiceTests
         fields[11].Should().Be("0.00", "the columns the electronic document does not have go in zero.");
         fields[21].Should().Be("0.00", "the columns the electronic document does not have go in zero.");
         fields[22].Should().BeEmpty("the electronic document does not carry the form of payment.");
+    }
+
+    [Fact]
+    public async Task GetSales606TextAsync_WithAReceivedElectronicInvoiceCommerciallyRejected_LeavesItOutOfTheFile()
+    {
+        // ARRANGE
+        var companyId = Guid7TestValues.CompanyA;
+
+        await using var connection = new SqliteConnection("Filename=:memory:");
+        await connection.OpenAsync();
+
+        var unitOfWork = await BuildUnitOfWorkWithARealReader(
+            connection,
+            companyId,
+            [],
+            [ReceivedEcfTestDocuments.NewInvoice(
+                companyId,
+                ReceivedEcfTestDocuments.Signed(new DateOnly(2026, 11, 14)),
+                approvalStatus: ReceivedElectronicInvoiceApprovalStatus.Rejected)]);
+
+        var service = new DgiiReportService(unitOfWork);
+
+        // ACT
+        var result = await service.GetSales606TextAsync(2026, 11, companyId);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, Sales606TextDto>.Right>();
+        var lines = ((Either<Error, Sales606TextDto>.Right)result).Value.Content.Split("\r\n");
+        lines.Should().HaveCount(1, "the header alone: a document the DGII rejected is not a purchase to file.");
+    }
+
+    [Fact]
+    public async Task GetSales606TextAsync_WithAReceivedElectronicInvoiceWhoseAmountsIncludeTheItbis_ReportsTheAmountWithoutTaxes()
+    {
+        // ARRANGE
+        var companyId = Guid7TestValues.CompanyA;
+
+        await using var connection = new SqliteConnection("Filename=:memory:");
+        await connection.OpenAsync();
+
+        var unitOfWork = await BuildUnitOfWorkWithARealReader(
+            connection,
+            companyId,
+            [],
+            [ReceivedEcfTestDocuments.NewInvoice(
+                companyId,
+                ReceivedEcfTestDocuments.SignedWithTaxIncluded(
+                    new DateOnly(2026, 11, 14),
+                    (1180m, EcfItemKind.Goods, TaxCode.ItbisTasa1)))]);
+
+        var service = new DgiiReportService(unitOfWork);
+
+        // ACT
+        var result = await service.GetSales606TextAsync(2026, 11, companyId);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, Sales606TextDto>.Right>();
+        var lines = ((Either<Error, Sales606TextDto>.Right)result).Value.Content.Split("\r\n");
+        var fields = lines[1].Split('|');
+        fields[8].Should().Be("1000.00", "the amount of the goods is without taxes: the document said the amount includes the ITBIS.");
+        fields[9].Should().Be("1000.00", "the total is the goods plus the services.");
+        fields[10].Should().Be("180.00", "the ITBIS is the rate of that base.");
     }
 
     // The signature is the gate: a document that does not read stays out of
