@@ -532,3 +532,14 @@ El dueño: "hay que optimizar los builds" → el proyecto ya está grande y cada
 
 **Lo que el front tiene que hacer después**: llamar las tres rutas y traducir los códigos → el aviso de "rows not published" del 608 y del 606 desaparece.
 
+### L27 — 2026-12-10 — la verificación independiente de la 606: ship, con tres cosas por cerrar
+
+El verificador independiente (riesgo item 3) devolvió **ship**: las 23 casillas en el orden del instructivo, el encabezado, el nombre del archivo y los formatos coinciden; las cuatro exclusiones y sus motivos están bien; la puerta del e-CF (la firma, el rechazo comercial, la base con el ITBIS ya incluido) está bien; una línea por documento; y el alcance está limpio (nada del módulo del e-CF ni de los writers del 607 y el 608).
+
+**Lo que encontró y se está cerrando (unidad RD4h)**:
+1. **La forma de pago de un e-CF recibido sin compra en la ERP** salía **vacía**, y la casilla 23 no admite blanco (solo la 7 lo admite) → por la regla del archivo, una línea inválida lo rechaza entero. **Decisión**: el `TipoPago` del documento firmado es **el mismo hecho en otro vocabulario** (Contado → `01` Efectivo, Crédito → `04` Compra a crédito) y la compra de la ERP sigue mandando cuando existe. No se inventa un valor para los demás.
+2. **El NCF modificado de una nota de crédito o débito recibida** (tipos 33 y 34) no se reportaba (la casilla 5 vacía) → el documento firmado lo trae (`InformacionReferencia/NCFModificado`, que el lector del e-CF ya expone) → se lleva a la fuente de la 606.
+3. **Tres tests de regresión que nada fijaba**: el encabezado con guiones (hoy todos los tests escriben el contribuyente sin guiones → quitarle el `Digits()` pasaría la suite entera), **el orden de las columnas** (la fixture deja las casillas 11-15 y 17-21 todas en `0.00` → intercambiar dos columnas pasaría) y **el nombre de la descarga** (`FileDownloadName`, que no lo menciona ningún test y es lo que la OFV espera).
+
+**Lo que queda como aviso, no como defecto**: la **casilla 15** (ITBIS por adelantar) se escribe en `0.00` y la OFV la calcula como 11 − 14 → hay que confirmar que la recalcula y no la valida; un e-CF recibido sin compra en la ERP reporta el **tipo de compra 9** siempre (el default del modelo, es del contador); y el lector trae **todos** los e-CF recibidos de la empresa en cada reporte (correcto, pero es O(documentos) por archivo).
+
