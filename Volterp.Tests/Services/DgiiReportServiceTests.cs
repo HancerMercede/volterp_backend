@@ -12,8 +12,10 @@ using Volterp.Application.Services;
 using Volterp.Domain.Entities;
 using Volterp.Domain.Enums;
 using Volterp.ElectronicInvoicing;
+using Volterp.ElectronicInvoicing.Xml;
 using Volterp.Infrastructure.Data;
 using Volterp.Infrastructure.Repositories;
+using Volterp.Tests.Integration;
 using Volterp.Tests.TestHelpers;
 using Xunit;
 
@@ -441,7 +443,31 @@ public class DgiiReportServiceTests
         TaxCode taxCode = TaxCode.ItbisTasa1)
         => new(subtotal, supplyKind, taxCode);
 
+    // The electronic invoice the taxpayer received, as the reader brings it:
+    // the facts of the signed document, or the reason it could not be read.
+    private static ReceivedEcf606SourceDto Received(
+        DateOnly? documentDate = null,
+        string documentNumber = "E310000000001",
+        string issuerTaxId = CompanyRnc,
+        string? unreadableReason = null,
+        params Sales606ItemSourceDto[] items)
+        => new(
+            issuerTaxId,
+            documentNumber,
+            documentDate,
+            items.Length > 0
+                ? items
+                : [new Sales606ItemSourceDto(1000m, SupplyKind.Good, TaxCode.ItbisTasa1)],
+            unreadableReason);
+
     private static (Mock<IUnitOfWork> UnitOfWork, Mock<IDgiiReportRepository> Reports) BuildUnitOfWorkWithPurchases(
+        params Sales606SourceDto[] sources)
+        => BuildUnitOfWorkWithPurchasesAndReceived([], sources);
+
+    // The reader brings the purchases of the period and the electronic
+    // invoices the taxpayer received.
+    private static (Mock<IUnitOfWork> UnitOfWork, Mock<IDgiiReportRepository> Reports) BuildUnitOfWorkWithPurchasesAndReceived(
+        IReadOnlyList<ReceivedEcf606SourceDto> received,
         params Sales606SourceDto[] sources)
     {
         var mockUnitOfWork = new Mock<IUnitOfWork>();
@@ -452,6 +478,10 @@ public class DgiiReportServiceTests
             .Setup(r => r.GetSales606SourcesAsync(
                 It.IsAny<Guid>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((IReadOnlyList<Sales606SourceDto>)sources.ToList());
+        mockReports
+            .Setup(r => r.GetReceivedElectronicInvoiceSourcesAsync(
+                It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(received);
 
         return (mockUnitOfWork, mockReports);
     }
@@ -590,6 +620,172 @@ public class DgiiReportServiceTests
     {
         // ARRANGE
         var (mockUnitOfWork, _) = BuildUnitOfWorkWithPurchases(Purchase());
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetSales606RowsAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        var row = Purchases(result)[0];
+        row.ItbisWithheld.Should().BeNull();
+        row.ItbisSubjectToProportionality.Should().BeNull();
+        row.ItbisTakenToCost.Should().BeNull();
+        row.ItbisToAdvance.Should().BeNull();
+        row.ItbisPerceivedInPurchases.Should().BeNull();
+        row.IncomeTaxWithholdingType.Should().BeNull();
+        row.IncomeTaxWithheldAmount.Should().BeNull();
+        row.IsrPerceivedInPurchases.Should().BeNull();
+        row.SelectiveConsumptionTax.Should().BeNull();
+        row.OtherTaxes.Should().BeNull();
+        row.LegalTipAmount.Should().BeNull();
+    }
+
+    // An electronic invoice the taxpayer received is a purchase of the 606:
+    // the instructivo says that the electronic documents acquired from the
+    // authorized issuers are remitted in the format 606.
+    [Fact]
+    public async Task GetSales606RowsAsync_WithAReceivedElectronicInvoice_BringsItsAmountsItsItbisAndItsSupplier()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWorkWithPurchasesAndReceived(
+            [Received(
+                documentDate: new DateOnly(2026, 11, 14),
+                items:
+                [
+                    Line(250m, SupplyKind.Service, TaxCode.ItbisTasa2),
+                    Line(1000m, SupplyKind.Good, TaxCode.ItbisTasa1)
+                ])]);
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetSales606RowsAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        var rows = Purchases(result);
+        rows.Should().HaveCount(1);
+        var row = rows[0];
+        row.DocumentNumber.Should().Be("E310000000001", "the fiscal document number is the e-NCF.");
+        row.DocumentDate.Should().Be(new DateOnly(2026, 11, 14),
+            "the date of the document is the date of issue of the signed document.");
+        row.SupplierIdentification.Should().Be(CompanyRnc, "the supplier is the issuer of the document.");
+        row.IdentificationType.Should().Be("1");
+        row.ServicesAmount.Should().Be(250m,
+            "the amount of the services is the sum of the lines of the signed document that are services.");
+        row.GoodsAmount.Should().Be(1000m,
+            "the amount of the goods is the sum of the lines of the signed document that are goods.");
+        row.TotalAmount.Should().Be(1250m, "the total is the goods plus the services.");
+        row.ItbisInvoiced.Should().Be(220m,
+            "the ITBIS is the rate of every line of the signed document applied to its amount, rounded at the line.");
+    }
+
+    [Fact]
+    public async Task GetSales606RowsAsync_WithAReceivedElectronicInvoiceOfAnotherMonth_LeavesItOut()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWorkWithPurchasesAndReceived(
+            [Received(documentDate: new DateOnly(2026, 12, 1))]);
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetSales606RowsAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        Purchases(result).Should().BeEmpty(
+            "the period of the report is the month of the document, the one the signed document carries.");
+    }
+
+    [Fact]
+    public async Task GetSales606RowsAsync_WithAReceivedElectronicInvoiceThatDoesNotRead_LeavesItOut()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWorkWithPurchasesAndReceived(
+            [Received(
+                documentDate: null,
+                unreadableReason: "The digital signature of the signed document does not verify.")]);
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetSales606RowsAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        Purchases(result).Should().BeEmpty(
+            "the signature is the gate: a document that does not read does not reach the file.");
+    }
+
+    // A purchase of the ERP and an electronic invoice the taxpayer received
+    // that carry the same document number are the same document, and the
+    // Office Virtual refuses a document that is reported twice.
+    [Fact]
+    public async Task GetSales606RowsAsync_WithAPurchaseAndAReceivedElectronicInvoiceOfTheSameDocument_KeepsOneLineWithTheAmountsOfTheSignedDocument()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWorkWithPurchasesAndReceived(
+            [Received(
+                documentDate: new DateOnly(2026, 11, 14),
+                documentNumber: "E310000000001",
+                items: [Line(1000m, SupplyKind.Good, TaxCode.ItbisTasa1)])],
+            Purchase(
+                documentNumber: "E310000000001",
+                purchaseKind: PurchaseKind.Rentals,
+                paymentDate: new DateOnly(2026, 11, 20),
+                paymentMethod: PurchasePaymentMethod.CreditSale,
+                items: [Line(5000m, SupplyKind.Good, TaxCode.ItbisTasa1)]));
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetSales606RowsAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        var rows = Purchases(result);
+        rows.Should().HaveCount(1, "the file carries one line per fiscal document.");
+        var row = rows[0];
+        row.GoodsAmount.Should().Be(1000m,
+            "the amounts come from the signed document: it is the truth about the document.");
+        row.ItbisInvoiced.Should().Be(180m,
+            "the ITBIS comes from the signed document too.");
+        row.DocumentDate.Should().Be(new DateOnly(2026, 11, 14),
+            "the date of the document is the date of issue of the signed document.");
+        row.PurchaseKind.Should().Be("3",
+            "the kind of the purchase comes from the purchase when there is one.");
+        row.PaymentDate.Should().Be(new DateOnly(2026, 11, 20),
+            "the date of the payment comes from the purchase when there is one.");
+        row.PaymentMethod.Should().Be("4",
+            "the form of payment comes from the purchase when there is one.");
+    }
+
+    // The electronic document does not carry the modified document, the date
+    // of the payment nor the form of payment: nothing is invented for them.
+    [Fact]
+    public async Task GetSales606RowsAsync_WithAReceivedElectronicInvoice_LeavesTheColumnsItDoesNotCarryEmpty()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWorkWithPurchasesAndReceived(
+            [Received(documentDate: new DateOnly(2026, 11, 14))]);
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetSales606RowsAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        var row = Purchases(result)[0];
+        row.ModifiedDocumentNumber.Should().BeNull(
+            "the electronic document does not carry a modified document.");
+        row.PaymentDate.Should().BeNull(
+            "the electronic document does not carry the date of the payment.");
+        row.PaymentMethod.Should().BeNull(
+            "the TipoPago of the electronic document has three values and does not map to the seven forms of the 606.");
+        row.PurchaseKind.Should().Be("9",
+            "the electronic document does not carry the nature of the purchase: the default of the model is that it forms part of the cost of sale.");
+    }
+
+    // The withholdings and the other taxes are not in the electronic
+    // document either: they stay empty, and the file puts a zero in them.
+    [Fact]
+    public async Task GetSales606RowsAsync_WithAReceivedElectronicInvoice_LeavesTheColumnsTheDomainDoesNotCarryEmpty()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWorkWithPurchasesAndReceived(
+            [Received(documentDate: new DateOnly(2026, 11, 14))]);
         var service = new DgiiReportService(mockUnitOfWork.Object);
 
         // ACT
@@ -757,6 +953,85 @@ public class DgiiReportServiceTests
         fields[5].Should().Be("20261115", "the date of the document.");
     }
 
+    // The electronic invoice the taxpayer received reaches the file with the
+    // facts of the signed document: the reader is real here, so the file is
+    // what the test sees.
+    [Fact]
+    public async Task GetSales606TextAsync_WithAReceivedElectronicInvoice_KeepsItsLineInTheFile()
+    {
+        // ARRANGE
+        var companyId = Guid7TestValues.CompanyA;
+
+        await using var connection = new SqliteConnection("Filename=:memory:");
+        await connection.OpenAsync();
+
+        var unitOfWork = await BuildUnitOfWorkWithARealReader(
+            connection,
+            companyId,
+            [],
+            [ReceivedEcfTestDocuments.NewInvoice(
+                companyId,
+                ReceivedEcfTestDocuments.Signed(
+                    new DateOnly(2026, 11, 14),
+                    (1000m, EcfItemKind.Goods, TaxCode.ItbisTasa1)))]);
+
+        var service = new DgiiReportService(unitOfWork);
+
+        // ACT
+        var result = await service.GetSales606TextAsync(2026, 11, companyId);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, Sales606TextDto>.Right>();
+        var lines = ((Either<Error, Sales606TextDto>.Right)result).Value.Content.Split("\r\n");
+        lines.Should().HaveCount(2, "the header and the line of the electronic invoice.");
+        lines[0].Should().Be("101234563|202611|1");
+        var fields = lines[1].Split('|');
+        fields[0].Should().Be("130862346", "the identification of the supplier is the issuer of the document.");
+        fields[1].Should().Be("1", "the type of that identification is derived with the validator of the domain.");
+        fields[2].Should().Be("09", "the kind of the purchase is the default of the model.");
+        fields[3].Should().Be("E310000000001", "the fiscal document number is the e-NCF.");
+        fields[4].Should().BeEmpty("the electronic document does not carry a modified document.");
+        fields[5].Should().Be("20261114", "the date of the document is the date of issue of the signed document.");
+        fields[6].Should().BeEmpty("the electronic document does not carry the date of the payment.");
+        fields[8].Should().Be("1000.00", "the amount of the goods comes from the signed document.");
+        fields[9].Should().Be("1000.00", "the total is the goods plus the services.");
+        fields[10].Should().Be("180.00", "the ITBIS comes from the signed document.");
+        fields[11].Should().Be("0.00", "the columns the electronic document does not have go in zero.");
+        fields[21].Should().Be("0.00", "the columns the electronic document does not have go in zero.");
+        fields[22].Should().BeEmpty("the electronic document does not carry the form of payment.");
+    }
+
+    // The signature is the gate: a document that does not read stays out of
+    // the file, the same way a purchase that cannot be filed is left out.
+    [Fact]
+    public async Task GetSales606TextAsync_WithAReceivedElectronicInvoiceWhoseSignatureDoesNotVerify_LeavesItOutOfTheFile()
+    {
+        // ARRANGE
+        var companyId = Guid7TestValues.CompanyA;
+
+        await using var connection = new SqliteConnection("Filename=:memory:");
+        await connection.OpenAsync();
+
+        var unitOfWork = await BuildUnitOfWorkWithARealReader(
+            connection,
+            companyId,
+            [],
+            [ReceivedEcfTestDocuments.NewInvoice(
+                companyId,
+                ReceivedEcfTestDocuments.Tampered(new DateOnly(2026, 11, 14)))]);
+
+        var service = new DgiiReportService(unitOfWork);
+
+        // ACT
+        var result = await service.GetSales606TextAsync(2026, 11, companyId);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, Sales606TextDto>.Right>();
+        var lines = ((Either<Error, Sales606TextDto>.Right)result).Value.Content.Split("\r\n");
+        lines.Should().HaveCount(1, "the header and no line: the document does not read.");
+        lines[0].Should().Be("101234563|202611|0");
+    }
+
     // The rule that leaves a purchase out of the file lives in the reader:
     // a purchase without a fiscal document or without the identification of
     // its supplier would produce a line that the Office Virtual refuses, and
@@ -764,6 +1039,16 @@ public class DgiiReportServiceTests
     // the file is what the test sees.
     private static async Task<IUnitOfWork> BuildUnitOfWorkWithARealReader(
         SqliteConnection connection, Guid companyId, params Purchase[] purchases)
+        => await BuildUnitOfWorkWithARealReader(connection, companyId, purchases, []);
+
+    // The reader is real here, so the file is what the test sees: the
+    // purchases of the period and the electronic invoices the taxpayer
+    // received, with the signed document the way the DGII sends it.
+    private static async Task<IUnitOfWork> BuildUnitOfWorkWithARealReader(
+        SqliteConnection connection,
+        Guid companyId,
+        Purchase[] purchases,
+        ReceivedElectronicInvoice[] received)
     {
         var options = new DbContextOptionsBuilder<VolterpDbContext>().UseSqlite(connection).Options;
         var context = new VolterpDbContext(options);
@@ -782,6 +1067,7 @@ public class DgiiReportServiceTests
         });
 
         context.Purchases.AddRange(purchases);
+        context.ReceivedElectronicInvoices.AddRange(received);
         await context.SaveChangesAsync();
 
         var mockUnitOfWork = new Mock<IUnitOfWork>();

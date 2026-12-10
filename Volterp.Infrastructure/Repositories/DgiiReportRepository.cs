@@ -2,6 +2,9 @@ using Microsoft.EntityFrameworkCore;
 using Volterp.Application.DTOs.DgiiReportDtos;
 using Volterp.Application.Interfaces;
 using Volterp.Domain.Enums;
+using Volterp.ElectronicInvoicing;
+using Volterp.ElectronicInvoicing.Printing;
+using Volterp.ElectronicInvoicing.Xml;
 using Volterp.Infrastructure.Data;
 
 namespace Volterp.Infrastructure.Repositories;
@@ -142,4 +145,60 @@ public class DgiiReportRepository(VolterpDbContext context) : IDgiiReportReposit
             .ThenBy(source => source.DocumentNumber)
             .ToList();
     }
+
+    public async Task<IReadOnlyList<ReceivedEcf606SourceDto>> GetReceivedElectronicInvoiceSourcesAsync(
+        Guid companyId, CancellationToken ct = default)
+    {
+        // The electronic invoices the taxpayer received. The period is not
+        // asked for here: the date of the document is inside the signed
+        // document, and the query cannot see it, so every document of the
+        // company is read and the report keeps the ones of the period.
+        var invoices = await context.ReceivedElectronicInvoices
+            .Where(invoice => invoice.CompanyId == companyId)
+            .OrderBy(invoice => invoice.ENCF)
+            .Select(invoice => new { invoice.IssuerTaxId, invoice.ENCF, invoice.SignedXml })
+            .ToListAsync(ct);
+
+        return invoices
+            .Select(invoice => Read(invoice.IssuerTaxId, invoice.ENCF, invoice.SignedXml))
+            .ToList();
+    }
+
+    // The signed document is the truth about the document: its date, its
+    // lines and its amounts are the ones the DGII received. It is read here
+    // and it fails closed: a document whose signature does not verify does
+    // not read, so it does not reach the file, and the reason it could not
+    // be read travels with it for the screen of the period.
+    private static ReceivedEcf606SourceDto Read(string issuerTaxId, string documentNumber, string signedXml)
+    {
+        try
+        {
+            var document = EcfSignedDocumentReader.Read(signedXml).Document;
+
+            return new ReceivedEcf606SourceDto(
+                issuerTaxId,
+                document.Identity.ENCF,
+                DateOnly.FromDateTime(document.Issuer.IssuedAt),
+                document.Items.Select(Item).ToList(),
+                null);
+        }
+        catch (Exception exception)
+        {
+            return new ReceivedEcf606SourceDto(
+                issuerTaxId,
+                documentNumber,
+                null,
+                [],
+                exception.Message);
+        }
+    }
+
+    // The line of the signed document becomes the line of the report: what
+    // it is (a good or a service), the amount it carries and the rate of
+    // the ITBIS it was made at.
+    private static Sales606ItemSourceDto Item(EcfItem item)
+        => new(
+            item.Amount,
+            item.Kind == EcfItemKind.Services ? SupplyKind.Service : SupplyKind.Good,
+            item.TaxTreatment);
 }

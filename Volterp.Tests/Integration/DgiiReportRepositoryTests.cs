@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using FluentAssertions;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -5,6 +7,8 @@ using Volterp.Application.Abstractions;
 using Volterp.Domain.Entities;
 using Volterp.Domain.Enums;
 using Volterp.ElectronicInvoicing;
+using Volterp.ElectronicInvoicing.Signing;
+using Volterp.ElectronicInvoicing.Xml;
 using Volterp.Infrastructure.Data;
 using Volterp.Infrastructure.Repositories;
 using Xunit;
@@ -382,5 +386,227 @@ public class DgiiReportRepositoryTests
             purchase.AddItem(null, "Producto", 1, 1000m, TaxCode.ItbisTasa1, SupplyKind.Good);
 
         return purchase;
+    }
+
+    // The electronic invoices the taxpayer received are read for the 606: the
+    // signed document is the truth about the document, and a document that
+    // does not read (its signature does not verify) stays out of the file.
+    [Fact]
+    public async Task TheReaderOfTheReceivedElectronicInvoices_ReadsWhatWasSigned()
+    {
+        // ARRANGE
+        await using var connection = new SqliteConnection("Filename=:memory:");
+        await connection.OpenAsync();
+
+        var options = new DbContextOptionsBuilder<VolterpDbContext>().UseSqlite(connection).Options;
+        await using var context = new VolterpDbContext(options);
+        await context.Database.EnsureCreatedAsync();
+
+        var companyId = Guid.CreateVersion7();
+        context.Companies.Add(NewCompany(companyId, "130862346"));
+
+        context.ReceivedElectronicInvoices.Add(ReceivedEcfTestDocuments.NewInvoice(
+            companyId,
+            ReceivedEcfTestDocuments.Signed(
+                new DateOnly(2026, 11, 14),
+                (1000m, EcfItemKind.Goods, TaxCode.ItbisTasa1),
+                (250m, EcfItemKind.Services, TaxCode.ItbisTasa2))));
+
+        await context.SaveChangesAsync();
+
+        // ACT
+        var repository = new DgiiReportRepository(context);
+        var sources = await repository.GetReceivedElectronicInvoiceSourcesAsync(companyId);
+
+        // ASSERT
+        sources.Should().HaveCount(1);
+        var source = sources[0];
+        source.IssuerTaxId.Should().Be("130862346", "the supplier is the issuer of the signed document.");
+        source.DocumentNumber.Should().Be("E310000000001");
+        source.DocumentDate.Should().Be(new DateOnly(2026, 11, 14),
+            "the date of the document is the date of issue of the signed document.");
+        source.UnreadableReason.Should().BeNull();
+        source.Items.Should().ContainSingle(item =>
+            item.SupplyKind == SupplyKind.Good && item.Subtotal == 1000m && item.TaxCode == TaxCode.ItbisTasa1);
+        source.Items.Should().ContainSingle(item =>
+            item.SupplyKind == SupplyKind.Service && item.Subtotal == 250m && item.TaxCode == TaxCode.ItbisTasa2);
+    }
+
+    [Fact]
+    public async Task TheReaderOfTheReceivedElectronicInvoices_LeavesOutTheOneOfAnotherCompany()
+    {
+        // ARRANGE
+        await using var connection = new SqliteConnection("Filename=:memory:");
+        await connection.OpenAsync();
+
+        var options = new DbContextOptionsBuilder<VolterpDbContext>().UseSqlite(connection).Options;
+        await using var context = new VolterpDbContext(options);
+        await context.Database.EnsureCreatedAsync();
+
+        var companyId = Guid.CreateVersion7();
+        var otherCompanyId = Guid.CreateVersion7();
+        context.Companies.Add(NewCompany(companyId, "130862346"));
+        context.Companies.Add(NewCompany(otherCompanyId, "130862347"));
+
+        var signed = ReceivedEcfTestDocuments.Signed(new DateOnly(2026, 11, 14));
+
+        context.ReceivedElectronicInvoices.Add(ReceivedEcfTestDocuments.NewInvoice(companyId, signed, "E310000000001"));
+        context.ReceivedElectronicInvoices.Add(ReceivedEcfTestDocuments.NewInvoice(otherCompanyId, signed, "E310000000002"));
+
+        await context.SaveChangesAsync();
+
+        // ACT
+        var repository = new DgiiReportRepository(context);
+        var sources = await repository.GetReceivedElectronicInvoiceSourcesAsync(companyId);
+
+        // ASSERT
+        sources.Should().HaveCount(1,
+            "the electronic invoice of another company is not a purchase of this taxpayer.");
+        sources[0].DocumentNumber.Should().Be("E310000000001");
+    }
+
+    [Fact]
+    public async Task TheReaderOfTheReceivedElectronicInvoices_KeepsTheReasonOfTheOneThatDoesNotRead()
+    {
+        // ARRANGE
+        await using var connection = new SqliteConnection("Filename=:memory:");
+        await connection.OpenAsync();
+
+        var options = new DbContextOptionsBuilder<VolterpDbContext>().UseSqlite(connection).Options;
+        await using var context = new VolterpDbContext(options);
+        await context.Database.EnsureCreatedAsync();
+
+        var companyId = Guid.CreateVersion7();
+        context.Companies.Add(NewCompany(companyId, "130862346"));
+
+        context.ReceivedElectronicInvoices.Add(ReceivedEcfTestDocuments.NewInvoice(
+            companyId,
+            ReceivedEcfTestDocuments.Tampered(new DateOnly(2026, 11, 14)),
+            "E310000000001"));
+
+        await context.SaveChangesAsync();
+
+        // ACT
+        var repository = new DgiiReportRepository(context);
+        var sources = await repository.GetReceivedElectronicInvoiceSourcesAsync(companyId);
+
+        // ASSERT
+        sources.Should().HaveCount(1);
+        var source = sources[0];
+        source.DocumentDate.Should().BeNull(
+            "a document whose signature does not verify does not read, so it does not reach the file.");
+        source.Items.Should().BeEmpty();
+        source.UnreadableReason.Should().NotBeNullOrWhiteSpace(
+            "the reason travels with the document for the screen of the period.");
+    }
+}
+
+// The electronic invoices the taxpayer receives in the tests: the signed
+// document, the way the DGII sends it, and the same document with a
+// signature that does not verify.
+internal static class ReceivedEcfTestDocuments
+{
+    public const string IssuerTaxId = "130862346";
+
+    public const string Encf = "E310000000001";
+
+    private static readonly X509Certificate2 Certificate = CreateCertificate();
+
+    // The electronic invoice the taxpayer received: the signed document and
+    // the facts the ERP keeps about it.
+    public static ReceivedElectronicInvoice NewInvoice(
+        Guid companyId,
+        string signedXml,
+        string encf = Encf,
+        string issuerTaxId = IssuerTaxId)
+        => new()
+        {
+            Id = Guid.CreateVersion7(),
+            CompanyId = companyId,
+            IssuerTaxId = issuerTaxId,
+            ReceiverTaxId = "130862347",
+            ENCF = encf,
+            DocumentType = EcfDocumentType.FiscalCredit,
+            SignedXml = signedXml,
+            SignedAt = new DateTime(2026, 11, 14, 10, 30, 0, DateTimeKind.Utc),
+            ReceivedAt = new DateTime(2026, 11, 14, 12, 0, 0, DateTimeKind.Utc)
+        };
+
+    // A signed document with the lines it carries.
+    public static string Signed(
+        DateOnly issuedAt,
+        params (decimal Amount, EcfItemKind Kind, TaxCode TaxCode)[] items)
+        => new XmlDsigEcfSigner().Sign(new EcfXmlWriter().Write(Document(issuedAt, items)), Certificate);
+
+    // The same document with one byte changed after it was signed: the
+    // signature does not verify anymore, and the document does not read.
+    public static string Tampered(
+        DateOnly issuedAt,
+        params (decimal Amount, EcfItemKind Kind, TaxCode TaxCode)[] items)
+        => Signed(issuedAt, items).Replace("<NombreItem>Producto</NombreItem>", "<NombreItem>Producto alterado</NombreItem>");
+
+    private static EcfDocument Document(
+        DateOnly issuedAt,
+        (decimal Amount, EcfItemKind Kind, TaxCode TaxCode)[] items)
+    {
+        var lines = (items.Length > 0
+                ? items
+                : [(1000m, EcfItemKind.Goods, TaxCode.ItbisTasa1)])
+            .Select((item, index) => new EcfItem
+            {
+                LineNumber = index + 1,
+                TaxTreatment = item.TaxCode,
+                Name = item.Kind == EcfItemKind.Services ? "Servicio" : "Producto",
+                Kind = item.Kind,
+                Quantity = 1m,
+                UnitPrice = item.Amount,
+                Amount = item.Amount
+            })
+            .ToList();
+
+        var moment = issuedAt.ToDateTime(new TimeOnly(10, 30));
+
+        return new EcfDocument
+        {
+            DocumentType = EcfDocumentType.FiscalCredit,
+            Identity = new EcfIdentity
+            {
+                LineAmountsIncludeItbis = false,
+                ENCF = Encf,
+                SequenceExpiresAt = new DateTime(2028, 12, 31),
+                TypeIncome = EcfTypeIncome.Operations,
+                PaymentType = EcfPaymentType.Cash
+            },
+            Issuer = new EcfIssuer
+            {
+                TaxId = IssuerTaxId,
+                BusinessName = "Proveedor SRL",
+                Address = "Calle Duarte 45, Santo Domingo",
+                IssuedAt = moment
+            },
+            Buyer = new EcfBuyer { TaxId = "130862347", BusinessName = "Comprador SRL" },
+            Totals = EcfTotalsCalculator.Calculate(lines),
+            Items = lines,
+            SignedAt = moment
+        };
+    }
+
+    private static X509Certificate2 CreateCertificate()
+    {
+        using var rsa = RSA.Create(2048);
+        var request = new CertificateRequest(
+            "CN=Volterp Received E-CF Test, C=DO",
+            rsa,
+            HashAlgorithmName.SHA256,
+            RSASignaturePadding.Pkcs1);
+
+        using var certificate = request.CreateSelfSigned(
+            DateTimeOffset.UtcNow.AddDays(-1),
+            DateTimeOffset.UtcNow.AddDays(365));
+
+        return X509CertificateLoader.LoadPkcs12(
+            certificate.Export(X509ContentType.Pfx, "received-ecf-test-password"),
+            "received-ecf-test-password",
+            X509KeyStorageFlags.EphemeralKeySet);
     }
 }

@@ -156,12 +156,7 @@ public class DgiiReportService(IUnitOfWork unitOfWork) : IDgiiReportService
         int year, int month, Guid companyId, CancellationToken ct = default)
     {
         return await ValidPeriod(year, month)
-            .FlatMap(async period => await unitOfWork.DgiiReports.GetSales606SourcesAsync(
-                companyId,
-                new DateOnly(period.Year, period.Month, 1),
-                new DateOnly(period.Year, period.Month, DateTime.DaysInMonth(period.Year, period.Month)),
-                ct), ex => new Error(ex.Message))
-            .Map(sources => (IReadOnlyList<Sales606RowDto>)RowsOf(sources))
+            .FlatMap(async period => await RowsOf(period, companyId, ct), ex => new Error(ex.Message))
             .Run();
     }
 
@@ -183,18 +178,12 @@ public class DgiiReportService(IUnitOfWork unitOfWork) : IDgiiReportService
     }
 
     // The file is named after the taxpayer and the period, it opens with the
-    // header of the format and it carries one line per purchase of the
+    // header of the format and it carries one line per fiscal document of the
     // period.
     private async Task<Either<Error, Sales606TextDto>> BuildSales606TextAsync(
         Filing filing, Guid companyId, CancellationToken ct)
     {
-        var sources = await unitOfWork.DgiiReports.GetSales606SourcesAsync(
-            companyId,
-            new DateOnly(filing.Year, filing.Month, 1),
-            new DateOnly(filing.Year, filing.Month, DateTime.DaysInMonth(filing.Year, filing.Month)),
-            ct);
-
-        var rows = RowsOf(sources);
+        var rows = await RowsOf(new Period(filing.Year, filing.Month), companyId, ct);
 
         return await EitherAsync<Error, IReadOnlyList<Sales606RowDto>>
             .FromRight(rows)
@@ -209,30 +198,134 @@ public class DgiiReportService(IUnitOfWork unitOfWork) : IDgiiReportService
             .Run();
     }
 
-    // The row of a purchase carries the twenty-three fields of the
-    // instructivo in its order. The amounts that describe the operation come
-    // from the lines of the purchase; the withholdings and the other taxes
-    // that the domain does not carry stay empty.
-    private static List<Sales606RowDto> RowsOf(IReadOnlyList<Sales606SourceDto> sources)
-        => sources.Select(ToRow).ToList();
-
-    private static Sales606RowDto ToRow(Sales606SourceDto source)
+    // The rows of the 606 of a period: the purchases of the ERP and the
+    // electronic invoices the taxpayer received, one line per fiscal
+    // document.
+    private async Task<IReadOnlyList<Sales606RowDto>> RowsOf(
+        Period period, Guid companyId, CancellationToken ct)
     {
-        var services = AmountOf(source.Items, SupplyKind.Service);
-        var goods = AmountOf(source.Items, SupplyKind.Good);
+        var from = new DateOnly(period.Year, period.Month, 1);
+        var to = new DateOnly(period.Year, period.Month, DateTime.DaysInMonth(period.Year, period.Month));
+
+        var purchases = await unitOfWork.DgiiReports.GetSales606SourcesAsync(companyId, from, to, ct);
+        var received = await unitOfWork.DgiiReports.GetReceivedElectronicInvoiceSourcesAsync(companyId, ct);
+
+        return BuildRows(purchases, received, from, to);
+    }
+
+    // One line per fiscal document: a purchase of the ERP and an electronic
+    // invoice the taxpayer received that carry the same document number are
+    // the same document, and the Office Virtual refuses a document that is
+    // reported twice.
+    private static List<Sales606RowDto> BuildRows(
+        IReadOnlyList<Sales606SourceDto> purchases,
+        IReadOnlyList<ReceivedEcf606SourceDto> received,
+        DateOnly from,
+        DateOnly to)
+    {
+        var documents = new Dictionary<string, Document606>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var purchase in purchases)
+        {
+            var document = DocumentOf(documents, purchase.DocumentNumber);
+
+            document.Purchase = purchase;
+        }
+
+        foreach (var source in received)
+        {
+            // The document that does not read stays out of the file: its
+            // signature is the gate, the same way a purchase that cannot be
+            // filed is left out.
+            if (!source.DocumentDate.HasValue)
+                continue;
+
+            var document = DocumentOf(documents, source.DocumentNumber);
+
+            document.Received = source;
+        }
+
+        var rows = new List<Sales606RowDto>();
+
+        foreach (var document in documents.Values)
+        {
+            var row = ToRow(document, from, to);
+
+            if (row is not null)
+                rows.Add(row);
+        }
+
+        return rows
+            .OrderBy(row => row.DocumentDate)
+            .ThenBy(row => row.DocumentNumber, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    // The two records of one fiscal document: the purchase of the ERP and
+    // the electronic invoice the taxpayer received. They are the same
+    // document when they carry the same document number.
+    private sealed class Document606
+    {
+        public Sales606SourceDto? Purchase { get; set; }
+
+        public ReceivedEcf606SourceDto? Received { get; set; }
+    }
+
+    // The document of a document number, the one that is created when it is
+    // seen for the first time.
+    private static Document606 DocumentOf(Dictionary<string, Document606> documents, string? documentNumber)
+    {
+        var key = documentNumber?.Trim() ?? string.Empty;
+
+        if (!documents.TryGetValue(key, out var document))
+        {
+            document = new Document606();
+            documents[key] = document;
+        }
+
+        return document;
+    }
+
+    // The row of one fiscal document. The amounts and the ITBIS come from the
+    // signed document when there is one (it is the truth about the
+    // document) and the facts of the purchase (the kind of the purchase, the
+    // form of payment and the date of the payment) come from the purchase
+    // when there is one.
+    private static Sales606RowDto? ToRow(Document606 document, DateOnly from, DateOnly to)
+    {
+        var received = document.Received;
+        var purchase = document.Purchase;
+
+        // The date of the document decides the period of the document: the
+        // date of the signed document when there is one, the date of the
+        // purchase otherwise.
+        var documentDate = received?.DocumentDate ?? purchase?.DocumentDate;
+
+        if (documentDate is null || documentDate < from || documentDate > to)
+            return null;
+
+        var items = received?.Items ?? purchase?.Items ?? [];
+
+        var services = AmountOf(items, SupplyKind.Service);
+        var goods = AmountOf(items, SupplyKind.Good);
+        var supplierIdentification = received?.IssuerTaxId ?? purchase?.SupplierIdentification;
 
         return new Sales606RowDto(
-            SupplierIdentification: source.SupplierIdentification,
-            IdentificationType: SupplierIdentificationType(source.SupplierIdentification),
-            PurchaseKind: ((int)source.PurchaseKind).ToString(CultureInfo.InvariantCulture),
-            DocumentNumber: source.DocumentNumber,
-            ModifiedDocumentNumber: source.ModifiedDocumentNumber,
-            DocumentDate: source.DocumentDate,
-            PaymentDate: source.PaymentDate,
+            SupplierIdentification: supplierIdentification,
+            IdentificationType: SupplierIdentificationType(supplierIdentification),
+            // The electronic document does not carry the nature of the
+            // purchase: the default of the model is that it forms part of
+            // the cost of sale.
+            PurchaseKind: ((int)(purchase?.PurchaseKind
+                ?? PurchaseKind.PurchasesAndExpensesThatFormPartOfCostOfSale)).ToString(CultureInfo.InvariantCulture),
+            DocumentNumber: received?.DocumentNumber ?? purchase?.DocumentNumber,
+            ModifiedDocumentNumber: purchase?.ModifiedDocumentNumber,
+            DocumentDate: documentDate.Value,
+            PaymentDate: purchase?.PaymentDate,
             ServicesAmount: services,
             GoodsAmount: goods,
             TotalAmount: services + goods,
-            ItbisInvoiced: ItbisOf(source.Items),
+            ItbisInvoiced: ItbisOf(items),
             ItbisWithheld: null,
             ItbisSubjectToProportionality: null,
             ItbisTakenToCost: null,
@@ -244,7 +337,12 @@ public class DgiiReportService(IUnitOfWork unitOfWork) : IDgiiReportService
             SelectiveConsumptionTax: null,
             OtherTaxes: null,
             LegalTipAmount: null,
-            PaymentMethod: ((int)source.PaymentMethod).ToString(CultureInfo.InvariantCulture));
+            // The electronic document does not carry the form of payment: its
+            // "TipoPago" has three values and does not map to the seven
+            // forms of the 606, so nothing is invented.
+            PaymentMethod: purchase is null
+                ? null
+                : ((int)purchase.PaymentMethod).ToString(CultureInfo.InvariantCulture));
     }
 
     // The amount of the lines of a kind: the format splits the amount of the
