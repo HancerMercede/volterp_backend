@@ -380,7 +380,7 @@ public class ContingencyReplacementTests
                 CreatedAt = DateTime.UtcNow
             };
 
-            sale.AddItem(Guid.CreateVersion7(), "Café molido", 2, 100m, TaxCode.ItbisTasa1);
+            sale.AddItem(Guid.CreateVersion7(), "Café molido", 2, 150_000m, TaxCode.ItbisTasa1);
 
             return sale;
         }

@@ -242,9 +242,9 @@ public class T46IndependentVerifierTests
             Code = $"V-{encf}",
             Status = SaleStatus.Completed,
             DocumentType = EcfDocumentType.Consumer,
-            Subtotal = 200m,
-            Itbis = 36m,
-            Total = 236m,
+            Subtotal = 300_000m,
+            Itbis = 54_000m,
+            Total = 354_000m,
             CreatedAt = DateTime.UtcNow
         });
         db.ElectronicInvoices.Add(new ElectronicInvoice
@@ -255,6 +255,10 @@ public class T46IndependentVerifierTests
             ENCF = encf,
             DocumentType = EcfDocumentType.Consumer,
             IssuerTaxId = IssuerRnc,
+            // The document travels whole: from RD$250,000 on the invoice
+            // itself is the one that goes to the host of the taxpayer, which
+            // is the host this test's DGII answers.
+            Total = 354_000m,
             SignedXml = "<ECF />",
             SignedAt = DateTime.UtcNow,
             TrackId = trackId,

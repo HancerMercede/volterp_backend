@@ -295,7 +295,7 @@ public class T47VerifierProbeTests
                 CreatedAt = new DateTime(2026, 11, 4)
             };
 
-            sale.AddItem(Guid.CreateVersion7(), "Cafe molido", 2, 100m, TaxCode.ItbisTasa1);
+            sale.AddItem(Guid.CreateVersion7(), "Cafe molido", 2, 150_000m, TaxCode.ItbisTasa1);
             Context.Sales.Add(sale);
 
             Context.ElectronicInvoiceSequences.Add(new ElectronicInvoiceSequence

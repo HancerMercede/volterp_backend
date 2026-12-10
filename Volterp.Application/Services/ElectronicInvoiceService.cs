@@ -11,6 +11,7 @@ using Volterp.Domain.Policies;
 using Volterp.ElectronicInvoicing;
 using Volterp.ElectronicInvoicing.Abstractions;
 using Volterp.ElectronicInvoicing.Dgii;
+using Volterp.ElectronicInvoicing.Printing;
 using Volterp.ElectronicInvoicing.Qr;
 using Volterp.ElectronicInvoicing.Signing;
 using Volterp.ElectronicInvoicing.Xml;
@@ -27,7 +28,8 @@ public class ElectronicInvoiceService(
     VerdictCheckBackoff? backoff = null,
     DgiiOptions? dgiiOptions = null,
     EmissionRetryBackoff? retryBackoff = null,
-    TimeProvider? timeProvider = null) : IElectronicInvoiceService
+    TimeProvider? timeProvider = null,
+    RfceXmlWriter? rfceWriter = null) : IElectronicInvoiceService
 {
     private const int EmissionBatchSize = 50;
     private static readonly TimeSpan LeaseDuration = TimeSpan.FromMinutes(5);
@@ -62,6 +64,13 @@ public class ElectronicInvoiceService(
     // The environment the ERP talks to the DGII in: the verification URL of
     // a document points at the same one.
     private readonly DgiiOptions _dgiiOptions = dgiiOptions ?? new DgiiOptions();
+
+    // The summary of a consumption invoice travels to the consumption host of
+    // the DGII, which is a service of its own: the client that knows how to
+    // talk to it is the one that says so.
+    private readonly IDgiiRfceClient? _rfceClient = dgiiClient as IDgiiRfceClient;
+
+    private readonly RfceXmlWriter _rfceWriter = rfceWriter ?? new RfceXmlWriter();
 
     public async Task<Either<Error, ElectronicInvoiceDto>> IssueAsync(Guid saleId, Guid companyId, CancellationToken ct = default)
     {
@@ -596,6 +605,15 @@ public class ElectronicInvoiceService(
         var certificate = await certificateProvider.GetSigningCertificateAsync(invoice.IssuerTaxId, ct);
         var token = await AuthenticateAsync(invoice.IssuerTaxId, certificate, ct);
 
+        // The summary of a consumption invoice below RD$250,000 does not
+        // travel to the host of the taxpayer: it goes to the consumption
+        // host, and its verdict is asked there.
+        if (TravelsAsSummary(invoice))
+        {
+            await SendTheSummaryAsync(invoice, certificate, token.Token, now, ct);
+            return;
+        }
+
         // After the first attempt the answer may have been lost. The DGII is
         // asked by e-NCF before the document is sent again.
         if (invoice.AttemptCount > 1)
@@ -633,6 +651,76 @@ public class ElectronicInvoiceService(
 
         invoice.MarkSent(receipt.TrackId, now);
     }
+
+    // The summary travels to the consumption host of the DGII, signed with
+    // the certificate of the issuer, and the answer of that host is the
+    // verdict: there is no track id after a summary.
+    private async Task SendTheSummaryAsync(
+        ElectronicInvoice invoice,
+        X509Certificate2 certificate,
+        string token,
+        DateTime now,
+        CancellationToken ct)
+    {
+        var client = TheRfceClient();
+        var summary = TheSignedSummary(invoice, certificate);
+
+        // After the first attempt the answer may have been lost. The DGII is
+        // asked whether it has the summary before it is sent again: a second
+        // send of the same e-NCF would burn the number twice.
+        if (invoice.AttemptCount > 1)
+        {
+            var known = await client.GetRfceStatusAsync(
+                invoice.IssuerTaxId,
+                invoice.ENCF,
+                TheSecurityCodeOf(invoice),
+                token,
+                ct);
+
+            if (known.Verdict is not DgiiVerdict.NotFound)
+            {
+                invoice.RecordDgiiResponse(known.RawBody, known.SequenceConsumed);
+                invoice.MarkSent(null, known.ReceivedAt?.UtcDateTime ?? now);
+                ApplyVerdict(invoice, known);
+                return;
+            }
+        }
+
+        var answer = await client.SendRfceAsync(summary, token, ct);
+
+        invoice.RecordDgiiResponse(answer.RawBody, answer.SequenceConsumed);
+        invoice.MarkSent(null, now);
+
+        // The reception of a summary answers with its verdict: the DGII
+        // validates it as it receives it.
+        ApplyVerdict(invoice, answer);
+    }
+
+    // The summary is the projection of the invoice it summarizes: it is built
+    // from what was signed, so the two documents cannot say different
+    // amounts.
+    private string TheSignedSummary(ElectronicInvoice invoice, X509Certificate2 certificate)
+    {
+        var signed = EcfSignedDocumentReader.Read(invoice.SignedXml);
+        var document = RfceDocumentMapper.Map(signed.Document, TheSecurityCodeOf(invoice));
+
+        return signer.Sign(_rfceWriter.Write(document), certificate);
+    }
+
+    // The security code of the invoice the summary stands for: the first six
+    // characters of the signature of that invoice.
+    private static string TheSecurityCodeOf(ElectronicInvoice invoice)
+    {
+        if (string.IsNullOrWhiteSpace(invoice.SecurityCode))
+            throw new InvalidOperationException("The document has no security code to summarize.");
+
+        return invoice.SecurityCode;
+    }
+
+    private IDgiiRfceClient TheRfceClient()
+        => _rfceClient
+           ?? throw new InvalidOperationException(
+               "The transport in use cannot talk to the consumption host of the DGII.");
 
     // The conversation of the token is a credential: its body can carry the
     // token of the DGII, so a failure of it travels without its body and the
@@ -755,6 +843,41 @@ public class ElectronicInvoiceService(
     {
         var certificate = await certificateProvider.GetSigningCertificateAsync(issuerTaxId, ct);
         var token = await AuthenticateAsync(issuerTaxId, certificate, ct);
+
+        // A summary has no track id: the DGII knows it by the issuer, the
+        // e-NCF and the security code of the invoice it summarizes.
+        if (TravelsAsSummary(invoice))
+        {
+            var summary = await TheRfceClient().GetRfceStatusAsync(
+                invoice.IssuerTaxId,
+                invoice.ENCF,
+                TheSecurityCodeOf(invoice),
+                token.Token,
+                ct);
+
+            invoice.RecordDgiiResponse(
+                summary.RawBody,
+                summary.SequenceConsumed,
+                summary.ReceivedAt?.UtcDateTime);
+
+            // A summary the DGII does not know yet is not a verdict: it may
+            // not have been reported yet, so the document waits and the
+            // question is asked again later.
+            if (summary.Verdict is DgiiVerdict.NotFound)
+            {
+                if (invoice.Status is EcfStatus.Sent or EcfStatus.InProcess)
+                {
+                    invoice.MarkInProcess();
+                    ScheduleTheNextCheck(invoice);
+                }
+
+                return true;
+            }
+
+            ApplyVerdict(invoice, summary);
+
+            return true;
+        }
 
         // Without a track id the answer of the send was lost. The DGII is asked
         // whether it has the document instead of sending it again.
@@ -1087,6 +1210,12 @@ public class ElectronicInvoiceService(
         return new EcfReplacement(paper.Number, paper.IssuedAt);
     }
 
+    // The consumption invoice below RD$250,000 travels to the DGII as a
+    // summary and the rest travels as the invoice itself. The document knows
+    // the path it took by what it is and what it is worth.
+    private static bool TravelsAsSummary(ElectronicInvoice invoice)
+        => RfceDocument.TravelsAsSummary(invoice.DocumentType, invoice.Total);
+
     // A consumption invoice below RD$250,000 travels to the DGII as a summary
     // and its printed representation carries the timbre of that summary. The
     // rest of the documents carry the timbre of the host of the taxpayer,
@@ -1096,7 +1225,7 @@ public class ElectronicInvoiceService(
         var issuerTaxId = document.Issuer.TaxId;
         var total = document.Totals.Total;
 
-        if (document.DocumentType == EcfDocumentType.Consumer && total < RfceDocument.MaximumAmount)
+        if (RfceDocument.TravelsAsSummary(document.DocumentType, total))
             return EcfVerificationUrl.ForRfceTimbre(
                 _dgiiOptions.Environment, issuerTaxId, encf, total, securityCode);
 

@@ -266,6 +266,7 @@ public class ElectronicInvoiceQueueTests
         ENCF = "E320000000001",
         DocumentType = EcfDocumentType.Consumer,
         IssuerTaxId = IssuerRnc,
+        Total = 354_000m,
         SignedXml = "<ECF />",
         Status = EcfStatus.Signed,
         AttemptCount = attemptCount,

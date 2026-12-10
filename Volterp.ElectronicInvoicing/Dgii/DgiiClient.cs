@@ -6,11 +6,44 @@ using System.Xml.Linq;
 
 namespace Volterp.ElectronicInvoicing.Dgii;
 
+// The transport of the summary of a consumption invoice below RD$250,000.
+//
+// It is a service of the consumption host of the DGII and not of the host of
+// the taxpayer, so it has a contract of its own: the summary is received
+// there and its verdict is asked there.
+public interface IDgiiRfceClient
+{
+    /// <summary>
+    /// Sends the signed summary of a consumption invoice to the consumption
+    /// host of the DGII. The answer is the verdict: the host validates the
+    /// summary as it receives it.
+    /// </summary>
+    Task<DgiiStatus> SendRfceAsync(string signedSummaryXml, string token, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Asks the consumption host for the verdict of a summary. A summary has
+    /// no track id: the DGII knows it by the issuer, the e-NCF and the
+    /// security code of the invoice it summarizes.
+    /// </summary>
+    Task<DgiiStatus> GetRfceStatusAsync(
+        string issuerTaxId,
+        string encf,
+        string securityCode,
+        string token,
+        CancellationToken cancellationToken = default);
+}
+
 // Every DGII service lives under its own path segment of the same host, and the
 // environment is the segment right after it: testecf, certecf or ecf.
-public sealed class DgiiClient(HttpClient httpClient, DgiiOptions options) : IDgiiClient
+public sealed class DgiiClient(HttpClient httpClient, DgiiOptions options) : IDgiiClient, IDgiiRfceClient
 {
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+
+    // p. 17: POST {host}/{ambiente}/recepcionfc/api/recepcion/ecf
+    private const string ReceiveRfce = "recepcionfc/api/recepcion/ecf";
+
+    // p. 20: GET {host}/{ambiente}/consultarfce/api/Consultas/Consulta
+    private const string ConsultRfce = "consultarfce/api/Consultas/Consulta";
 
     private readonly HttpClient _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
     private readonly DgiiOptions _options = options ?? throw new ArgumentNullException(nameof(options));
@@ -106,20 +139,7 @@ public sealed class DgiiClient(HttpClient httpClient, DgiiOptions options) : IDg
 
         var parsed = Deserialize<DgiiStatusResponse>(body, "status");
 
-        var messages = parsed.Mensajes?
-            .Select(m => new DgiiMessage(m.Value, m.Code))
-            .ToList() ?? [];
-
-        return new DgiiStatus(
-            parsed.TrackId,
-            (DgiiVerdict)parsed.Codigo,
-            parsed.Estado,
-            parsed.Rnc,
-            parsed.Encf,
-            parsed.SecuenciaUtilizada,
-            ParseDate(parsed.FechaRecepcion),
-            messages)
-        { RawBody = body };
+        return StatusOf(parsed, body);
     }
 
     public async Task<DgiiTrackLookup> GetTrackIdAsync(string issuerTaxId, string encf, string token, CancellationToken cancellationToken = default)
@@ -179,10 +199,117 @@ public sealed class DgiiClient(HttpClient httpClient, DgiiOptions options) : IDg
         { RawBody = body };
     }
 
+    public async Task<DgiiStatus> SendRfceAsync(string signedSummaryXml, string token, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(signedSummaryXml);
+        ArgumentException.ThrowIfNullOrWhiteSpace(token);
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, ConsumptionUrl(ReceiveRfce));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        request.Headers.Add("Authorization", $"bearer {token}");
+        request.Content = BuildXmlForm(signedSummaryXml, EcfFileName(signedSummaryXml));
+
+        using var response = await _httpClient.SendAsync(request, cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+
+        if (!response.IsSuccessStatusCode)
+            throw new DgiiException(
+                $"The DGII rejected the summary of the consumption invoice ({response.StatusCode}).",
+                body,
+                statusCode: response.StatusCode);
+
+        // The reception of a summary answers with the verdict: the host
+        // validates it as it receives it, and there is no track id after it.
+        var parsed = Deserialize<DgiiStatusResponse>(body, "summary of the consumption invoice");
+
+        return StatusOf(parsed, body);
+    }
+
+    public async Task<DgiiStatus> GetRfceStatusAsync(
+        string issuerTaxId,
+        string encf,
+        string securityCode,
+        string token,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(issuerTaxId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(encf);
+        ArgumentException.ThrowIfNullOrWhiteSpace(securityCode);
+        ArgumentException.ThrowIfNullOrWhiteSpace(token);
+
+        var url = ConsumptionUrl(ConsultRfce)
+                  + "?RNC_Emisor=" + Uri.EscapeDataString(issuerTaxId)
+                  + "&ENCF=" + Uri.EscapeDataString(encf)
+                  + "&Cod_Seguridad_eCF=" + Uri.EscapeDataString(securityCode);
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        request.Headers.Add("Authorization", $"bearer {token}");
+
+        using var response = await _httpClient.SendAsync(request, cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+
+        if (!response.IsSuccessStatusCode)
+            throw new DgiiException(
+                $"The DGII failed to answer the state of the summary {encf} ({response.StatusCode}).",
+                body,
+                statusCode: response.StatusCode);
+
+        var parsed = Deserialize<DgiiStatusResponse>(body, "summary of the consumption invoice");
+
+        return StatusOf(parsed, body);
+    }
+
     private string BuildUrl(string relativePath)
     {
         var baseUrl = _options.BaseUrl.TrimEnd('/');
         return $"{baseUrl}/{_options.Environment.ToPathSegment()}/{relativePath}";
+    }
+
+    // The consumption services live in a host of their own, with the same
+    // environment segment ("Descripción Técnica Servicios DGII", p. 16-17).
+    private string ConsumptionUrl(string relativePath)
+    {
+        var baseUrl = _options.ConsumptionBaseUrl.TrimEnd('/');
+        return $"{baseUrl}/{_options.Environment.ToPathSegment()}/{relativePath}";
+    }
+
+    private static DgiiStatus StatusOf(DgiiStatusResponse parsed, string body)
+    {
+        var messages = parsed.Mensajes?
+            .Select(m => new DgiiMessage(m.Value, m.Code))
+            .ToList() ?? [];
+
+        return new DgiiStatus(
+            parsed.TrackId,
+            VerdictOf(parsed.Codigo, parsed.Estado),
+            parsed.Estado,
+            parsed.Rnc,
+            parsed.Encf,
+            parsed.SecuenciaUtilizada,
+            ParseDate(parsed.FechaRecepcion),
+            messages)
+        { RawBody = body };
+    }
+
+    // The codes the DGII publishes for the verdict ("Descripción Técnica
+    // Servicios DGII", p. 25 for the e-CF and p. 21 for the summary). The
+    // conditional acceptance of a summary is the exception: the note of p. 21
+    // names the state but publishes no code for it, so the state itself
+    // decides when the code does not name it.
+    private static DgiiVerdict VerdictOf(int code, string? estado)
+    {
+        if (estado is not null && estado.Contains("condicional", StringComparison.OrdinalIgnoreCase))
+            return DgiiVerdict.AcceptedConditionally;
+
+        return code switch
+        {
+            1 => DgiiVerdict.Accepted,
+            2 => DgiiVerdict.Rejected,
+            3 => DgiiVerdict.InProcess,
+            4 => DgiiVerdict.AcceptedConditionally,
+            _ => DgiiVerdict.NotFound
+        };
     }
 
     // The DGII takes the XML as a multipart file named xml, typed as text/xml.

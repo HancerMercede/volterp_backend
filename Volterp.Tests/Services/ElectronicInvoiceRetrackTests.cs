@@ -197,6 +197,7 @@ public class ElectronicInvoiceRetrackTests
         ENCF = "E320000000001",
         DocumentType = EcfDocumentType.Consumer,
         IssuerTaxId = IssuerRnc,
+        Total = 354_000m,
         TrackId = trackId,
         Status = EcfStatus.InProcess,
         NextCheckAt = DateTime.UtcNow.AddMinutes(-1),

@@ -52,9 +52,9 @@ public class ElectronicInvoiceEmissionTests
         invoice.SignedXml.Should().Contain("Signature");
         invoice.SignedAt.Should().NotBeNull();
         invoice.SentAt.Should().BeNull();
-        invoice.Subtotal.Should().Be(200m);
-        invoice.Itbis.Should().Be(36m);
-        invoice.Total.Should().Be(236m);
+        invoice.Subtotal.Should().Be(300_000m);
+        invoice.Itbis.Should().Be(54_000m);
+        invoice.Total.Should().Be(354_000m);
 
         // The queue is the one that sends the document to the DGII.
         fixture.Dgii.SendRequests.Should().Be(0);
@@ -460,7 +460,7 @@ public class ElectronicInvoiceEmissionTests
                 CreatedAt = new DateTime(2026, 11, 4)
             };
 
-            sale.AddItem(Guid.CreateVersion7(), "Café molido", 2, 100m, TaxCode.ItbisTasa1);
+            sale.AddItem(Guid.CreateVersion7(), "Café molido", 2, 150_000m, TaxCode.ItbisTasa1);
 
             return sale;
         }

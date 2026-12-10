@@ -603,7 +603,10 @@ public class ElectronicInvoiceServiceTests
     [Fact]
     public async Task IssueAsync_WithAConsumptionInvoiceBelowTheLimit_RecordsTheVerificationUrl()
     {
-        Given(Sale(), Company());
+        // The sale of this test is below RD$250,000 on purpose: from that
+        // amount on the invoice itself is the one that travels to the DGII,
+        // and there is no summary to point at.
+        Given(SaleBelowTheLimit(), Company());
 
         var result = await Service().IssueAsync(SaleId, CompanyId);
 
@@ -628,19 +631,18 @@ public class ElectronicInvoiceServiceTests
     {
         // Above RD$250,000 the invoice itself is the one that travels to the
         // DGII: there is no summary, so the QR points at the timbre of the
-        // host of the taxpayer.
-        var sale = Sale();
-        sale.AddItem(Guid.CreateVersion7(), "Café molido", 2, 200000m, TaxCode.ItbisTasa1);
-        Given(sale, Company());
+        // host of the taxpayer. The sale of this test is above the limit:
+        // two units of RD$150,000 with ITBIS are RD$354,000.
+        Given(Sale(), Company());
 
         var result = await Service().IssueAsync(SaleId, CompanyId);
 
         result.Should().BeOfType<Either<Error, ElectronicInvoiceDto>.Right>();
-        _persisted!.Total.Should().Be(472236.00m);
+        _persisted!.Total.Should().Be(354000.00m);
         _persisted.QrUrl.Should().Contain("https://ecf.dgii.gov.do/testecf/consultatimbre");
         _persisted.QrUrl.Should().Contain($"rncemisor={IssuerRnc}");
         _persisted.QrUrl.Should().Contain("encf=E320000000001");
-        _persisted.QrUrl.Should().Contain("montototal=472236.00");
+        _persisted.QrUrl.Should().Contain("montototal=354000.00");
         _persisted.QrUrl.Should().Contain("codigoseguridad=BoXjC8");
     }
 
@@ -731,6 +733,7 @@ public class ElectronicInvoiceServiceTests
                 ENCF = encf,
                 DocumentType = EcfDocumentType.Consumer,
                 IssuerTaxId = IssuerRnc,
+                Total = 354_000m,
                 Status = status
             });
     }
@@ -746,6 +749,10 @@ public class ElectronicInvoiceServiceTests
                 ENCF = encf,
                 DocumentType = EcfDocumentType.Consumer,
                 IssuerTaxId = IssuerRnc,
+                // The document travels whole: from RD$250,000 on the invoice
+                // itself is the one that goes to the host of the taxpayer,
+                // which is the host this test's DGII answers.
+                Total = 354_000m,
                 Status = status
             });
     }
@@ -793,6 +800,17 @@ public class ElectronicInvoiceServiceTests
             CreatedAt = new DateTime(2026, 11, 4)
         };
 
+        sale.AddItem(Guid.CreateVersion7(), "Café molido", 2, 150_000m, TaxCode.ItbisTasa1);
+
+        return sale;
+    }
+
+    // A sale that travels as a summary: two units of RD$100 with ITBIS are
+    // RD$236, below the RD$250,000 of the norm.
+    private static Sale SaleBelowTheLimit()
+    {
+        var sale = Sale();
+        sale.Items.Clear();
         sale.AddItem(Guid.CreateVersion7(), "Café molido", 2, 100m, TaxCode.ItbisTasa1);
 
         return sale;

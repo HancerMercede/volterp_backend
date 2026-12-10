@@ -9,6 +9,13 @@ public sealed record RfceDocument
     // DGII and there is no summary.
     public const decimal MaximumAmount = 250000m;
 
+    // The rule of the path: a consumption invoice below RD$250,000 travels to
+    // the DGII as a summary and the rest travels as the invoice itself
+    // ("Descripción Técnica Servicios DGII", p. 16: the ones of a greater or
+    // equal amount "deben ser remitidas en su totalidad").
+    public static bool TravelsAsSummary(EcfDocumentType documentType, decimal total)
+        => documentType == EcfDocumentType.Consumer && total < MaximumAmount;
+
     public required RfceIdentity Identity { get; init; }
 
     public required RfceIssuer Issuer { get; init; }
