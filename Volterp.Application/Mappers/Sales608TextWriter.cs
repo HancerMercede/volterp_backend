@@ -3,8 +3,8 @@ using Volterp.Application.DTOs.DgiiReportDtos;
 
 namespace Volterp.Application.Mappers;
 
-// The file of the format 608: one line per annulled document, the three
-// fields of the instructivo separated by pipes.
+// The file of the format 608: the header of the format, then one line per
+// annulled document, the three fields of the instructivo separated by pipes.
 //
 // The layout of the file is a contract with the Office Virtual, so it lives
 // here, in one place, and it carries the edition of the instructivo it
@@ -23,8 +23,32 @@ public static class Sales608TextWriter
     public static string FileName(string taxpayerIdentification, int year, int month)
         => $"DGII_F_608_{Digits(taxpayerIdentification)}_{year:0000}{month:00}.TXT";
 
-    public static string Write(IEnumerable<Sales608RowDto> rows)
-        => string.Join(LineSeparator, rows.Select(LineOf));
+    // The file opens with the header of the format: the identification of
+    // the taxpayer, the period it reports and the count of records it
+    // carries. The header travels with the taxpayer and the period because
+    // they are facts of the filing, not of the rows.
+    public static string Write(IEnumerable<Sales608RowDto> rows, string taxpayerIdentification, int year, int month)
+    {
+        var lines = rows.Select(LineOf).ToList();
+
+        return string.Join(LineSeparator,
+            new[] { Header(taxpayerIdentification, year, month, lines.Count) }.Concat(lines));
+    }
+
+    // The header of the format: the same delimiter of the detail lines, the
+    // taxpayer with its digits only and the period as the instructivo asks
+    // it (AAAAMM).
+    private static string Header(string taxpayerIdentification, int year, int month, int recordCount)
+        => string.Join(Delimiter,
+    [
+        Digits(taxpayerIdentification),
+        Period(year, month),
+        recordCount.ToString(CultureInfo.InvariantCulture)
+    ]);
+
+    private static string Period(int year, int month)
+        => year.ToString("0000", CultureInfo.InvariantCulture)
+            + month.ToString("00", CultureInfo.InvariantCulture);
 
     private static string LineOf(Sales608RowDto row) => string.Join(Delimiter,
     [

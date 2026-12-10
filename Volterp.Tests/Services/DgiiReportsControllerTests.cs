@@ -1,14 +1,33 @@
 using System.Reflection;
+using EitherWay;
 using FluentAssertions;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
+using Moq;
 using Volterp.Api.Controllers;
+using Volterp.Application.Abstractions;
+using Volterp.Application.DTOs.DgiiReportDtos;
+using Volterp.Application.Exceptions.AppErrors;
+using Volterp.Application.Interfaces;
+using Volterp.Tests.TestHelpers;
 using Xunit;
 
 namespace Volterp.Tests.Services;
 
 public class DgiiReportsControllerTests
 {
+    // The byte order mark the Office Virtual rejects at the start of a file.
+    private static readonly byte[] ByteOrderMark = [0xEF, 0xBB, 0xBF];
+
+    private sealed class FixedTenantContext(Guid? companyId) : ITenantContext
+    {
+        public Guid? CompanyId => companyId;
+
+        public bool IsUnrestricted => false;
+    }
+
     private static MethodInfo[] Actions() => typeof(DgiiReportsController)
         .GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
 
@@ -88,5 +107,38 @@ public class DgiiReportsControllerTests
             .ToArray();
 
         writeActions.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task DgiiReportsController_ReturnsTheFileOfTheMonthWithoutTheByteOrderMark()
+    {
+        // ARRANGE
+        var mockReports = new Mock<IDgiiReportService>();
+        mockReports
+            .Setup(r => r.GetSales607TextAsync(2026, 11, Guid7TestValues.CompanyA, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Either<Error, Sales607TextDto>.ToRight(
+                new Sales607TextDto("DGII_F_607_101234563_202611.TXT", "101234563|202611|1\r\n101234563|1|B0100000001")));
+
+        var mockServiceManager = new Mock<IServiceManager>();
+        mockServiceManager.Setup(m => m.DgiiReports).Returns(mockReports.Object);
+
+        var httpContext = new DefaultHttpContext();
+        var services = new ServiceCollection();
+        services.AddSingleton<ITenantContext>(new FixedTenantContext(Guid7TestValues.CompanyA));
+        httpContext.RequestServices = services.BuildServiceProvider();
+
+        var controller = new DgiiReportsController(mockServiceManager.Object)
+        {
+            ControllerContext = new ControllerContext { HttpContext = httpContext }
+        };
+
+        // ACT
+        var action = await controller.GetSales607Text(2026, 11, CancellationToken.None);
+
+        // ASSERT
+        var file = action.Should().BeOfType<FileContentResult>().Subject;
+        file.FileContents.Should().NotBeEmpty("the controller returns the file of the month.");
+        file.FileContents.Take(ByteOrderMark.Length).Should().NotEqual(ByteOrderMark,
+            "the Office Virtual rejects a file that starts with the byte order mark.");
     }
 }

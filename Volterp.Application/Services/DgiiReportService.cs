@@ -80,8 +80,9 @@ public class DgiiReportService(IUnitOfWork unitOfWork) : IDgiiReportService
             .Run();
     }
 
-    // The file is named after the taxpayer and the period, and it carries one
-    // line per fiscal document of the detail.
+    // The file is named after the taxpayer and the period, it opens with the
+    // header of the format and it carries one line per fiscal document of
+    // the detail.
     private async Task<Sales607TextDto> BuildSales607TextAsync(Filing filing, Guid companyId, CancellationToken ct)
     {
         var sources = await unitOfWork.DgiiReports.GetSales607SourcesAsync(
@@ -94,7 +95,7 @@ public class DgiiReportService(IUnitOfWork unitOfWork) : IDgiiReportService
 
         return new Sales607TextDto(
             Sales607TextWriter.FileName(filing.TaxpayerRnc, filing.Year, filing.Month),
-            Sales607TextWriter.Write(rows));
+            Sales607TextWriter.Write(rows, filing.TaxpayerRnc, filing.Year, filing.Month));
     }
 
     public async Task<Either<Error, IReadOnlyList<Sales608RowDto>>> GetSales608RowsAsync(
@@ -137,7 +138,7 @@ public class DgiiReportService(IUnitOfWork unitOfWork) : IDgiiReportService
 
         return new Sales608TextDto(
             Sales608TextWriter.FileName(filing.TaxpayerRnc, filing.Year, filing.Month),
-            Sales608TextWriter.Write(RowsOf(sources)));
+            Sales608TextWriter.Write(RowsOf(sources), filing.TaxpayerRnc, filing.Year, filing.Month));
     }
 
     // A document annulled before the type of the annulment existed cannot be

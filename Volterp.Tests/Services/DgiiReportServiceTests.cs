@@ -327,8 +327,10 @@ public class DgiiReportServiceTests
         var file = ((Either<Error, Sales607TextDto>.Right)result).Value;
         file.FileName.Should().Be("DGII_F_607_101234563_202611.TXT");
         var lines = file.Content.Split("\r\n");
-        lines.Should().HaveCount(1);
-        lines[0].Split('|').Should().HaveCount(23);
+        lines.Should().HaveCount(2);
+        lines[0].Should().Be("101234563|202611|1",
+            "the file opens with the header of the format: the taxpayer, the period and the count of records.");
+        lines[1].Split('|').Should().HaveCount(23);
     }
 
     [Fact]
@@ -381,8 +383,10 @@ public class DgiiReportServiceTests
         var file = ((Either<Error, Sales608TextDto>.Right)result).Value;
         file.FileName.Should().Be("DGII_F_608_101234563_202611.TXT");
         var lines = file.Content.Split("\r\n");
-        lines.Should().HaveCount(1);
-        lines[0].Split('|').Should().HaveCount(3);
+        lines.Should().HaveCount(2);
+        lines[0].Should().Be("101234563|202611|1",
+            "the file opens with the header of the format: the taxpayer, the period and the count of records.");
+        lines[1].Split('|').Should().HaveCount(3);
     }
 
     [Fact]
