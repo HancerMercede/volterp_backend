@@ -417,3 +417,18 @@
 
 **Nota**: el plan y los documentos se commitearon aparte del código (`docs(reportes-dgii)` y `docs(dgii)`) para que el commit del código de RD8 se pueda leer sin el ruido de 26 MB de binarios.
 
+### L19 — 2026-12-10 — la verificación independiente de RD8 y lo que quedó abierto
+
+**Verificador independiente** (riesgo item 3: el formato del TXT es un contrato que consume la OFV) contra el instructivo oficial: **veredicto "ship"**. Los siete puntos (encabezado presente y correcto, la cantidad es la verdad, el encabezado no puede derivar del nombre del archivo, el detalle no cambió, los formatos, los tests y el alcance) dieron **OK**.
+
+**Lo que el verificador probó y no es solo "leer el diff"**: compiló la **versión base de los writers** en un scratch y comparó la salida **byte por byte** → el detalle y el nombre del archivo son idénticos a la base ✓. También probó con un RNC con guiones (`1-01-23456-3` → `101234563` en el encabezado y en el nombre), con un mes sin ventas (`101234563|202611|0`), bajo una cultura con coma (el punto se mantiene), sin BOM, sin salto suelto y sin separador al final.
+
+**El hueco que encontró** (cerrado después): ningún test fijaba el mes vacío ni una cantidad mayor que dos → una mutación que rompiera el encabezado solo en el caso sin filas pasaba la suite entera.
+
+**Lo que queda abierto y NO es de esta unidad**:
+- **Los máximos del instructivo** (65.000 registros en la 607, 4.999 en la 608) **no los impone el código**: el servicio conoce las filas y ahí corresponde la guarda, con la constante al lado de `LayoutVersion`. Queda anotado para RD4 (donde la 606 tiene su propio máximo de 10.000).
+- **La confirmación contra la macro y el pre-validador** (riesgo 6) sigue abierta: la forma de la línea del encabezado es la decisión de L16 y la define la macro del Excel de la DGII, que no está publicada como documento.
+- La forma del encabezado está aislada en **un método por writer** (`Header()`), no en un punto común → una corrección es una línea **en cada uno de los dos writers** más los cuatro literales de los tests.
+
+**Artefactos del verificador** (para borrar si sobran): `/tmp/tmp.8P5Srqi5XT`, `/d/vtmp/tmp.Mq10woex4H`, `/d/vtmp/tmp.2m6SrqjFov` (este último tiene las pruebas de sonda y una copia congelada de los writers anteriores: **no se commitean**, un test no lleva una copia de un commit pasado).
+
