@@ -464,3 +464,19 @@
 
 **Lo que no se hizo a propósito**: la tasa de la línea **no** viaja en el `PurchaseItemDto` (el encargo no la pedía y el `ProductDto` ya lleva la tasa) → si el front la necesita en pantalla, es un añadido de RD4d.
 
+### L22 — 2026-12-10 — el patrón de una migración (siempre el mismo)
+
+**Del dueño**: "usa siempre el mismo patron".
+
+**El patrón, en cinco pasos y siempre en este orden**:
+
+1. **El SQL antes de tocar la base**: \`dotnet-ef migrations script <migración anterior> <migración nueva> --project Volterp.Infrastructure --startup-project Volterp.Api --configuration Release --no-build\` → se lee el SQL exacto y **se le muestra al dueño** antes de aplicar nada.
+2. **El estado**: \`dotnet-ef migrations list\` con las mismas banderas → qué está aplicado y qué está pendiente.
+3. **La aplicación**: \`dotnet-ef database update\` con las mismas banderas → aplica las pendientes.
+4. **La verificación**: \`dotnet-ef migrations list\` → ninguna pendiente, y la **suite completa**: los tests de Postgres crean su **propia base desechable** (\`volterp_test_*\`, \`volterp_t47_probe_*\`) y la borran al final, y el de la cadena aplica todo, hace el \`Down\` y lo re-aplica → **la migración queda probada en Postgres de verdad**.
+5. **El patrón de la migración misma**: el default va **en el modelo** (\`HasDefaultValue(...).ValueGeneratedNever()\`) y la migración siembra **un valor que es una casilla del formato o un valor del dominio** (nunca un 0 huérfano) → y las columnas que no existen en el dominio quedan **nullable**.
+
+**Las banderas, siempre iguales**: el \`dotnet-ef\` por su **ruta absoluta** (\`C:\\Users\\HANCER MERCEDE\\.dotnet\\tools\\dotnet-ef.exe\`), con \`USERPROFILE\`, \`NUGET_PACKAGES\` y \`PATH\` exportadas, \`--project Volterp.Infrastructure --startup-project Volterp.Api --configuration Release --no-build\`. El **Release** es obligatorio: con el API corriendo, \`bin/Debug\` está bloqueado y la herramienta carga el assembly viejo (la migración sale contra el modelo viejo y da 39 rojos). Y el build en Release tiene que estar **hecho antes** de preguntar por los cambios pendientes: \`has-pending-model-changes\` lee el snapshot **compilado** y, si el snapshot se reescribió después del build, reporta cambios fantasma y un segundo \`migrations add\` vuelve a agregar la columna.
+
+**Lo que se aplicó el 2026-12-10** (con la base del dueño arriba, \`Host=localhost;Database=volterp\`): las 3 migraciones pendientes, en orden y limpias: \`AddSalePaymentMethodAndIncomeType\`, \`AddSaleAnnulmentFacts\` y \`AddPurchaseFiscalFacts\`. Son **13 \`ALTER TABLE ADD COLUMN\`** y **3 filas** en \`__EFMigrationsHistory\`: **ninguna fila de datos se inserta ni se borra** (en Postgres 11+ el \`ADD COLUMN ... DEFAULT\` es metadato puro: no reescribe la tabla).
+
