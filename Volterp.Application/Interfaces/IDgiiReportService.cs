@@ -29,4 +29,12 @@ public interface IDgiiReportService
     /// <summary>The file of the format 606 of a month, ready for the Office Virtual.</summary>
     Task<Either<Error, Sales606TextDto>> GetSales606TextAsync(
         int year, int month, Guid companyId, CancellationToken ct = default);
+
+    /// <summary>
+    /// The summary of a period: the taxpayer that files, the three formats
+    /// with the count of records their file carries and the name of that
+    /// file, and what stayed out of the file.
+    /// </summary>
+    Task<Either<Error, DgiiPeriodSummaryDto>> GetPeriodSummaryAsync(
+        int year, int month, Guid companyId, CancellationToken ct = default);
 }

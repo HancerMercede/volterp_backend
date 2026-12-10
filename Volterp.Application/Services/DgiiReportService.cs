@@ -213,6 +213,71 @@ public class DgiiReportService(IUnitOfWork unitOfWork) : IDgiiReportService
         return BuildRows(purchases, received, from, to);
     }
 
+    public async Task<Either<Error, DgiiPeriodSummaryDto>> GetPeriodSummaryAsync(
+        int year, int month, Guid companyId, CancellationToken ct = default)
+    {
+        var company = await unitOfWork.Companies.GetCompanyByIdAsync(companyId, ct);
+
+        return await EitherAsync<Error, Filing>
+            .FromRight(new Filing(year, month, company?.TaxId ?? string.Empty))
+            .Ensure(filing => filing.Year >= 1 && filing.Year <= 9999,
+                new Error(Constants.DgiiReportPeriodInvalidMessage))
+            .Ensure(filing => filing.Month >= 1 && filing.Month <= 12,
+                new Error(Constants.DgiiReportPeriodInvalidMessage))
+            .Ensure(filing => !string.IsNullOrWhiteSpace(filing.TaxpayerRnc),
+                new Error(Constants.DgiiReportTaxpayerRncRequiredMessage))
+            .FlatMap(async filing => await BuildPeriodSummaryAsync(filing, companyId, ct), ex => new Error(ex.Message))
+            .Run();
+    }
+
+    // The summary of the period: the taxpayer that files, the three formats
+    // with the count of records their file carries and the name of that
+    // file, and what stayed out of the file.
+    //
+    // The counts are the ones of the files: the detail of the 607 (the
+    // consumption invoices below the threshold do not go in it), the
+    // annulled documents of the 608 and the fiscal documents of the 606.
+    private async Task<DgiiPeriodSummaryDto> BuildPeriodSummaryAsync(
+        Filing filing, Guid companyId, CancellationToken ct)
+    {
+        var from = new DateOnly(filing.Year, filing.Month, 1);
+        var to = new DateOnly(filing.Year, filing.Month, DateTime.DaysInMonth(filing.Year, filing.Month));
+
+        var sales = await unitOfWork.DgiiReports.GetSales607SourcesAsync(companyId, from, to, ct);
+        var annulled = await unitOfWork.DgiiReports.GetSales608SourcesAsync(companyId, from, to, ct);
+        var purchases = await unitOfWork.DgiiReports.GetSales606SourcesAsync(companyId, from, to, ct);
+        var received = await unitOfWork.DgiiReports.GetReceivedElectronicInvoiceSourcesAsync(companyId, ct);
+        var excludedPurchases = await unitOfWork.DgiiReports.GetExcludedPurchasesAsync(companyId, from, to, ct);
+        var excludedReceived = await unitOfWork.DgiiReports.GetExcludedReceivedElectronicInvoiceSourcesAsync(
+            companyId, from, to, ct);
+
+        return new DgiiPeriodSummaryDto(
+            filing.TaxpayerRnc,
+            filing.Year,
+            filing.Month,
+            [
+                new DgiiFormatFileDto("607", Split(sales).Rows.Count,
+                    Sales607TextWriter.FileName(filing.TaxpayerRnc, filing.Year, filing.Month)),
+                new DgiiFormatFileDto("608", RowsOf(annulled).Count,
+                    Sales608TextWriter.FileName(filing.TaxpayerRnc, filing.Year, filing.Month)),
+                new DgiiFormatFileDto("606", BuildRows(purchases, received, from, to).Count,
+                    Sales606TextWriter.FileName(filing.TaxpayerRnc, filing.Year, filing.Month))
+            ],
+            new DgiiPeriodMissingDto(
+                excludedPurchases.Select(purchase => new DgiiExcludedPurchaseDto(
+                    purchase.Code,
+                    purchase.DocumentNumber,
+                    purchase.SupplierName,
+                    purchase.SupplierIdentification,
+                    purchase.Reason)).ToList(),
+                excludedReceived.Select(document => new DgiiExcludedElectronicDocumentDto(
+                    document.DocumentNumber,
+                    document.IssuerTaxId,
+                    document.ReceivedDate,
+                    document.Reason,
+                    document.Detail)).ToList()));
+    }
+
     // One line per fiscal document: a purchase of the ERP and an electronic
     // invoice the taxpayer received that carry the same document number are
     // the same document, and the Office Virtual refuses a document that is

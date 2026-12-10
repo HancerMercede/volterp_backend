@@ -165,6 +165,99 @@ public class DgiiReportRepository(VolterpDbContext context) : IDgiiReportReposit
             .ToList();
     }
 
+    public async Task<IReadOnlyList<ExcludedPurchase606SourceDto>> GetExcludedPurchasesAsync(
+        Guid companyId, DateOnly from, DateOnly to, CancellationToken ct = default)
+    {
+        // The purchases of the period that the file of the 606 cannot carry:
+        // the one without a fiscal document and the one whose supplier has no
+        // identification. The rule is the one the file follows, so the two
+        // lists are complements: what is here is not in the file.
+        var purchases = await context.Purchases
+            .Where(purchase => purchase.CompanyId == companyId
+                && purchase.Status == EntityStatus.Completed
+                && purchase.BusinessDate >= from
+                && purchase.BusinessDate <= to
+                && (purchase.Ncf == null
+                    || purchase.Ncf == ""
+                    || purchase.SupplierTaxId == null
+                    || purchase.SupplierTaxId == ""))
+            .Select(purchase => new
+            {
+                purchase.Code,
+                purchase.Ncf,
+                purchase.SupplierName,
+                purchase.SupplierTaxId,
+                purchase.BusinessDate
+            })
+            .ToListAsync(ct);
+
+        return purchases
+            .OrderBy(purchase => purchase.BusinessDate)
+            .ThenBy(purchase => purchase.Code)
+            .Select(purchase => new ExcludedPurchase606SourceDto(
+                purchase.Code,
+                purchase.Ncf,
+                purchase.SupplierName,
+                purchase.SupplierTaxId,
+                ReasonOf(purchase.Ncf)))
+            .ToList();
+    }
+
+    public async Task<IReadOnlyList<ExcludedReceivedEcf606SourceDto>> GetExcludedReceivedElectronicInvoiceSourcesAsync(
+        Guid companyId, DateOnly from, DateOnly to, CancellationToken ct = default)
+    {
+        // The electronic invoices the taxpayer received in the period that the
+        // file of the 606 cannot carry. The period is the day the taxpayer
+        // received them: a document that did not read does not carry a date
+        // of issue that can be trusted.
+        var invoices = await context.ReceivedElectronicInvoices
+            .Where(invoice => invoice.CompanyId == companyId
+                && invoice.ReceivedAt >= from.ToDateTime(TimeOnly.MinValue)
+                && invoice.ReceivedAt < to.ToDateTime(TimeOnly.MinValue).AddDays(1))
+            .Select(invoice => new
+            {
+                invoice.IssuerTaxId,
+                invoice.ENCF,
+                invoice.SignedXml,
+                invoice.ApprovalStatus,
+                invoice.ReceivedAt
+            })
+            .OrderBy(invoice => invoice.ENCF)
+            .ToListAsync(ct);
+
+        var excluded = new List<ExcludedReceivedEcf606SourceDto>();
+
+        foreach (var invoice in invoices)
+        {
+            // The same reading the file does: the document that reads and was
+            // not rejected is filed, and the other two are not.
+            var source = Read(invoice.IssuerTaxId, invoice.ENCF, invoice.SignedXml, invoice.ApprovalStatus);
+
+            if (source.ExcludedReason is null)
+                continue;
+
+            excluded.Add(new ExcludedReceivedEcf606SourceDto(
+                invoice.IssuerTaxId,
+                invoice.ENCF,
+                DateOnly.FromDateTime(invoice.ReceivedAt),
+                invoice.ApprovalStatus == ReceivedElectronicInvoiceApprovalStatus.Rejected
+                    ? DgiiExclusionReason.CommercialApprovalRejected
+                    : DgiiExclusionReason.DocumentDoesNotRead,
+                source.ExcludedReason));
+        }
+
+        return excluded;
+    }
+
+    // The reason a purchase stayed out of the file: the fiscal document
+    // first, because the document is the identity of the purchase. A
+    // purchase that has a document and no supplier identification is the
+    // other case.
+    private static string ReasonOf(string? ncf)
+        => string.IsNullOrEmpty(ncf)
+            ? DgiiExclusionReason.MissingFiscalDocument
+            : DgiiExclusionReason.MissingSupplierIdentification;
+
     // The signed document is the truth about the document: its date, its
     // lines and its amounts are the ones the DGII received. It is read here
     // and it fails closed: a document whose signature does not verify does

@@ -109,6 +109,42 @@ public class DgiiReportsControllerTests
     }
 
     [Fact]
+    public void DgiiReportsController_ExposesTheSales608RowsAsAReadOverAMonth()
+    {
+        // ASSERT
+        var rows = Actions().SingleOrDefault(m => m.Name == nameof(DgiiReportsController.GetSales608Rows));
+
+        rows.Should().NotBeNull();
+        rows!.GetCustomAttribute<HttpGetAttribute>()!.Template.Should().Be("sales-608");
+        rows.GetParameters().Should().Contain(p => p.Name == "year");
+        rows.GetParameters().Should().Contain(p => p.Name == "month");
+    }
+
+    [Fact]
+    public void DgiiReportsController_ExposesTheSales606RowsAsAReadOverAMonth()
+    {
+        // ASSERT
+        var rows = Actions().SingleOrDefault(m => m.Name == nameof(DgiiReportsController.GetSales606Rows));
+
+        rows.Should().NotBeNull();
+        rows!.GetCustomAttribute<HttpGetAttribute>()!.Template.Should().Be("sales-606");
+        rows.GetParameters().Should().Contain(p => p.Name == "year");
+        rows.GetParameters().Should().Contain(p => p.Name == "month");
+    }
+
+    [Fact]
+    public void DgiiReportsController_ExposesTheSummaryOfThePeriod()
+    {
+        // ASSERT
+        var summary = Actions().SingleOrDefault(m => m.Name == nameof(DgiiReportsController.GetSummary));
+
+        summary.Should().NotBeNull();
+        summary!.GetCustomAttribute<HttpGetAttribute>()!.Template.Should().Be("summary");
+        summary.GetParameters().Should().Contain(p => p.Name == "year");
+        summary.GetParameters().Should().Contain(p => p.Name == "month");
+    }
+
+    [Fact]
     public void DgiiReportsController_ExposesNoWriteAction()
     {
         // ASSERT — a report reads the sales; it never writes them.
@@ -185,5 +221,139 @@ public class DgiiReportsControllerTests
         file.FileContents.Should().NotBeEmpty("the controller returns the file of the month.");
         file.FileContents.Take(ByteOrderMark.Length).Should().NotEqual(ByteOrderMark,
             "the Office Virtual rejects a file that starts with the byte order mark.");
+    }
+
+    [Fact]
+    public async Task DgiiReportsController_AnswersTheRowsOfTheAnnulledDocumentsOfThePeriod()
+    {
+        // ARRANGE
+        var mockReports = new Mock<IDgiiReportService>();
+        mockReports
+            .Setup(r => r.GetSales608RowsAsync(2026, 11, Guid7TestValues.CompanyA, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Either<Error, IReadOnlyList<Sales608RowDto>>.ToRight(
+                [new Sales608RowDto("B0100000048", new DateOnly(2026, 11, 15), "06")]));
+
+        var mockServiceManager = new Mock<IServiceManager>();
+        mockServiceManager.Setup(m => m.DgiiReports).Returns(mockReports.Object);
+
+        var httpContext = new DefaultHttpContext();
+        var services = new ServiceCollection();
+        services.AddSingleton<ITenantContext>(new FixedTenantContext(Guid7TestValues.CompanyA));
+        httpContext.RequestServices = services.BuildServiceProvider();
+
+        var controller = new DgiiReportsController(mockServiceManager.Object)
+        {
+            ControllerContext = new ControllerContext { HttpContext = httpContext }
+        };
+
+        // ACT
+        var action = await controller.GetSales608Rows(2026, 11, CancellationToken.None);
+
+        // ASSERT
+        var rows = action.Result.Should().BeOfType<OkObjectResult>().Subject.Value
+            .Should().BeAssignableTo<IReadOnlyList<Sales608RowDto>>().Subject;
+        rows.Should().HaveCount(1);
+        rows[0].DocumentNumber.Should().Be("B0100000048");
+    }
+
+    [Fact]
+    public async Task DgiiReportsController_AnswersTheRowsOfThePurchasesOfThePeriod()
+    {
+        // ARRANGE
+        var mockReports = new Mock<IDgiiReportService>();
+        mockReports
+            .Setup(r => r.GetSales606RowsAsync(2026, 11, Guid7TestValues.CompanyA, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Either<Error, IReadOnlyList<Sales606RowDto>>.ToRight(
+                [
+                    new Sales606RowDto(
+                        SupplierIdentification: "130862346",
+                        IdentificationType: "1",
+                        PurchaseKind: "09",
+                        DocumentNumber: "B0100000001",
+                        ModifiedDocumentNumber: null,
+                        DocumentDate: new DateOnly(2026, 11, 15),
+                        PaymentDate: null,
+                        ServicesAmount: 0m,
+                        GoodsAmount: 1000m,
+                        TotalAmount: 1000m,
+                        ItbisInvoiced: 180m,
+                        ItbisWithheld: null,
+                        ItbisSubjectToProportionality: null,
+                        ItbisTakenToCost: null,
+                        ItbisToAdvance: null,
+                        ItbisPerceivedInPurchases: null,
+                        IncomeTaxWithholdingType: null,
+                        IncomeTaxWithheldAmount: null,
+                        IsrPerceivedInPurchases: null,
+                        SelectiveConsumptionTax: null,
+                        OtherTaxes: null,
+                        LegalTipAmount: null,
+                        PaymentMethod: "1")
+                ]));
+
+        var mockServiceManager = new Mock<IServiceManager>();
+        mockServiceManager.Setup(m => m.DgiiReports).Returns(mockReports.Object);
+
+        var httpContext = new DefaultHttpContext();
+        var services = new ServiceCollection();
+        services.AddSingleton<ITenantContext>(new FixedTenantContext(Guid7TestValues.CompanyA));
+        httpContext.RequestServices = services.BuildServiceProvider();
+
+        var controller = new DgiiReportsController(mockServiceManager.Object)
+        {
+            ControllerContext = new ControllerContext { HttpContext = httpContext }
+        };
+
+        // ACT
+        var action = await controller.GetSales606Rows(2026, 11, CancellationToken.None);
+
+        // ASSERT
+        var rows = action.Result.Should().BeOfType<OkObjectResult>().Subject.Value
+            .Should().BeAssignableTo<IReadOnlyList<Sales606RowDto>>().Subject;
+        rows.Should().HaveCount(1);
+        rows[0].DocumentNumber.Should().Be("B0100000001");
+    }
+
+    [Fact]
+    public async Task DgiiReportsController_AnswersTheSummaryOfThePeriod()
+    {
+        // ARRANGE
+        var mockReports = new Mock<IDgiiReportService>();
+        mockReports
+            .Setup(r => r.GetPeriodSummaryAsync(2026, 11, Guid7TestValues.CompanyA, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Either<Error, DgiiPeriodSummaryDto>.ToRight(
+                new DgiiPeriodSummaryDto(
+                    "101234563",
+                    2026,
+                    11,
+                    [
+                        new DgiiFormatFileDto("607", 1, "DGII_F_607_101234563_202611.TXT"),
+                        new DgiiFormatFileDto("608", 0, "DGII_F_608_101234563_202611.TXT"),
+                        new DgiiFormatFileDto("606", 2, "DGII_F_606_101234563_202611.TXT")
+                    ],
+                    new DgiiPeriodMissingDto([], []))));
+
+        var mockServiceManager = new Mock<IServiceManager>();
+        mockServiceManager.Setup(m => m.DgiiReports).Returns(mockReports.Object);
+
+        var httpContext = new DefaultHttpContext();
+        var services = new ServiceCollection();
+        services.AddSingleton<ITenantContext>(new FixedTenantContext(Guid7TestValues.CompanyA));
+        httpContext.RequestServices = services.BuildServiceProvider();
+
+        var controller = new DgiiReportsController(mockServiceManager.Object)
+        {
+            ControllerContext = new ControllerContext { HttpContext = httpContext }
+        };
+
+        // ACT
+        var action = await controller.GetSummary(2026, 11, CancellationToken.None);
+
+        // ASSERT
+        var summary = action.Result.Should().BeOfType<OkObjectResult>().Subject.Value
+            .Should().BeOfType<DgiiPeriodSummaryDto>().Subject;
+        summary.TaxpayerRnc.Should().Be("101234563");
+        summary.Formats.Should().HaveCount(3);
+        summary.Formats[2].RecordCount.Should().Be(2);
     }
 }

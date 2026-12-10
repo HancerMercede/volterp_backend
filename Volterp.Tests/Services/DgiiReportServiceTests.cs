@@ -1213,4 +1213,253 @@ public class DgiiReportServiceTests
         var error = ((Either<Error, Sales606TextDto>.Left)result).Value;
         error.Message.Should().Be(Constants.DgiiReportTaxpayerRncRequiredMessage);
     }
+
+    // The rows of the 608: the screen of the period asks for the annulled
+    // documents of the month, the same way it asks for the detail of the 607.
+    [Fact]
+    public async Task GetSales608RowsAsync_WithAnAnnulledDocument_ReturnsOneRowPerAnnulledDocument()
+    {
+        // ARRANGE
+        var mockUnitOfWork = new Mock<IUnitOfWork>();
+        var mockReports = new Mock<IDgiiReportRepository>();
+
+        mockReports.Setup(r => r.GetSales608SourcesAsync(
+                It.IsAny<Guid>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<Sales608SourceDto>
+            {
+                new("B0100000048", DocumentDate, AnnulmentType.ProductReturn)
+            });
+        mockUnitOfWork.Setup(u => u.DgiiReports).Returns(mockReports.Object);
+
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetSales608RowsAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, IReadOnlyList<Sales608RowDto>>.Right>();
+        var rows = ((Either<Error, IReadOnlyList<Sales608RowDto>>.Right)result).Value;
+        rows.Should().HaveCount(1);
+        rows[0].DocumentNumber.Should().Be("B0100000048");
+        rows[0].DocumentDate.Should().Be(DocumentDate);
+        rows[0].AnnulmentType.Should().Be("06",
+            "the format wants the type of the annulment in its casilla, with two digits.");
+    }
+
+    // The reader brings everything the summary of the period needs: the
+    // sales, the annulled documents, the purchases, the electronic invoices
+    // the taxpayer received and the two lists of what stayed out.
+    private static (Mock<IUnitOfWork> UnitOfWork, Mock<IDgiiReportRepository> Reports) BuildUnitOfWorkForTheSummary(
+        IReadOnlyList<Sales607SourceDto>? sales = null,
+        IReadOnlyList<Sales608SourceDto>? annulled = null,
+        IReadOnlyList<Sales606SourceDto>? purchases = null,
+        IReadOnlyList<ReceivedEcf606SourceDto>? received = null,
+        IReadOnlyList<ExcludedPurchase606SourceDto>? excludedPurchases = null,
+        IReadOnlyList<ExcludedReceivedEcf606SourceDto>? excludedReceived = null)
+    {
+        var mockUnitOfWork = new Mock<IUnitOfWork>();
+        var mockReports = new Mock<IDgiiReportRepository>();
+        var mockCompanies = new Mock<ICompanyRepository>();
+
+        mockUnitOfWork.Setup(u => u.DgiiReports).Returns(mockReports.Object);
+        mockUnitOfWork.Setup(u => u.Companies).Returns(mockCompanies.Object);
+
+        mockCompanies.Setup(r => r.GetCompanyByIdAsync(Guid7TestValues.CompanyA, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Company { Id = Guid7TestValues.CompanyA, TaxId = CompanyRnc });
+
+        mockReports
+            .Setup(r => r.GetSales607SourcesAsync(
+                It.IsAny<Guid>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(sales ?? []);
+        mockReports
+            .Setup(r => r.GetSales608SourcesAsync(
+                It.IsAny<Guid>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(annulled ?? []);
+        mockReports
+            .Setup(r => r.GetSales606SourcesAsync(
+                It.IsAny<Guid>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(purchases ?? []);
+        mockReports
+            .Setup(r => r.GetReceivedElectronicInvoiceSourcesAsync(
+                It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(received ?? []);
+        mockReports
+            .Setup(r => r.GetExcludedPurchasesAsync(
+                It.IsAny<Guid>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(excludedPurchases ?? []);
+        mockReports
+            .Setup(r => r.GetExcludedReceivedElectronicInvoiceSourcesAsync(
+                It.IsAny<Guid>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(excludedReceived ?? []);
+
+        return (mockUnitOfWork, mockReports);
+    }
+
+    private static DgiiPeriodSummaryDto Summary(Either<Error, DgiiPeriodSummaryDto> result)
+        => ((Either<Error, DgiiPeriodSummaryDto>.Right)result).Value;
+
+    // The summary of the period: the taxpayer that files, the period and the
+    // three formats with the count of records their file carries and the name
+    // of that file.
+    [Fact]
+    public async Task GetPeriodSummaryAsync_WithAMonth_SaysTheTaxpayerThePeriodAndTheThreeFormats()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWorkForTheSummary(
+            sales: [Source("B0100000001", CompanyRnc)],
+            annulled: [new Sales608SourceDto("B0100000048", DocumentDate, AnnulmentType.ProductReturn)],
+            purchases: [Purchase()]);
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetPeriodSummaryAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, DgiiPeriodSummaryDto>.Right>();
+        var summary = Summary(result);
+        summary.TaxpayerRnc.Should().Be(CompanyRnc);
+        summary.Year.Should().Be(2026);
+        summary.Month.Should().Be(11);
+        summary.Formats.Should().HaveCount(3);
+        summary.Formats.Select(format => format.Format).Should().Equal("607", "608", "606");
+        summary.Formats[0].RecordCount.Should().Be(1,
+            "the file of the 607 carries one line per fiscal document of the detail.");
+        summary.Formats[0].FileName.Should().Be("DGII_F_607_101234563_202611.TXT");
+        summary.Formats[1].RecordCount.Should().Be(1,
+            "the file of the 608 carries one line per annulled document.");
+        summary.Formats[1].FileName.Should().Be("DGII_F_608_101234563_202611.TXT");
+        summary.Formats[2].RecordCount.Should().Be(1,
+            "the file of the 606 carries one line per fiscal document of the purchases.");
+        summary.Formats[2].FileName.Should().Be("DGII_F_606_101234563_202611.TXT");
+    }
+
+    // The purchases that stayed out of the file are named with the reason:
+    // a purchase left out of the file is a purchase the Office Virtual would
+    // reject, and only the accountant can fix it.
+    [Fact]
+    public async Task GetPeriodSummaryAsync_WithAMonth_SaysThePurchasesThatStayedOutAndWhy()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWorkForTheSummary(
+            excludedPurchases:
+            [
+                new ExcludedPurchase606SourceDto(
+                    "C-1", null, "Proveedor", null, DgiiExclusionReason.MissingFiscalDocument),
+                new ExcludedPurchase606SourceDto(
+                    "C-2", "B0100000002", "Proveedor", null, DgiiExclusionReason.MissingSupplierIdentification)
+            ]);
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetPeriodSummaryAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        var summary = Summary(result);
+        summary.Missing.Purchases.Should().HaveCount(2);
+        summary.Missing.Purchases[0].Code.Should().Be("C-1");
+        summary.Missing.Purchases[0].Reason.Should().Be(DgiiExclusionReason.MissingFiscalDocument,
+            "a purchase without a fiscal document would produce a line of the 606 with an empty column.");
+        summary.Missing.Purchases[1].Code.Should().Be("C-2");
+        summary.Missing.Purchases[1].DocumentNumber.Should().Be("B0100000002");
+        summary.Missing.Purchases[1].Reason.Should().Be(DgiiExclusionReason.MissingSupplierIdentification,
+            "a purchase whose supplier has no identification would produce a line of the 606 with an empty column.");
+    }
+
+    // The electronic invoices the taxpayer received that stayed out of the
+    // file are named with the reason that travels with the reading model.
+    [Fact]
+    public async Task GetPeriodSummaryAsync_WithAMonth_SaysTheElectronicDocumentsThatStayedOutAndWhy()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWorkForTheSummary(
+            excludedReceived:
+            [
+                new ExcludedReceivedEcf606SourceDto(
+                    CompanyRnc,
+                    "E310000000001",
+                    new DateOnly(2026, 11, 14),
+                    DgiiExclusionReason.DocumentDoesNotRead,
+                    "The digital signature of the signed document does not verify."),
+                new ExcludedReceivedEcf606SourceDto(
+                    CompanyRnc,
+                    "E310000000002",
+                    new DateOnly(2026, 11, 15),
+                    DgiiExclusionReason.CommercialApprovalRejected,
+                    "The commercial approval of the document was rejected by the DGII.")
+            ]);
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetPeriodSummaryAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        var summary = Summary(result);
+        summary.Missing.ElectronicDocuments.Should().HaveCount(2);
+        summary.Missing.ElectronicDocuments[0].DocumentNumber.Should().Be("E310000000001");
+        summary.Missing.ElectronicDocuments[0].Reason.Should().Be(DgiiExclusionReason.DocumentDoesNotRead);
+        summary.Missing.ElectronicDocuments[0].Detail.Should().Be(
+            "The digital signature of the signed document does not verify.",
+            "the reason that travels with the reading model reaches the screen of the period.");
+        summary.Missing.ElectronicDocuments[1].DocumentNumber.Should().Be("E310000000002");
+        summary.Missing.ElectronicDocuments[1].Reason.Should().Be(DgiiExclusionReason.CommercialApprovalRejected);
+        summary.Missing.ElectronicDocuments[1].Detail.Should().Be(
+            "The commercial approval of the document was rejected by the DGII.");
+    }
+
+    // A period with nothing to file: the three formats are there, empty, and
+    // nothing is missing.
+    [Fact]
+    public async Task GetPeriodSummaryAsync_WithoutAnythingToFile_SaysTheThreeFormatsEmptyAndNothingMissing()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWorkForTheSummary();
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetPeriodSummaryAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        var summary = Summary(result);
+        summary.Formats.Should().HaveCount(3);
+        summary.Formats.Should().OnlyContain(format => format.RecordCount == 0);
+        summary.Missing.Purchases.Should().BeEmpty();
+        summary.Missing.ElectronicDocuments.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetPeriodSummaryAsync_WithAMonthOutsideTheYear_ReturnsLeft()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWorkForTheSummary();
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetPeriodSummaryAsync(2026, 13, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, DgiiPeriodSummaryDto>.Left>();
+        var error = ((Either<Error, DgiiPeriodSummaryDto>.Left)result).Value;
+        error.Message.Should().Be(Constants.DgiiReportPeriodInvalidMessage);
+    }
+
+    [Fact]
+    public async Task GetPeriodSummaryAsync_WithACompanyWithoutAnRnc_ReturnsLeft()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWorkForTheSummary();
+        var mockCompanies = new Mock<ICompanyRepository>();
+        mockCompanies.Setup(r => r.GetCompanyByIdAsync(Guid7TestValues.CompanyA, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Company { Id = Guid7TestValues.CompanyA, TaxId = string.Empty });
+        mockUnitOfWork.Setup(u => u.Companies).Returns(mockCompanies.Object);
+
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetPeriodSummaryAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, DgiiPeriodSummaryDto>.Left>();
+        var error = ((Either<Error, DgiiPeriodSummaryDto>.Left)result).Value;
+        error.Message.Should().Be(Constants.DgiiReportTaxpayerRncRequiredMessage);
+    }
 }

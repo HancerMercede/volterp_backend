@@ -24,4 +24,21 @@ public interface IDgiiReportRepository
     /// </summary>
     Task<IReadOnlyList<ReceivedEcf606SourceDto>> GetReceivedElectronicInvoiceSourcesAsync(
         Guid companyId, CancellationToken ct = default);
+
+    /// <summary>
+    /// The purchases of a period that the file of the 606 cannot carry: the
+    /// one without a fiscal document and the one whose supplier has no
+    /// identification. They come with the reason, because only the
+    /// accountant can fix them.
+    /// </summary>
+    Task<IReadOnlyList<ExcludedPurchase606SourceDto>> GetExcludedPurchasesAsync(
+        Guid companyId, DateOnly from, DateOnly to, CancellationToken ct = default);
+
+    /// <summary>
+    /// The electronic invoices the taxpayer received in a period that the
+    /// file of the 606 cannot carry: the one that does not read and the one
+    /// whose commercial approval was rejected. They come with the reason.
+    /// </summary>
+    Task<IReadOnlyList<ExcludedReceivedEcf606SourceDto>> GetExcludedReceivedElectronicInvoiceSourcesAsync(
+        Guid companyId, DateOnly from, DateOnly to, CancellationToken ct = default);
 }

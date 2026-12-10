@@ -4,6 +4,7 @@ using FluentAssertions;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Volterp.Application.Abstractions;
+using Volterp.Application.DTOs.DgiiReportDtos;
 using Volterp.Domain.Entities;
 using Volterp.Domain.Enums;
 using Volterp.ElectronicInvoicing;
@@ -498,6 +499,99 @@ public class DgiiReportRepositoryTests
         source.Items.Should().BeEmpty();
         source.ExcludedReason.Should().NotBeNullOrWhiteSpace(
             "the reason travels with the document for the screen of the period.");
+    }
+
+    // The purchases that stayed out of the file come with the reason: the
+    // reader filters them out of the query that builds the file, and the
+    // accountant is the one who can fix them, because a purchase left out of
+    // the file is a purchase the Office Virtual would reject.
+    [Fact]
+    public async Task TheReaderOfTheExcludedPurchases_BringsTheOneWithoutAFiscalDocumentAndTheOneWithoutTheIdentificationOfItsSupplier()
+    {
+        // ARRANGE
+        await using var connection = new SqliteConnection("Filename=:memory:");
+        await connection.OpenAsync();
+
+        var options = new DbContextOptionsBuilder<VolterpDbContext>().UseSqlite(connection).Options;
+        await using var context = new VolterpDbContext(options);
+        await context.Database.EnsureCreatedAsync();
+
+        var companyId = Guid.CreateVersion7();
+        context.Companies.Add(NewCompany(companyId, "130862346"));
+
+        context.Purchases.Add(NewPurchase(
+            companyId, "C-1", new DateOnly(2026, 11, 15), EntityStatus.Completed, ncf: null));
+        context.Purchases.Add(NewPurchase(
+            companyId, "C-2", new DateOnly(2026, 11, 15), EntityStatus.Completed, supplierTaxId: null));
+        context.Purchases.Add(NewPurchase(
+            companyId, "C-3", new DateOnly(2026, 11, 15), EntityStatus.Completed));
+
+        await context.SaveChangesAsync();
+
+        // ACT
+        var repository = new DgiiReportRepository(context);
+        var excluded = await repository.GetExcludedPurchasesAsync(
+            companyId, new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30));
+
+        // ASSERT
+        excluded.Should().HaveCount(2);
+        excluded[0].Code.Should().Be("C-1");
+        excluded[0].DocumentNumber.Should().BeNull();
+        excluded[0].Reason.Should().Be(DgiiExclusionReason.MissingFiscalDocument,
+            "a purchase without a fiscal document would produce a line of the 606 with an empty column.");
+        excluded[1].Code.Should().Be("C-2");
+        excluded[1].DocumentNumber.Should().Be("B0100000001");
+        excluded[1].Reason.Should().Be(DgiiExclusionReason.MissingSupplierIdentification,
+            "a purchase whose supplier has no identification would produce a line of the 606 with an empty column.");
+    }
+
+    // The electronic documents that stayed out of the file come with the
+    // reason: the accountant cannot fix the document itself, but it has to
+    // know that it is not in the file.
+    [Fact]
+    public async Task TheReaderOfTheExcludedReceivedElectronicInvoices_BringsTheOneThatDoesNotReadAndTheOneThatWasRejected()
+    {
+        // ARRANGE
+        await using var connection = new SqliteConnection("Filename=:memory:");
+        await connection.OpenAsync();
+
+        var options = new DbContextOptionsBuilder<VolterpDbContext>().UseSqlite(connection).Options;
+        await using var context = new VolterpDbContext(options);
+        await context.Database.EnsureCreatedAsync();
+
+        var companyId = Guid.CreateVersion7();
+        context.Companies.Add(NewCompany(companyId, "130862346"));
+
+        context.ReceivedElectronicInvoices.Add(ReceivedEcfTestDocuments.NewInvoice(
+            companyId,
+            ReceivedEcfTestDocuments.Tampered(new DateOnly(2026, 11, 14)),
+            "E310000000001"));
+
+        context.ReceivedElectronicInvoices.Add(ReceivedEcfTestDocuments.NewInvoice(
+            companyId,
+            ReceivedEcfTestDocuments.Signed(new DateOnly(2026, 11, 15)),
+            "E310000000002",
+            approvalStatus: ReceivedElectronicInvoiceApprovalStatus.Rejected));
+
+        await context.SaveChangesAsync();
+
+        // ACT
+        var repository = new DgiiReportRepository(context);
+        var excluded = await repository.GetExcludedReceivedElectronicInvoiceSourcesAsync(
+            companyId, new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30));
+
+        // ASSERT
+        excluded.Should().HaveCount(2);
+        excluded[0].DocumentNumber.Should().Be("E310000000001");
+        excluded[0].Reason.Should().Be(DgiiExclusionReason.DocumentDoesNotRead);
+        excluded[0].Detail.Should().Contain("signature",
+            "the signature is the gate: the document that does not read does not reach the file.");
+        excluded[0].ReceivedDate.Should().Be(new DateOnly(2026, 11, 14),
+            "the period of a document that stayed out is the month it was received.");
+        excluded[1].DocumentNumber.Should().Be("E310000000002");
+        excluded[1].Reason.Should().Be(DgiiExclusionReason.CommercialApprovalRejected);
+        excluded[1].Detail.Should().Contain("commercial approval",
+            "a document the DGII rejected is not a purchase to file.");
     }
 }
 
