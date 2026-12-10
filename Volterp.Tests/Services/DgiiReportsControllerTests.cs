@@ -97,6 +97,18 @@ public class DgiiReportsControllerTests
     }
 
     [Fact]
+    public void DgiiReportsController_ExposesTheSales606FileAsADownload()
+    {
+        // ASSERT
+        var file = Actions().SingleOrDefault(m => m.Name == nameof(DgiiReportsController.GetSales606Text));
+
+        file.Should().NotBeNull();
+        file!.GetCustomAttribute<HttpGetAttribute>()!.Template.Should().Be("sales-606.txt");
+        file.GetParameters().Should().Contain(p => p.Name == "year");
+        file.GetParameters().Should().Contain(p => p.Name == "month");
+    }
+
+    [Fact]
     public void DgiiReportsController_ExposesNoWriteAction()
     {
         // ASSERT — a report reads the sales; it never writes them.
@@ -134,6 +146,39 @@ public class DgiiReportsControllerTests
 
         // ACT
         var action = await controller.GetSales607Text(2026, 11, CancellationToken.None);
+
+        // ASSERT
+        var file = action.Should().BeOfType<FileContentResult>().Subject;
+        file.FileContents.Should().NotBeEmpty("the controller returns the file of the month.");
+        file.FileContents.Take(ByteOrderMark.Length).Should().NotEqual(ByteOrderMark,
+            "the Office Virtual rejects a file that starts with the byte order mark.");
+    }
+
+    [Fact]
+    public async Task DgiiReportsController_ReturnsTheFileOfThePurchasesWithoutTheByteOrderMark()
+    {
+        // ARRANGE
+        var mockReports = new Mock<IDgiiReportService>();
+        mockReports
+            .Setup(r => r.GetSales606TextAsync(2026, 11, Guid7TestValues.CompanyA, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Either<Error, Sales606TextDto>.ToRight(
+                new Sales606TextDto("DGII_F_606_101234563_202611.TXT", "101234563|202611|1\r\n130862346|1|09|B0100000001")));
+
+        var mockServiceManager = new Mock<IServiceManager>();
+        mockServiceManager.Setup(m => m.DgiiReports).Returns(mockReports.Object);
+
+        var httpContext = new DefaultHttpContext();
+        var services = new ServiceCollection();
+        services.AddSingleton<ITenantContext>(new FixedTenantContext(Guid7TestValues.CompanyA));
+        httpContext.RequestServices = services.BuildServiceProvider();
+
+        var controller = new DgiiReportsController(mockServiceManager.Object)
+        {
+            ControllerContext = new ControllerContext { HttpContext = httpContext }
+        };
+
+        // ACT
+        var action = await controller.GetSales606Text(2026, 11, CancellationToken.None);
 
         // ASSERT
         var file = action.Should().BeOfType<FileContentResult>().Subject;

@@ -21,4 +21,12 @@ public interface IDgiiReportService
     /// <summary>The file of the format 608 of a month, ready for the Office Virtual.</summary>
     Task<Either<Error, Sales608TextDto>> GetSales608TextAsync(
         int year, int month, Guid companyId, CancellationToken ct = default);
+
+    /// <summary>The rows of the format 606 of a month: one per purchase of the period.</summary>
+    Task<Either<Error, IReadOnlyList<Sales606RowDto>>> GetSales606RowsAsync(
+        int year, int month, Guid companyId, CancellationToken ct = default);
+
+    /// <summary>The file of the format 606 of a month, ready for the Office Virtual.</summary>
+    Task<Either<Error, Sales606TextDto>> GetSales606TextAsync(
+        int year, int month, Guid companyId, CancellationToken ct = default);
 }

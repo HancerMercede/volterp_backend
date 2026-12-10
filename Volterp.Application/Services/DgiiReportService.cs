@@ -1,3 +1,4 @@
+using System.Globalization;
 using EitherWay;
 using Volterp.Application.DTOs.DgiiReportDtos;
 using Volterp.Application.Exceptions.AppErrors;
@@ -7,6 +8,7 @@ using Volterp.Application.Mappers;
 using Volterp.Domain.Enums;
 using Volterp.Domain.Policies;
 using Volterp.Domain.ValueObjects;
+using Volterp.ElectronicInvoicing;
 
 namespace Volterp.Application.Services;
 
@@ -149,6 +151,128 @@ public class DgiiReportService(IUnitOfWork unitOfWork) : IDgiiReportService
 
     private static Sales608RowDto ToRow(Sales608SourceDto source)
         => new(source.DocumentNumber, source.DocumentDate, ((int)source.AnnulmentType!.Value).ToString("00"));
+
+    public async Task<Either<Error, IReadOnlyList<Sales606RowDto>>> GetSales606RowsAsync(
+        int year, int month, Guid companyId, CancellationToken ct = default)
+    {
+        return await ValidPeriod(year, month)
+            .FlatMap(async period => await unitOfWork.DgiiReports.GetSales606SourcesAsync(
+                companyId,
+                new DateOnly(period.Year, period.Month, 1),
+                new DateOnly(period.Year, period.Month, DateTime.DaysInMonth(period.Year, period.Month)),
+                ct), ex => new Error(ex.Message))
+            .Map(sources => (IReadOnlyList<Sales606RowDto>)RowsOf(sources))
+            .Run();
+    }
+
+    public async Task<Either<Error, Sales606TextDto>> GetSales606TextAsync(
+        int year, int month, Guid companyId, CancellationToken ct = default)
+    {
+        var company = await unitOfWork.Companies.GetCompanyByIdAsync(companyId, ct);
+
+        return await EitherAsync<Error, Filing>
+            .FromRight(new Filing(year, month, company?.TaxId ?? string.Empty))
+            .Ensure(filing => filing.Year >= 1 && filing.Year <= 9999,
+                new Error(Constants.DgiiReportPeriodInvalidMessage))
+            .Ensure(filing => filing.Month >= 1 && filing.Month <= 12,
+                new Error(Constants.DgiiReportPeriodInvalidMessage))
+            .Ensure(filing => !string.IsNullOrWhiteSpace(filing.TaxpayerRnc),
+                new Error(Constants.DgiiReportTaxpayerRncRequiredMessage))
+            .FlatMap(filing => BuildSales606TextAsync(filing, companyId, ct))
+            .Run();
+    }
+
+    // The file is named after the taxpayer and the period, it opens with the
+    // header of the format and it carries one line per purchase of the
+    // period.
+    private async Task<Either<Error, Sales606TextDto>> BuildSales606TextAsync(
+        Filing filing, Guid companyId, CancellationToken ct)
+    {
+        var sources = await unitOfWork.DgiiReports.GetSales606SourcesAsync(
+            companyId,
+            new DateOnly(filing.Year, filing.Month, 1),
+            new DateOnly(filing.Year, filing.Month, DateTime.DaysInMonth(filing.Year, filing.Month)),
+            ct);
+
+        var rows = RowsOf(sources);
+
+        return await EitherAsync<Error, IReadOnlyList<Sales606RowDto>>
+            .FromRight(rows)
+            // The instructivo admits ten thousand records in the 606: a file
+            // with more is refused by the Office Virtual, so it is not
+            // written.
+            .Ensure(list => list.Count <= Sales606TextWriter.MaxRecords,
+                new Error(Sales606TextWriter.MaxRecordsExceededMessage))
+            .Map(list => new Sales606TextDto(
+                Sales606TextWriter.FileName(filing.TaxpayerRnc, filing.Year, filing.Month),
+                Sales606TextWriter.Write(list, filing.TaxpayerRnc, filing.Year, filing.Month)))
+            .Run();
+    }
+
+    // The row of a purchase carries the twenty-three fields of the
+    // instructivo in its order. The amounts that describe the operation come
+    // from the lines of the purchase; the withholdings and the other taxes
+    // that the domain does not carry stay empty.
+    private static List<Sales606RowDto> RowsOf(IReadOnlyList<Sales606SourceDto> sources)
+        => sources.Select(ToRow).ToList();
+
+    private static Sales606RowDto ToRow(Sales606SourceDto source)
+    {
+        var services = AmountOf(source.Items, SupplyKind.Service);
+        var goods = AmountOf(source.Items, SupplyKind.Good);
+
+        return new Sales606RowDto(
+            SupplierIdentification: source.SupplierIdentification,
+            IdentificationType: SupplierIdentificationType(source.SupplierIdentification),
+            PurchaseKind: ((int)source.PurchaseKind).ToString(CultureInfo.InvariantCulture),
+            DocumentNumber: source.DocumentNumber,
+            ModifiedDocumentNumber: source.ModifiedDocumentNumber,
+            DocumentDate: source.DocumentDate,
+            PaymentDate: source.PaymentDate,
+            ServicesAmount: services,
+            GoodsAmount: goods,
+            TotalAmount: services + goods,
+            ItbisInvoiced: ItbisOf(source.Items),
+            ItbisWithheld: null,
+            ItbisSubjectToProportionality: null,
+            ItbisTakenToCost: null,
+            ItbisToAdvance: null,
+            ItbisPerceivedInPurchases: null,
+            IncomeTaxWithholdingType: null,
+            IncomeTaxWithheldAmount: null,
+            IsrPerceivedInPurchases: null,
+            SelectiveConsumptionTax: null,
+            OtherTaxes: null,
+            LegalTipAmount: null,
+            PaymentMethod: ((int)source.PaymentMethod).ToString(CultureInfo.InvariantCulture));
+    }
+
+    // The amount of the lines of a kind: the format splits the amount of the
+    // purchase between the services (the eighth casilla) and the goods (the
+    // ninth one).
+    private static decimal AmountOf(IReadOnlyList<Sales606ItemSourceDto> items, SupplyKind kind)
+        => items.Where(item => item.SupplyKind == kind).Sum(item => item.Subtotal);
+
+    // The ITBIS of the purchase: the rate of every line times the amount of
+    // the line, rounded at the line, the way the sale does it.
+    private static decimal ItbisOf(IReadOnlyList<Sales606ItemSourceDto> items)
+        => items.Sum(item => decimal.Round(item.Subtotal * EcfTaxRates.FractionOf(item.TaxCode), 2));
+
+    // The format asks for the type of the identification of the supplier: one
+    // for a company RNC and two for a cedula. The type is not stored: it is
+    // derived from the identification itself, the way the 607 derives the
+    // type of the buyer. The 606 has no third type, so an identification
+    // that is not an RNC is reported as a cedula.
+    private static string SupplierIdentificationType(string? supplierIdentification)
+    {
+        if (string.IsNullOrWhiteSpace(supplierIdentification))
+            return "2";
+
+        if (!Rnc.TryParse(supplierIdentification, out var rnc))
+            return "2";
+
+        return rnc.Type == RncType.PersonaJuridica ? "1" : "2";
+    }
 
     private static EitherAsync<Error, Period> ValidPeriod(int year, int month)
         => EitherAsync<Error, Period>

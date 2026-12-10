@@ -94,4 +94,52 @@ public class DgiiReportRepository(VolterpDbContext context) : IDgiiReportReposit
             .ThenBy(source => source.DocumentNumber)
             .ToList();
     }
+
+    public async Task<IReadOnlyList<Sales606SourceDto>> GetSales606SourcesAsync(
+        Guid companyId, DateOnly from, DateOnly to, CancellationToken ct = default)
+    {
+        // The purchases of the period: the ones that were completed, because
+        // a purchase that was not completed is not a document yet.
+        //
+        // The period is the date of the document, which is the business date
+        // of the purchase: that is the day that identifies the document, and
+        // it is the day the Office Virtual asks for (when an NCF is sent a
+        // second time, the original date goes again).
+        var purchases = await context.Purchases
+            .Where(purchase => purchase.CompanyId == companyId
+                && purchase.Status == EntityStatus.Completed
+                && purchase.BusinessDate >= from
+                && purchase.BusinessDate <= to
+                // A line that the Office Virtual would refuse rejects the
+                // whole file, not only that line. A purchase without a fiscal
+                // document or without the identification of its supplier would
+                // produce a line with an empty column, so it stays out of the
+                // file. The accountant sees the ones that were left out in the
+                // screen of the period.
+                && purchase.Ncf != null
+                && purchase.Ncf != ""
+                && purchase.SupplierTaxId != null
+                && purchase.SupplierTaxId != "")
+            .Select(purchase => new Sales606SourceDto(
+                purchase.SupplierTaxId,
+                purchase.PurchaseKind,
+                purchase.Ncf,
+                purchase.ModifiedNcf,
+                purchase.BusinessDate,
+                purchase.PaymentDate,
+                purchase.PaymentMethod,
+                // The lines are what split the amount of the purchase between
+                // the goods and the services, and what carries the rate of
+                // the ITBIS.
+                purchase.Items.Select(item => new Sales606ItemSourceDto(
+                    item.Subtotal,
+                    item.SupplyKind,
+                    item.TaxCode)).ToList()))
+            .ToListAsync(ct);
+
+        return purchases
+            .OrderBy(source => source.DocumentDate)
+            .ThenBy(source => source.DocumentNumber)
+            .ToList();
+    }
 }
