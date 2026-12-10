@@ -1,4 +1,5 @@
 using Volterp.Domain.Entities;
+using Volterp.Domain.Enums;
 
 namespace Volterp.Application.DTOs.PurchaseDtos;
 
@@ -12,6 +13,12 @@ public record PurchaseItemDto : IMapFrom<PurchaseItem>
     public decimal UnitPrice { get; set; }
     public decimal Subtotal { get; set; }
 
+    /// <summary>
+    /// What the line is: a good or a service. It is what splits the amount of
+    /// the line between the goods and the services of the format 606.
+    /// </summary>
+    public SupplyKind SupplyKind { get; set; } = SupplyKind.Good;
+
     public void MapFrom(PurchaseItem source)
     {
         Id = source.Id;
@@ -21,5 +28,6 @@ public record PurchaseItemDto : IMapFrom<PurchaseItem>
         Quantity = source.Quantity;
         UnitPrice = source.UnitPrice;
         Subtotal = source.Subtotal;
+        SupplyKind = source.SupplyKind;
     }
 }

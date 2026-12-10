@@ -5,6 +5,7 @@ using Volterp.Application.Helpers;
 using Volterp.Application.Interfaces;
 using Volterp.Domain.Entities;
 using Volterp.Domain.Enums;
+using Volterp.Domain.ValueObjects;
 
 namespace Volterp.Application.Services;
 
@@ -41,10 +42,18 @@ public class SupplierService(IUnitOfWork unitOfWork, ICodeGeneratorService codes
             .Ensure(x => !string.IsNullOrEmpty(x.Email),
                 new Error("The email must be specified."))
             .Ensure(_=> request.Email.IsValidEmail(), _=> new Error("The email is not valid"))
+            // The tax id of the supplier is the RNC or the cedula that the
+            // format 606 reports in its first two casillas. The value object
+            // is the only source of truth of what a tax id looks like.
+            .Ensure(x => string.IsNullOrWhiteSpace(x.TaxId) || Rnc.TryParse(x.TaxId, out _),
+                new Error(Constants.SupplierTaxIdInvalidMessage))
             .Map(_ => request.Project())
             .Map(supplier =>
             {
                 supplier.CompanyId = companyId;
+                // The tax id is kept in the form the project uses everywhere:
+                // the value object decides what a tax id is.
+                supplier.TaxId = TheTaxIdOfTheSupplier(request.TaxId);
                 if (userId.HasValue) supplier.SetCreatedBy(userId.Value);
                 return supplier;
             })
@@ -75,6 +84,8 @@ public class SupplierService(IUnitOfWork unitOfWork, ICodeGeneratorService codes
             .Ensure(_ => !string.IsNullOrEmpty(request.Address), new Error("The address must be specified."))
             .Ensure(_ => !string.IsNullOrEmpty(request.Email), new Error("The email must be specified."))
             .Ensure(_=> request.Email.IsValidEmail(), _=> new Error("The email is not valid"))
+            .Ensure(r => string.IsNullOrWhiteSpace(request.TaxId) || Rnc.TryParse(request.TaxId, out _),
+                new Error(Constants.SupplierTaxIdInvalidMessage))
             .FlatMap(async supplier => await unitOfWork.Suppliers.GetSupplierByIdAsync(id, ct),
                 exception => new Error($"Error: {exception.Message}"))
             .FlatMap(async supplier =>
@@ -95,6 +106,10 @@ public class SupplierService(IUnitOfWork unitOfWork, ICodeGeneratorService codes
                     s.ImageUrl = request.ImageUrl;
                     s.ContactPerson = request.ContactPerson!;
                     s.Code = resolvedCode;
+                    // The tax id of the supplier in the form the project uses
+                    // everywhere: a request that does not bring one leaves the
+                    // supplier without identification.
+                    s.TaxId = TheTaxIdOfTheSupplier(request.TaxId);
                     s.UpdatedAt = DateTime.Now;
                     if (userId.HasValue) s.SetUpdatedBy(userId.Value);
 
@@ -131,6 +146,13 @@ public class SupplierService(IUnitOfWork unitOfWork, ICodeGeneratorService codes
             }, exception => new Error($"Error:{exception.Message}"))
             .Run();
     }
+
+    /// <summary>
+    /// The tax id of the supplier in the form the project uses everywhere: the
+    /// value object is the only source of truth of what a tax id looks like.
+    /// </summary>
+    private static string? TheTaxIdOfTheSupplier(string? taxId)
+        => Rnc.TryParse(taxId, out var rnc) ? rnc.Value : null;
 
     /// <summary>
     /// Resolves the code of a new supplier: the user-provided one (trimmed) when it

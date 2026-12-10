@@ -73,4 +73,10 @@ public static class Constants
     public const string SalePaymentMethodInvalidMessage = "The form of payment is not valid.";
     public const string SaleAnnulmentTypeInvalidMessage = "The type of the annulment is not valid.";
     public const string SaleIncomeTypeInvalidMessage = "The type of income is not valid.";
+
+    public const string SupplierTaxIdInvalidMessage = "The tax id of the supplier is not valid.";
+    public const string PurchaseNcfInvalidMessage = "The NCF of the purchase is not valid.";
+    public const string PurchasePaymentMethodInvalidMessage = "The form of payment is not valid.";
+    public const string PurchaseKindInvalidMessage = "The kind of the purchase is not valid.";
+    public const string PurchaseSupplyKindInvalidMessage = "The classification of the line is not valid.";
 }

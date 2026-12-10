@@ -15,6 +15,14 @@ public record SupplierDto:IMapFrom<Supplier>
     public string? Category { get; set; }
     public string? ContactPerson { get; set; }
     public string? ImageUrl { get; set; }
+
+    /// <summary>
+    /// The RNC or cedula of the supplier: the format 606 reports it in its
+    /// first two casillas. The type of the identification is not stored: it
+    /// is derived when the report is read.
+    /// </summary>
+    public string? TaxId { get; set; }
+
     public bool IsActive { get; set; } = true;
     public DateTime? CreatedAt { get; set; } = DateTime.Now;
     public DateTime? UpdatedAt { get; set; }
@@ -31,6 +39,7 @@ public record SupplierDto:IMapFrom<Supplier>
         Category = source.Category;
         ContactPerson = source.ContactPerson;
         ImageUrl = source.ImageUrl;
+        TaxId = source.TaxId;
         IsActive = source.IsActive;
         CreatedAt = source.CreatedAt;
         UpdatedAt = source.UpdatedAt;

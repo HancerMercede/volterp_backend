@@ -14,6 +14,14 @@ public record UpdateSupplierRequest
     public string? ContactPerson { get; set; }
     public string? ImageUrl { get; set; }
     public string? Code { get; set; }
+
+    /// <summary>
+    /// The RNC or cedula of the supplier: the format 606 reports it in its
+    /// first two casillas. The type of the identification is not stored: it
+    /// is derived when the report is read.
+    /// </summary>
+    public string? TaxId { get; set; }
+
     public bool IsActive { get; set; } = true;
     public DateTime? UpdatedAt { get; set; }
 }
