@@ -154,7 +154,7 @@
 | RD4 | S5 | inline (parent) | PENDING | La **606 de compras**: el lector + `Sales606TextWriter` + `GET api/dgii-reports/sales-606.txt`. Hoy el **100% de la compra es bien** (casilla 9) y la casilla 8 va en cero (decisión del dueño, L14); la clasificación vive en la línea de la compra para que el primer servicio sea **dato, no código**. El lector también trae las **compras recibidas como e-CF** (`docs/Informe-Tecnico-eCF-v1.0.txt:534`: el receptor de un e-CF reporta la compra en la 606) |
 | RD4b | S5 | inline (parent) | done (2026-12-10) — `b751e29` | El **dominio de la compra** para la 606: el RNC del proveedor (`Supplier.TaxId` + la foto en la compra), el NCF, la forma y la fecha de pago, el **tipo de bienes y servicios comprados** (casilla 3, los 11 valores del instructivo), y en la línea la **tasa de ITBIS copiada del producto** y la clasificación **bien/servicio** (default **Bien**, L14). Defaults **en el modelo** (`HasDefaultValue` + `ValueGeneratedNever`), como en RD2b. Las casillas de retenciones (12-15, 17-18, 20-22) **no se modelan**: el ERP no las tiene y las entra el contador en la OFV, igual que los ceros de la 607 (L13). Hecho: la fecha del documento es el `BusinessDate` que ya tenía (sin columna nueva) y el tipo de identificación se deriva en la lectura |
 | RD5 | S5 | inline (parent) | done (2026-12-07) — `7c434cf` | La **608 de anulados**: la razón y la fecha de la anulación, en el comprobante normal (que hoy no tiene estado) y en el electrónico |
-| RD6 | S5 | inline (parent) | PENDING | El **RFCE**: el mapeo de la venta al `RfceDocument` y la llamada al web service de recepción (conecta con T29 del plan de e-CF) |
+| RD6 | S5 | inline (parent) | PENDING | El **RFCE**: **el trabajo ya está escrito** en el wip `wip/rfce-y-bugs-2026-11-21` (`595567a`: el mapper, el cliente DGII, el writer XML y sus tests) → la unidad es **traer ese commit a esta rama** y revisarlo/adaptarlo, no reimplementarlo (L20) |
 | RD7 | S2, S3 | handoff al front (`erp-mvp`) | PENDING | La pantalla del período: qué se generó, qué falta y qué se subió. Es el módulo que hoy no existe |
 | RD2b | S5 | inline (parent) | done (2026-12-07) — `a178731` | La **forma de pago** y el **tipo de ingreso** en la venta: las siete casillas de pago (17-23) del instructivo de la 607 y su casilla 5. Sin ellas la suma de las casillas de pago no puede igualar el total de la factura, y el archivo lo rechaza la OFV. Columnas nuevas en `Sale`, enums del dominio y migración |
 | RD2c | S5 | handoff al front (`erp-mvp`) | PENDING | El `SaleDto` del front expone los cuatro campos que el back ya creó (`paymentMethod`, `incomeType`, `annulmentType`, `annulmentDate`): hoy **0 coincidencias** en `erp-mvp/src` → las columnas de RD2b y RD5b no tienen consumidor |
@@ -433,4 +433,21 @@
 - La forma del encabezado está aislada en **un método por writer** (`Header()`), no en un punto común → una corrección es una línea **en cada uno de los dos writers** más los cuatro literales de los tests.
 
 **Artefactos del verificador** (para borrar si sobran): `/tmp/tmp.8P5Srqi5XT`, `/d/vtmp/tmp.Mq10woex4H`, `/d/vtmp/tmp.2m6SrqjFov` (este último tiene las pruebas de sonda y una copia congelada de los writers anteriores: **no se commitean**, un test no lleva una copia de un commit pasado).
+
+### L20 — 2026-12-10 — el mapa de las otras ramas: qué no se pisa
+
+**Del dueño**: "analices lo que debemos hacer y tratar de no pisar los cambios de otras ramas".
+
+**Lo que hay sin mergear** (verificado con `git diff-tree` sobre cada rama):
+
+- **BACK**: una sola rama con trabajo sin mergear: `wip/rfce-y-bugs-2026-11-21` (`595567a`, 1 commit, 24 archivos) → **el RFCE (T29c) y los arreglos de la venta**. Todo lo demás (contabilidad, UX12, el carril de mercado) **ya está en `development`** → no hay nada que pisar.
+- **FRONT**: dos ramas: `feature/multi-role-contract` (1 commit: el usuario tiene muchos roles) y `wip/carrito-y-factura-comercial-2026-11-21` (1 commit: el carrito del POS y la factura comercial).
+
+**El único choque en el back**: `Volterp.Application/Services/SaleService.cs`, que tocaron los dos lados — **en zonas distintas**: nuestra feature (RD2b) pone la validación de los enums de la 607 (`Enum.IsDefined`) y la asignación de la forma de pago y el tipo de ingreso; el wip arregla el lookup de productos repetidos y la factura comercial sin comprobante → sin conflicto de texto ni de sentido.
+
+**Lo que sale del análisis**:
+
+1. **RD6 no se reimplementa**: el RFCE **ya está escrito** en el wip (el mapper, el cliente DGII, el writer XML y sus tests). La unidad es **traer ese commit a esta rama** (`git cherry-pick 595567a`) y revisarlo/adaptarlo → el trabajo del dueño no se duplica ni se pierde, y el merge futuro no choque.
+2. **La 606 lee el e-CF recibido, no lo toca**: el lector de las compras trae los comprobantes electrónicos adquiridos (`ReceivedElectronicInvoice`) **en solo lectura** → el módulo del e-CF (`Volterp.ElectronicInvoicing`) **no se modifica**. Si alguna vez hace falta **enlazar** un e-CF recibido con una compra, eso sí es un cambio del módulo del e-CF y tiene que estar justificado aquí antes de hacerlo.
+3. **El front se hace al final y sobre la base correcta**: RD2c toca `src/domain/types/index.ts`, el mismo archivo que `feature/multi-role-contract` → el trabajo del front sale de una base que ya contenga esa rama (o ella se mergea antes). Las claves de i18n de RD4d y RD7 van al final, cuando el wip del carrito esté mergeado.
 
