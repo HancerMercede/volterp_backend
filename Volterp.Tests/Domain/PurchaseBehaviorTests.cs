@@ -2,6 +2,7 @@
 using Volterp.Domain.Entities;
 using Volterp.Domain.Enums;
 using Volterp.Domain.Exceptions;
+using Volterp.ElectronicInvoicing;
 using Xunit;
 using Volterp.Tests.TestHelpers;
 
@@ -142,6 +143,53 @@ public class PurchaseBehaviorTests
 
         act.Should().Throw<ArgumentException>()
             .WithMessage("*quantity*");
+    }
+
+    // ===== AddItem: the fiscal facts of the line (format 606) =====
+
+    [Fact]
+    public void AddItem_WithTheClassificationOfTheLine_KeepsIt()
+    {
+        var purchase = CreatePurchase(items: []);
+
+        purchase.AddItem(productId: Guid7TestValues.ProductA, productName: "P", quantity: 1, unitPrice: 100,
+            taxCode: TaxCode.ItbisTasa1, supplyKind: SupplyKind.Service);
+
+        purchase.Items.First().SupplyKind.Should().Be(SupplyKind.Service,
+            "the line says what the purchase was: a good or a service. The format 606 splits the amount with it.");
+    }
+
+    [Fact]
+    public void AddItem_WithoutTheClassificationOfTheLine_DefaultsToGood()
+    {
+        var purchase = CreatePurchase(items: []);
+
+        purchase.AddItem(productId: Guid7TestValues.ProductA, productName: "P", quantity: 1, unitPrice: 100);
+
+        purchase.Items.First().SupplyKind.Should().Be(SupplyKind.Good,
+            "the company works with inventory and products: the first service has to be data, not a change of code.");
+    }
+
+    [Fact]
+    public void AddItem_WithTheRateOfTheLine_KeepsIt()
+    {
+        var purchase = CreatePurchase(items: []);
+
+        purchase.AddItem(productId: Guid7TestValues.ProductA, productName: "P", quantity: 1, unitPrice: 100,
+            taxCode: TaxCode.ItbisTasa2);
+
+        purchase.Items.First().TaxCode.Should().Be(TaxCode.ItbisTasa2);
+    }
+
+    [Fact]
+    public void AddItem_WithoutTheRateOfTheLine_DeclaresItNotTaxable()
+    {
+        var purchase = CreatePurchase(items: []);
+
+        purchase.AddItem(productId: Guid7TestValues.ProductA, productName: "P", quantity: 1, unitPrice: 100);
+
+        purchase.Items.First().TaxCode.Should().Be(TaxCode.NoFacturable,
+            "a line without a rate cannot be taxed: it is declared not taxable instead of inventing a rate.");
     }
 
     // ===== RemoveItem =====

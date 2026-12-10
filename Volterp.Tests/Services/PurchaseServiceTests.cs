@@ -1,5 +1,10 @@
-﻿using EitherWay;
+﻿using System.Reflection;
+using EitherWay;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Moq;
 using Volterp.Application.DTOs.PurchaseDtos;
 using Volterp.Application.Exceptions.AppErrors;
@@ -8,6 +13,8 @@ using Volterp.Application.Interfaces;
 using Volterp.Application.Services;
 using Volterp.Domain.Entities;
 using Volterp.Domain.Enums;
+using Volterp.ElectronicInvoicing;
+using Volterp.Infrastructure.Data;
 using Xunit;
 using Volterp.Tests.TestHelpers;
 
@@ -967,6 +974,154 @@ public class PurchaseServiceTests
         mockPurchasesRepo.Verify(r => r.UpdatePurchaseAsync(It.IsAny<Purchase>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    // ===== The fiscal facts of the line (format 606) =====
+
+    [Fact]
+    public async Task CreatePurchaseAsync_WithAProductLine_CopiesTheRateOfTheProduct()
+    {
+        // ARRANGE
+        var mockUnitOfWork = new Mock<IUnitOfWork>();
+        var mockPurchasesRepo = new Mock<IPurchaseRepository>();
+        var mockProductsRepo = new Mock<IProductRepository>();
+
+        var product = new Product
+        {
+            Id = Guid7TestValues.ProductA, Stock = 10, CompanyId = Guid7TestValues.CompanyA,
+            Name = "Test Product", TaxCode = TaxCode.ItbisTasa2
+        };
+
+        Purchase? persisted = null;
+        mockPurchasesRepo.Setup(r => r.AddPurchaseAsync(It.IsAny<Purchase>(), It.IsAny<CancellationToken>()))
+            .Callback<Purchase, CancellationToken>((p, _) => persisted = p)
+            .ReturnsAsync((Purchase p, CancellationToken ct) => p);
+
+        mockProductsRepo.Setup(r => r.GetProductsByIdsAsync(It.IsAny<IEnumerable<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<Product> { product });
+
+        mockUnitOfWork.Setup(u => u.Purchases).Returns(mockPurchasesRepo.Object);
+        mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
+        mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var mockCodes = BuildCodeGenerator();
+        var service = new PurchaseService(mockUnitOfWork.Object, mockCodes.Object);
+        var request = new CreatePurchaseRequest(
+            Guid7TestValues.SupplierA,
+            "Test Supplier",
+            EntityStatus.Pending,
+            500,
+            "Test",
+            new List<CreatePurchaseItemRequest>
+            {
+                new(Guid7TestValues.ProductA, "Test Product", "CODE123", 5, 100, 500)
+            });
+
+        // ACT
+        await service.CreatePurchaseAsync(request, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+
+        // ASSERT - the line keeps a copy of the rate the product had: if the
+        // product is re-rated later, the purchase does not move.
+        persisted.Should().NotBeNull();
+        persisted!.Items.Single().TaxCode.Should().Be(TaxCode.ItbisTasa2,
+            "the format 606 reports the ITBIS of the line: the rate of the product has to travel with it.");
+    }
+
+    [Fact]
+    public async Task CreatePurchaseAsync_WithALineWithoutProduct_DeclaresItNotTaxable()
+    {
+        // ARRANGE
+        var mockUnitOfWork = new Mock<IUnitOfWork>();
+        var mockPurchasesRepo = new Mock<IPurchaseRepository>();
+        var mockProductsRepo = new Mock<IProductRepository>();
+
+        Purchase? persisted = null;
+        mockPurchasesRepo.Setup(r => r.AddPurchaseAsync(It.IsAny<Purchase>(), It.IsAny<CancellationToken>()))
+            .Callback<Purchase, CancellationToken>((p, _) => persisted = p)
+            .ReturnsAsync((Purchase p, CancellationToken ct) => p);
+
+        mockProductsRepo.Setup(r => r.GetProductsByIdsAsync(It.IsAny<IEnumerable<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<Product>());
+
+        mockUnitOfWork.Setup(u => u.Purchases).Returns(mockPurchasesRepo.Object);
+        mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
+        mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var mockCodes = BuildCodeGenerator();
+        var service = new PurchaseService(mockUnitOfWork.Object, mockCodes.Object);
+        var request = new CreatePurchaseRequest(
+            Guid7TestValues.SupplierA,
+            "Test Supplier",
+            EntityStatus.Pending,
+            500,
+            "Test",
+            new List<CreatePurchaseItemRequest>
+            {
+                new(Guid.NewGuid(), "Service", "CODE123", 5, 100, 500)
+            });
+
+        // ACT
+        await service.CreatePurchaseAsync(request, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+
+        // ASSERT - without a product there is no rate: the line is declared
+        // not taxable instead of inventing one.
+        persisted.Should().NotBeNull();
+        persisted!.Items.Single().TaxCode.Should().Be(TaxCode.NoFacturable);
+    }
+
+    [Fact]
+    public async Task UpdatePurchaseAsync_CopiesTheRateOfTheProductIntoTheNewLines()
+    {
+        // ARRANGE
+        var mockUnitOfWork = new Mock<IUnitOfWork>();
+        var mockPurchasesRepo = new Mock<IPurchaseRepository>();
+        var mockProductsRepo = new Mock<IProductRepository>();
+
+        var product = new Product
+        {
+            Id = Guid7TestValues.ProductA, Stock = 10, CompanyId = Guid7TestValues.CompanyA,
+            Name = "Test", TaxCode = TaxCode.ItbisTasa1
+        };
+
+        var existingPurchase = new Purchase
+        {
+            Id = Guid7TestValues.PurchaseA, CompanyId = Guid7TestValues.CompanyA, Code = "Comp-007",
+            SupplierId = Guid7TestValues.SupplierA, SupplierName = "Test",
+            Status = EntityStatus.Pending, Total = 500,
+            Items = new List<PurchaseItem>
+            {
+                new() { Id = Guid7TestValues.PurchaseA, ProductId = Guid7TestValues.ProductA, ProductName = "Test", ProductCode = "CODE", Quantity = 5, UnitPrice = 100, Subtotal = 500 }
+            }
+        };
+
+        mockPurchasesRepo.Setup(r => r.GetPurchaseByIdAsync(Guid7TestValues.PurchaseA, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existingPurchase);
+        mockPurchasesRepo.Setup(r => r.UpdatePurchaseAsync(It.IsAny<Purchase>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        mockProductsRepo.Setup(r => r.GetProductsByIdsAsync(It.IsAny<IEnumerable<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<Product> { product });
+
+        mockUnitOfWork.Setup(u => u.Purchases).Returns(mockPurchasesRepo.Object);
+        mockUnitOfWork.Setup(u => u.Products).Returns(mockProductsRepo.Object);
+        mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var service = new PurchaseService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
+        var updateRequest = new UpdatePurchaseRequest(
+            Guid7TestValues.SupplierA,
+            "Updated",
+            EntityStatus.Pending,
+            800,
+            "",
+            new List<CreatePurchaseItemRequest>
+            {
+                new(Guid7TestValues.ProductA, "Test", "CODE", 8, 100, 800)
+            });
+
+        // ACT
+        await service.UpdatePurchaseAsync(Guid7TestValues.PurchaseA, Guid7TestValues.CompanyA, updateRequest, Guid7TestValues.UserA);
+
+        // ASSERT - the lines the update leaves are the ones the product rates
+        existingPurchase.Items.Single().TaxCode.Should().Be(TaxCode.ItbisTasa1);
+    }
+
     // The purchase service asks the generator for the code when the request does
     // not bring one.
     private static Mock<ICodeGeneratorService> BuildCodeGenerator(string code = "Comp-001")
@@ -977,3 +1132,4 @@ public class PurchaseServiceTests
         return mockCodes;
     }
 }
+

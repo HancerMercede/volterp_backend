@@ -9,6 +9,13 @@ public class Supplier : AuditEntity, ITenantScoped
     public string Code { get; set; } = string.Empty;
     public Guid CompanyId { get; set; }
     public string Name { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The RNC or cédula of the supplier: the format 606 reports it in its
+    /// first two casillas. The type of the identification is not stored: it
+    /// is derived when the report is read.
+    /// </summary>
+    public string? TaxId { get; set; }
     public string Email { get; set; } = string.Empty;
     public string Phone { get; set; } = string.Empty;
     public string Address { get; set; } = string.Empty;

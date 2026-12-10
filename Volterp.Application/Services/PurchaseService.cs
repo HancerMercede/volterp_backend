@@ -5,6 +5,7 @@ using Volterp.Application.Helpers;
 using Volterp.Application.Interfaces;
 using Volterp.Domain.Entities;
 using Volterp.Domain.Enums;
+using Volterp.ElectronicInvoicing;
 
 namespace Volterp.Application.Services;
 
@@ -56,9 +57,19 @@ public class PurchaseService(IUnitOfWork unitOfWork, ICodeGeneratorService codes
                 var productMap = products.ToDictionary(p => p.Id);
 
                 // Apply stock increments for each item (one item per product expected)
-                foreach (var item in purchase.Items.Where(i => i.ProductId.HasValue))
+                // and copy the rate of the product into the line: the purchase
+                // keeps the rate it was made at, the way the sale copies the
+                // rate of its product. A line without a product is declared
+                // not taxable instead of inventing a rate.
+                foreach (var item in purchase.Items)
                 {
-                    if (productMap.TryGetValue(item.ProductId!.Value, out var product))
+                    var product = item.ProductId.HasValue && productMap.TryGetValue(item.ProductId.Value, out var found)
+                        ? found
+                        : null;
+
+                    item.TaxCode = product?.TaxCode ?? TaxCode.NoFacturable;
+
+                    if (product is not null)
                         product.IncrementStock(item.Quantity);
                 }
 
@@ -102,10 +113,18 @@ public class PurchaseService(IUnitOfWork unitOfWork, ICodeGeneratorService codes
                         product.DeductStock(item.Quantity, allowNegative: true);
                 }
 
-                // Then: add stock from new items
-                foreach (var item in projected.Items.Where(i => i.ProductId.HasValue))
+                // Then: add stock from new items and copy the rate of the
+                // product into the new lines: the purchase keeps the rate it
+                // was made at.
+                foreach (var item in projected.Items)
                 {
-                    if (productMap.TryGetValue(item.ProductId!.Value, out var product))
+                    var product = item.ProductId.HasValue && productMap.TryGetValue(item.ProductId.Value, out var found)
+                        ? found
+                        : null;
+
+                    item.TaxCode = product?.TaxCode ?? TaxCode.NoFacturable;
+
+                    if (product is not null)
                         product.IncrementStock(item.Quantity);
                 }
 
