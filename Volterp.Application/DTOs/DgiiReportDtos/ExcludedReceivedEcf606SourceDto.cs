@@ -21,4 +21,8 @@ public record ExcludedReceivedEcf606SourceDto(
     // Why the document stayed out: a code of DgiiExclusionReason.
     string Reason,
     // The message that travels with the reading model.
-    string Detail);
+    string Detail,
+    // The day the document was issued, when it carries one: a document that
+    // reads has a date of issue that can be trusted, and it is the period
+    // its file is about.
+    DateOnly? DocumentDate);

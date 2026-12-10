@@ -223,6 +223,40 @@ public class DgiiReportsControllerTests
             "the Office Virtual rejects a file that starts with the byte order mark.");
     }
 
+    // The name of the file is what the Office Virtual expects: the format,
+    // the taxpayer and the period travel in it.
+    [Fact]
+    public async Task DgiiReportsController_NamesTheFileOfThePurchasesTheWayTheOfficeVirtualExpects()
+    {
+        // ARRANGE
+        var mockReports = new Mock<IDgiiReportService>();
+        mockReports
+            .Setup(r => r.GetSales606TextAsync(2026, 11, Guid7TestValues.CompanyA, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Either<Error, Sales606TextDto>.ToRight(
+                new Sales606TextDto("DGII_F_606_101234563_202611.TXT", "101234563|202611|1\r\n130862346|1|09|B0100000001")));
+
+        var mockServiceManager = new Mock<IServiceManager>();
+        mockServiceManager.Setup(m => m.DgiiReports).Returns(mockReports.Object);
+
+        var httpContext = new DefaultHttpContext();
+        var services = new ServiceCollection();
+        services.AddSingleton<ITenantContext>(new FixedTenantContext(Guid7TestValues.CompanyA));
+        httpContext.RequestServices = services.BuildServiceProvider();
+
+        var controller = new DgiiReportsController(mockServiceManager.Object)
+        {
+            ControllerContext = new ControllerContext { HttpContext = httpContext }
+        };
+
+        // ACT
+        var action = await controller.GetSales606Text(2026, 11, CancellationToken.None);
+
+        // ASSERT
+        var file = action.Should().BeOfType<FileContentResult>().Subject;
+        file.FileDownloadName.Should().Be("DGII_F_606_101234563_202611.TXT",
+            "the Office Virtual expects the file of the purchases with that name.");
+    }
+
     [Fact]
     public async Task DgiiReportsController_AnswersTheRowsOfTheAnnulledDocumentsOfThePeriod()
     {

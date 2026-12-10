@@ -1,3 +1,5 @@
+using Volterp.ElectronicInvoicing.Xml;
+
 namespace Volterp.Application.DTOs.DgiiReportDtos;
 
 /// <summary>
@@ -25,5 +27,14 @@ public record ReceivedEcf606SourceDto(
     // taxes, so the base of the line is the amount divided by one plus the
     // rate.
     bool AmountsIncludeItbis,
+    // How the document was paid, in the vocabulary of the signed document
+    // (its "TipoPago"). It is the same fact the twenty-third casilla of the
+    // 606 asks, in the vocabulary of the format.
+    EcfPaymentType? PaymentType,
+    // The document a credit or debit note modifies (its "NCFModificado"):
+    // the fifth casilla of the 606 when there is no purchase of the ERP.
+    string? ModifiedDocumentNumber,
+    // The day the taxpayer received the document.
+    DateOnly ReceivedAt,
     // Why the document is not filed. Null when it is.
     string? ExcludedReason);

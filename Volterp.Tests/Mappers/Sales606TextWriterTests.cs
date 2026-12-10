@@ -139,6 +139,60 @@ public class Sales606TextWriterTests
         DetailFields(text)[0].Should().Be("101234563");
     }
 
+    // The taxpayer writes its RNC with dashes and the file cannot carry
+    // them: the header of the format carries the digits only.
+    [Fact]
+    public void Write_WithATaxpayerThatCarriesDashes_PutsOnlyItsDigitsInTheHeader()
+    {
+        // ACT
+        var text = Sales606TextWriter.Write([Row()], "1-01-23456-3", Year, Month);
+
+        // ASSERT
+        var lines = text.Split("\r\n");
+        lines[0].Should().Be("101234563|202611|1",
+            "the header of the format carries the taxpayer with its digits only.");
+    }
+
+    // A row with a value of its own in every casilla, so that two columns
+    // that change place are caught: the file is a contract with the Office
+    // Virtual and two columns swapped make it reject the form.
+    private static Sales606RowDto RowWithADistinctValueInEveryCasilla() => new(
+        SupplierIdentification: "101234563",
+        IdentificationType: "1",
+        PurchaseKind: "09",
+        DocumentNumber: "B0100000048",
+        ModifiedDocumentNumber: "B0100000047",
+        DocumentDate: new DateOnly(2026, 11, 15),
+        PaymentDate: new DateOnly(2026, 11, 20),
+        ServicesAmount: 1.11m,
+        GoodsAmount: 2.22m,
+        TotalAmount: 3.33m,
+        ItbisInvoiced: 4.44m,
+        ItbisWithheld: 5.55m,
+        ItbisSubjectToProportionality: 6.66m,
+        ItbisTakenToCost: 7.77m,
+        ItbisToAdvance: 8.88m,
+        ItbisPerceivedInPurchases: 9.99m,
+        IncomeTaxWithholdingType: "10",
+        IncomeTaxWithheldAmount: 10.10m,
+        IsrPerceivedInPurchases: 11.11m,
+        SelectiveConsumptionTax: 12.12m,
+        OtherTaxes: 13.13m,
+        LegalTipAmount: 14.14m,
+        PaymentMethod: "15");
+
+    [Fact]
+    public void Write_WithARowThatFillsEveryCasilla_PutsTheWholeLineInTheOrderOfTheInstructivo()
+    {
+        // ACT
+        var text = Sales606TextWriter.Write([RowWithADistinctValueInEveryCasilla()], Taxpayer, Year, Month);
+
+        // ASSERT
+        text.Split("\r\n")[1].Should().Be(
+            "101234563|1|09|B0100000048|B0100000047|20261115|20261120|1.11|2.22|3.33|4.44|5.55|6.66|7.77|8.88|9.99|10|10.10|11.11|12.12|13.13|14.14|15",
+            "the twenty-three casillas of the instructivo go in its order, and two of them swapped make the Office Virtual reject the form.");
+    }
+
     [Fact]
     public void Write_WithAModifiedDocument_PutsItInItsCasilla()
     {

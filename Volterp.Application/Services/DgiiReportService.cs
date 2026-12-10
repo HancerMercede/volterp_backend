@@ -9,6 +9,7 @@ using Volterp.Domain.Enums;
 using Volterp.Domain.Policies;
 using Volterp.Domain.ValueObjects;
 using Volterp.ElectronicInvoicing;
+using Volterp.ElectronicInvoicing.Xml;
 
 namespace Volterp.Application.Services;
 
@@ -270,13 +271,74 @@ public class DgiiReportService(IUnitOfWork unitOfWork) : IDgiiReportService
                     purchase.SupplierName,
                     purchase.SupplierIdentification,
                     purchase.Reason)).ToList(),
-                excludedReceived.Select(document => new DgiiExcludedElectronicDocumentDto(
-                    document.DocumentNumber,
-                    document.IssuerTaxId,
-                    document.ReceivedDate,
-                    document.Reason,
-                    document.Detail)).ToList()));
+                excludedReceived.Select(ToExcludedDocument)
+                    .Concat(ExcludedWithoutPaymentMethod(purchases, received, from, to).Select(ToExcludedDocument))
+                    .ToList()));
     }
+
+    // The electronic document the taxpayer received that stayed out of the
+    // file, as the screen of the period shows it.
+    private static DgiiExcludedElectronicDocumentDto ToExcludedDocument(ExcludedReceivedEcf606SourceDto document)
+        => new(
+            document.DocumentNumber,
+            document.IssuerTaxId,
+            document.ReceivedDate,
+            document.Reason,
+            document.Detail,
+            document.DocumentDate);
+
+    // The received documents that stay out of the file of a period because
+    // they do not say how they were paid in the vocabulary of the 606 and no
+    // purchase of the ERP carries the form of payment for them. The
+    // accountant has to know that they are not in the file, so the reason
+    // travels with them.
+    private static List<ExcludedReceivedEcf606SourceDto> ExcludedWithoutPaymentMethod(
+        IReadOnlyList<Sales606SourceDto> purchases,
+        IReadOnlyList<ReceivedEcf606SourceDto> received,
+        DateOnly from,
+        DateOnly to)
+    {
+        var excluded = new List<ExcludedReceivedEcf606SourceDto>();
+
+        foreach (var document in received)
+        {
+            // The document that does not read is reported by the reader, with
+            // its own reason.
+            if (document.DocumentDate is null)
+                continue;
+
+            // The period of the document is the one of its date of issue: it
+            // is the file it would have been in.
+            if (document.DocumentDate < from || document.DocumentDate > to)
+                continue;
+
+            // The purchase of the ERP is the source of the form of payment
+            // when there is one: the document is filed with it.
+            var hasPurchase = purchases.Any(purchase => IsTheSameDocument(purchase, document));
+
+            if (!CannotBeFiled(document, hasPurchase))
+                continue;
+
+            excluded.Add(new ExcludedReceivedEcf606SourceDto(
+                document.IssuerTaxId,
+                document.DocumentNumber,
+                document.ReceivedAt,
+                DgiiExclusionReason.MissingPaymentMethod,
+                "The electronic document does not say how it was paid in the vocabulary of the 606, and no purchase of the ERP carries the form of payment for it.",
+                document.DocumentDate));
+        }
+
+        return excluded;
+    }
+
+    // The two records of one fiscal document: the purchase of the ERP and
+    // the electronic invoice the taxpayer received are the same document when
+    // they carry the same document number.
+    private static bool IsTheSameDocument(Sales606SourceDto purchase, ReceivedEcf606SourceDto document)
+        => string.Equals(
+            purchase.DocumentNumber?.Trim(),
+            document.DocumentNumber?.Trim(),
+            StringComparison.OrdinalIgnoreCase);
 
     // One line per fiscal document: a purchase of the ERP and an electronic
     // invoice the taxpayer received that carry the same document number are
@@ -369,6 +431,13 @@ public class DgiiReportService(IUnitOfWork unitOfWork) : IDgiiReportService
         if (documentDate is null || documentDate < from || documentDate > to)
             return null;
 
+        // A document that does not say how it was paid in the vocabulary of
+        // the 606 and has no purchase of the ERP that carries the form of
+        // payment stays out of the file: the twenty-third casilla would come
+        // empty and one inexact line rejects the whole form.
+        if (received is not null && CannotBeFiled(received, purchase is not null))
+            return null;
+
         var items = received?.Items ?? purchase?.Items ?? [];
 
         // The electronic document can say that its amounts already include the
@@ -391,7 +460,10 @@ public class DgiiReportService(IUnitOfWork unitOfWork) : IDgiiReportService
             PurchaseKind: ((int)(purchase?.PurchaseKind
                 ?? PurchaseKind.PurchasesAndExpensesThatFormPartOfCostOfSale)).ToString(CultureInfo.InvariantCulture),
             DocumentNumber: received?.DocumentNumber ?? purchase?.DocumentNumber,
-            ModifiedDocumentNumber: purchase?.ModifiedDocumentNumber,
+            // The document a note modifies: the purchase of the ERP is the
+            // source when there is one, and the reference of the signed
+            // document is the fallback.
+            ModifiedDocumentNumber: purchase?.ModifiedDocumentNumber ?? received?.ModifiedDocumentNumber,
             DocumentDate: documentDate.Value,
             PaymentDate: purchase?.PaymentDate,
             ServicesAmount: services,
@@ -409,13 +481,32 @@ public class DgiiReportService(IUnitOfWork unitOfWork) : IDgiiReportService
             SelectiveConsumptionTax: null,
             OtherTaxes: null,
             LegalTipAmount: null,
-            // The electronic document does not carry the form of payment: its
-            // "TipoPago" has three values and does not map to the seven
-            // forms of the 606, so nothing is invented.
-            PaymentMethod: purchase is null
-                ? null
-                : ((int)purchase.PaymentMethod).ToString(CultureInfo.InvariantCulture));
+            // The form of payment: the purchase of the ERP is the source
+            // when there is one (it is the accountant's own document), and the
+            // "TipoPago" of the signed document is the fallback.
+            PaymentMethod: purchase is not null
+                ? ((int)purchase.PaymentMethod).ToString(CultureInfo.InvariantCulture)
+                : PaymentMethodOf(received?.PaymentType));
     }
+
+    // The form of payment of the 606 in the vocabulary of the signed
+    // document: the document says how the purchase was paid in its
+    // "TipoPago" and the format asks the same thing in its own seven values.
+    // Only the two forms the DGII names in both vocabularies are carried
+    // over; for the third one (the free document) nothing is invented.
+    private static string? PaymentMethodOf(EcfPaymentType? paymentType) => paymentType switch
+    {
+        EcfPaymentType.Cash => ((int)PurchasePaymentMethod.Cash).ToString(CultureInfo.InvariantCulture),
+        EcfPaymentType.Credit => ((int)PurchasePaymentMethod.CreditSale).ToString(CultureInfo.InvariantCulture),
+        _ => null
+    };
+
+    // A received document that does not say how it was paid in the vocabulary
+    // of the 606 and has no purchase of the ERP that carries the form of
+    // payment cannot be filed: the twenty-third casilla would come empty and
+    // one inexact line rejects the whole form.
+    private static bool CannotBeFiled(ReceivedEcf606SourceDto received, bool hasPurchase)
+        => !hasPurchase && PaymentMethodOf(received.PaymentType) is null;
 
     // The amount of the lines of a kind: the format splits the amount of the
     // purchase between the services (the eighth casilla) and the goods (the

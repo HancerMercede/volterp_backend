@@ -31,4 +31,12 @@ public static class DgiiExclusionReason
     /// DGII rejected is not standing, so it is not a purchase to file.
     /// </summary>
     public const string CommercialApprovalRejected = "commercial-approval-rejected";
+
+    /// <summary>
+    /// The document does not say how it was paid in the vocabulary of the 606
+    /// and no purchase of the ERP carries the form of payment for it: the
+    /// twenty-third casilla would come empty, and one inexact line rejects
+    /// the whole form.
+    /// </summary>
+    public const string MissingPaymentMethod = "missing-payment-method";
 }

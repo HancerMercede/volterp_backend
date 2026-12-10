@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using EitherWay;
 using FluentAssertions;
 using Microsoft.Data.Sqlite;
@@ -12,6 +14,7 @@ using Volterp.Application.Services;
 using Volterp.Domain.Entities;
 using Volterp.Domain.Enums;
 using Volterp.ElectronicInvoicing;
+using Volterp.ElectronicInvoicing.Signing;
 using Volterp.ElectronicInvoicing.Xml;
 using Volterp.Infrastructure.Data;
 using Volterp.Infrastructure.Repositories;
@@ -451,6 +454,9 @@ public class DgiiReportServiceTests
         string issuerTaxId = CompanyRnc,
         string? excludedReason = null,
         bool amountsIncludeItbis = false,
+        EcfPaymentType? paymentType = EcfPaymentType.Cash,
+        string? modifiedDocumentNumber = null,
+        DateOnly? receivedAt = null,
         params Sales606ItemSourceDto[] items)
         => new(
             issuerTaxId,
@@ -460,7 +466,20 @@ public class DgiiReportServiceTests
                 ? items
                 : [new Sales606ItemSourceDto(1000m, SupplyKind.Good, TaxCode.ItbisTasa1)],
             amountsIncludeItbis,
+            paymentType,
+            modifiedDocumentNumber,
+            receivedAt ?? new DateOnly(2026, 11, 14),
             excludedReason);
+
+    // The taxpayer that files: the file is named after it and the header of
+    // the format carries it.
+    private static void WithTaxpayer(Mock<IUnitOfWork> unitOfWork)
+    {
+        var mockCompanies = new Mock<ICompanyRepository>();
+        mockCompanies.Setup(r => r.GetCompanyByIdAsync(Guid7TestValues.CompanyA, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Company { Id = Guid7TestValues.CompanyA, TaxId = CompanyRnc });
+        unitOfWork.Setup(u => u.Companies).Returns(mockCompanies.Object);
+    }
 
     private static (Mock<IUnitOfWork> UnitOfWork, Mock<IDgiiReportRepository> Reports) BuildUnitOfWorkWithPurchases(
         params Sales606SourceDto[] sources)
@@ -755,8 +774,9 @@ public class DgiiReportServiceTests
             "the form of payment comes from the purchase when there is one.");
     }
 
-    // The electronic document does not carry the modified document, the date
-    // of the payment nor the form of payment: nothing is invented for them.
+    // The electronic document does not carry the modified document nor the
+    // date of the payment: nothing is invented for them. The form of
+    // payment it does carry is the one of its "TipoPago".
     [Fact]
     public async Task GetSales606RowsAsync_WithAReceivedElectronicInvoice_LeavesTheColumnsItDoesNotCarryEmpty()
     {
@@ -771,11 +791,11 @@ public class DgiiReportServiceTests
         // ASSERT
         var row = Purchases(result)[0];
         row.ModifiedDocumentNumber.Should().BeNull(
-            "the electronic document does not carry a modified document.");
+            "a document that is not a note does not carry a modified document.");
         row.PaymentDate.Should().BeNull(
             "the electronic document does not carry the date of the payment.");
-        row.PaymentMethod.Should().BeNull(
-            "the TipoPago of the electronic document has three values and does not map to the seven forms of the 606.");
+        row.PaymentMethod.Should().Be("1",
+            "the form of payment comes from the TipoPago of the signed document.");
         row.PurchaseKind.Should().Be("9",
             "the electronic document does not carry the nature of the purchase: the default of the model is that it forms part of the cost of sale.");
     }
@@ -806,6 +826,137 @@ public class DgiiReportServiceTests
         row.SelectiveConsumptionTax.Should().BeNull();
         row.OtherTaxes.Should().BeNull();
         row.LegalTipAmount.Should().BeNull();
+    }
+
+    // The signed document says how the purchase was paid in its "TipoPago",
+    // and the format of the 606 asks the same thing in its own vocabulary:
+    // the cash is the first form of payment and the credit is the fourth.
+    [Fact]
+    public async Task GetSales606RowsAsync_WithAReceivedElectronicInvoicePaidInCash_ReportsTheCashAsItsFormOfPayment()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWorkWithPurchasesAndReceived(
+            [Received(documentDate: new DateOnly(2026, 11, 14), paymentType: EcfPaymentType.Cash)]);
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetSales606RowsAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        Purchases(result)[0].PaymentMethod.Should().Be("1",
+            "the cash of the signed document is the first form of payment of the 606.");
+    }
+
+    [Fact]
+    public async Task GetSales606RowsAsync_WithAReceivedElectronicInvoicePaidOnCredit_ReportsTheCreditAsItsFormOfPayment()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWorkWithPurchasesAndReceived(
+            [Received(documentDate: new DateOnly(2026, 11, 14), paymentType: EcfPaymentType.Credit)]);
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetSales606RowsAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        Purchases(result)[0].PaymentMethod.Should().Be("4",
+            "the credit of the signed document is the fourth form of payment of the 606: the purchase to credit.");
+    }
+
+    // A credit or debit note carries the document it modifies: the Office
+    // Virtual raises an alert when the affected document was not remitted.
+    [Fact]
+    public async Task GetSales606RowsAsync_WithAReceivedCreditNote_ReportsTheDocumentItModifies()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWorkWithPurchasesAndReceived(
+            [Received(
+                documentDate: new DateOnly(2026, 11, 14),
+                documentNumber: "B340000000001",
+                modifiedDocumentNumber: "B310000000001")]);
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetSales606RowsAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        Purchases(result)[0].ModifiedDocumentNumber.Should().Be("B310000000001",
+            "the note carries the document it modifies in the fifth casilla of the 606.");
+    }
+
+    // The purchase of the ERP is the accountant's own document: it is the
+    // source of the form of payment and of the document it modifies.
+    [Fact]
+    public async Task GetSales606RowsAsync_WithAPurchaseAndAReceivedNote_KeepsThePurchaseAsTheSource()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWorkWithPurchasesAndReceived(
+            [Received(
+                documentDate: new DateOnly(2026, 11, 14),
+                documentNumber: "B340000000001",
+                paymentType: EcfPaymentType.Credit,
+                modifiedDocumentNumber: "B310000000001")],
+            Purchase(
+                documentNumber: "B340000000001",
+                modifiedDocumentNumber: "B300000000001",
+                paymentMethod: PurchasePaymentMethod.CreditSale));
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetSales606RowsAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        var row = Purchases(result)[0];
+        row.PaymentMethod.Should().Be("4",
+            "the form of payment comes from the purchase of the ERP when there is one.");
+        row.ModifiedDocumentNumber.Should().Be("B300000000001",
+            "the document it modifies comes from the purchase of the ERP when there is one.");
+    }
+
+    // A document that does not say how it was paid in the vocabulary of the
+    // 606 and has no purchase of the ERP that carries the form of payment
+    // stays out of the file: the casilla would come empty and one inexact
+    // line rejects the whole form.
+    [Fact]
+    public async Task GetSales606RowsAsync_WithAReceivedElectronicInvoiceThatDoesNotSayHowItWasPaid_LeavesItOut()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWorkWithPurchasesAndReceived(
+            [Received(documentDate: new DateOnly(2026, 11, 14), paymentType: EcfPaymentType.Free)]);
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetSales606RowsAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        Purchases(result).Should().BeEmpty(
+            "the document does not say how it was paid in the vocabulary of the 606, and no purchase of the ERP carries the form of payment for it.");
+    }
+
+    // The same document with a purchase of the ERP is filed: the purchase
+    // carries the form of payment.
+    [Fact]
+    public async Task GetSales606RowsAsync_WithAReceivedElectronicInvoiceThatDoesNotSayHowItWasPaidAndAPurchase_KeepsItInTheFile()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWorkWithPurchasesAndReceived(
+            [Received(
+                documentDate: new DateOnly(2026, 11, 14),
+                documentNumber: "B340000000001",
+                paymentType: EcfPaymentType.Free)],
+            Purchase(
+                documentNumber: "B340000000001",
+                paymentMethod: PurchasePaymentMethod.Cash));
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetSales606RowsAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        var rows = Purchases(result);
+        rows.Should().HaveCount(1);
+        rows[0].PaymentMethod.Should().Be("1",
+            "the purchase of the ERP carries the form of payment, so the document can be filed.");
     }
 
     [Fact]
@@ -1000,7 +1151,211 @@ public class DgiiReportServiceTests
         fields[10].Should().Be("180.00", "the ITBIS comes from the signed document.");
         fields[11].Should().Be("0.00", "the columns the electronic document does not have go in zero.");
         fields[21].Should().Be("0.00", "the columns the electronic document does not have go in zero.");
-        fields[22].Should().BeEmpty("the electronic document does not carry the form of payment.");
+        fields[22].Should().Be("01", "the cash of the signed document is the first form of payment of the 606.");
+    }
+
+    // The form of payment of the signed document is the same fact the 606
+    // asks in its own vocabulary: the cash is the first form of payment and
+    // the credit is the fourth.
+    [Fact]
+    public async Task GetSales606TextAsync_WithAReceivedElectronicInvoicePaidInCash_PutsTheCashInItsCasilla()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWorkWithPurchasesAndReceived(
+            [Received(documentDate: new DateOnly(2026, 11, 14), paymentType: EcfPaymentType.Cash)]);
+        WithTaxpayer(mockUnitOfWork);
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetSales606TextAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        var lines = ((Either<Error, Sales606TextDto>.Right)result).Value.Content.Split("\r\n");
+        lines.Should().HaveCount(2, "the header and the line of the electronic invoice.");
+        lines[1].Split('|')[22].Should().Be("01",
+            "the cash of the signed document is the first form of payment of the 606.");
+    }
+
+    [Fact]
+    public async Task GetSales606TextAsync_WithAReceivedElectronicInvoicePaidOnCredit_PutsTheCreditInItsCasilla()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWorkWithPurchasesAndReceived(
+            [Received(documentDate: new DateOnly(2026, 11, 14), paymentType: EcfPaymentType.Credit)]);
+        WithTaxpayer(mockUnitOfWork);
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetSales606TextAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        var lines = ((Either<Error, Sales606TextDto>.Right)result).Value.Content.Split("\r\n");
+        lines.Should().HaveCount(2, "the header and the line of the electronic invoice.");
+        lines[1].Split('|')[22].Should().Be("04",
+            "the credit of the signed document is the fourth form of payment of the 606: the purchase to credit.");
+    }
+
+    // A credit or debit note carries the document it modifies: the Office
+    // Virtual raises an alert when the affected document was not remitted.
+    [Fact]
+    public async Task GetSales606TextAsync_WithAReceivedCreditNote_PutsTheDocumentItModifiesInItsCasilla()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWorkWithPurchasesAndReceived(
+            [Received(
+                documentDate: new DateOnly(2026, 11, 14),
+                documentNumber: "B340000000001",
+                modifiedDocumentNumber: "B310000000001")]);
+        WithTaxpayer(mockUnitOfWork);
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetSales606TextAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        var lines = ((Either<Error, Sales606TextDto>.Right)result).Value.Content.Split("\r\n");
+        lines.Should().HaveCount(2, "the header and the line of the note.");
+        lines[1].Split('|')[4].Should().Be("B310000000001",
+            "the note carries the document it modifies in the fifth casilla of the 606.");
+    }
+
+    // A document that does not say how it was paid in the vocabulary of the
+    // 606 and has no purchase of the ERP that carries the form of payment
+    // stays out of the file: the casilla would come empty and one inexact
+    // line rejects the whole form.
+    [Fact]
+    public async Task GetSales606TextAsync_WithAReceivedElectronicInvoiceThatDoesNotSayHowItWasPaid_LeavesItOutOfTheFile()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWorkWithPurchasesAndReceived(
+            [Received(documentDate: new DateOnly(2026, 11, 14), paymentType: EcfPaymentType.Free)]);
+        WithTaxpayer(mockUnitOfWork);
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetSales606TextAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        var lines = ((Either<Error, Sales606TextDto>.Right)result).Value.Content.Split("\r\n");
+        lines.Should().HaveCount(1, "the header alone: the document does not say how it was paid.");
+        lines[0].Should().Be("101234563|202611|0");
+    }
+
+    // The reader of the e-CF is real here: the signed note carries the
+    // document it modifies and says how it was paid, and the file is what
+    // the test sees.
+    [Fact]
+    public async Task GetSales606TextAsync_WithAReceivedCreditNote_KeepsTheDocumentItModifiesInItsCasilla()
+    {
+        // ARRANGE
+        var companyId = Guid7TestValues.CompanyA;
+
+        await using var connection = new SqliteConnection("Filename=:memory:");
+        await connection.OpenAsync();
+
+        var unitOfWork = await BuildUnitOfWorkWithARealReader(
+            connection,
+            companyId,
+            [],
+            [ReceivedEcfTestDocuments.NewInvoice(
+                companyId,
+                SignedCreditNote(new DateOnly(2026, 11, 14), "B340000000001", "B310000000001"),
+                "B340000000001")]);
+
+        var service = new DgiiReportService(unitOfWork);
+
+        // ACT
+        var result = await service.GetSales606TextAsync(2026, 11, companyId);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, Sales606TextDto>.Right>();
+        var lines = ((Either<Error, Sales606TextDto>.Right)result).Value.Content.Split("\r\n");
+        lines.Should().HaveCount(2, "the header and the line of the note.");
+        var fields = lines[1].Split('|');
+        fields[3].Should().Be("B340000000001", "the fiscal document number is the e-NCF.");
+        fields[4].Should().Be("B310000000001",
+            "the note carries the document it modifies in the fifth casilla of the 606.");
+        fields[22].Should().Be("01",
+            "the cash of the signed document is the first form of payment of the 606.");
+    }
+
+    // The credit note the taxpayer received: the signed document with the
+    // reference to the invoice it modifies.
+    private static string SignedCreditNote(DateOnly issuedAt, string encf, string modifiedEncf)
+    {
+        var lines = new List<EcfItem>
+        {
+            new()
+            {
+                LineNumber = 1,
+                TaxTreatment = TaxCode.ItbisTasa1,
+                Name = "Producto",
+                Kind = EcfItemKind.Goods,
+                Quantity = 1m,
+                UnitPrice = 1000m,
+                Amount = 1000m
+            }
+        };
+
+        var moment = issuedAt.ToDateTime(new TimeOnly(10, 30));
+
+        var document = new EcfDocument
+        {
+            DocumentType = EcfDocumentType.CreditNote,
+            Identity = new EcfIdentity
+            {
+                LineAmountsIncludeItbis = false,
+                ENCF = encf,
+                SequenceExpiresAt = new DateTime(2028, 12, 31),
+                TypeIncome = EcfTypeIncome.Operations,
+                PaymentType = EcfPaymentType.Cash,
+                CreditNoteBeyondThirtyDays = false
+            },
+            Issuer = new EcfIssuer
+            {
+                TaxId = "130862346",
+                BusinessName = "Proveedor SRL",
+                Address = "Calle Duarte 45, Santo Domingo",
+                IssuedAt = moment
+            },
+            Buyer = null,
+            Totals = EcfTotalsCalculator.Calculate(lines),
+            Items = lines,
+            Reference = new EcfReference
+            {
+                ModifiedENCF = modifiedEncf,
+                ModifiedAt = new DateTime(2026, 10, 1),
+                ModificationCode = EcfModificationCode.CorrectsAmounts
+            },
+            SignedAt = moment
+        };
+
+        return new XmlDsigEcfSigner().Sign(new EcfXmlWriter().Write(document), NoteCertificate);
+    }
+
+    // The certificate the note is signed with: a self-signed one that stands
+    // for the issuer of the document.
+    private static readonly X509Certificate2 NoteCertificate = CreateNoteCertificate();
+
+    private static X509Certificate2 CreateNoteCertificate()
+    {
+        const string password = "volterp-note-test-password";
+
+        using var rsa = RSA.Create(2048);
+        var request = new CertificateRequest(
+            "CN=Volterp Received Note Test, C=DO",
+            rsa,
+            HashAlgorithmName.SHA256,
+            RSASignaturePadding.Pkcs1);
+
+        using var certificate = request.CreateSelfSigned(
+            DateTimeOffset.UtcNow.AddDays(-1),
+            DateTimeOffset.UtcNow.AddDays(365));
+
+        return X509CertificateLoader.LoadPkcs12(
+            certificate.Export(X509ContentType.Pfx, password),
+            password,
+            X509KeyStorageFlags.EphemeralKeySet);
     }
 
     [Fact]
@@ -1379,13 +1734,15 @@ public class DgiiReportServiceTests
                     "E310000000001",
                     new DateOnly(2026, 11, 14),
                     DgiiExclusionReason.DocumentDoesNotRead,
-                    "The digital signature of the signed document does not verify."),
+                    "The digital signature of the signed document does not verify.",
+                    null),
                 new ExcludedReceivedEcf606SourceDto(
                     CompanyRnc,
                     "E310000000002",
                     new DateOnly(2026, 11, 15),
                     DgiiExclusionReason.CommercialApprovalRejected,
-                    "The commercial approval of the document was rejected by the DGII.")
+                    "The commercial approval of the document was rejected by the DGII.",
+                    null)
             ]);
         var service = new DgiiReportService(mockUnitOfWork.Object);
 
@@ -1404,6 +1761,36 @@ public class DgiiReportServiceTests
         summary.Missing.ElectronicDocuments[1].Reason.Should().Be(DgiiExclusionReason.CommercialApprovalRejected);
         summary.Missing.ElectronicDocuments[1].Detail.Should().Be(
             "The commercial approval of the document was rejected by the DGII.");
+    }
+
+    // The document that does not say how it was paid in the vocabulary of the
+    // 606 and has no purchase of the ERP that carries the form of payment
+    // stays out of the file, and the accountant has to know why.
+    [Fact]
+    public async Task GetPeriodSummaryAsync_WithAReceivedElectronicInvoiceThatDoesNotSayHowItWasPaid_SaysWhyItStayedOut()
+    {
+        // ARRANGE
+        var (mockUnitOfWork, _) = BuildUnitOfWorkForTheSummary(
+            received:
+            [
+                Received(
+                    documentDate: new DateOnly(2026, 11, 14),
+                    documentNumber: "B340000000001",
+                    paymentType: EcfPaymentType.Free)
+            ]);
+        var service = new DgiiReportService(mockUnitOfWork.Object);
+
+        // ACT
+        var result = await service.GetPeriodSummaryAsync(2026, 11, Guid7TestValues.CompanyA);
+
+        // ASSERT
+        var summary = Summary(result);
+        summary.Formats[2].RecordCount.Should().Be(0,
+            "the document cannot be filed: the casilla of the form of payment would come empty.");
+        summary.Missing.ElectronicDocuments.Should().HaveCount(1);
+        summary.Missing.ElectronicDocuments[0].DocumentNumber.Should().Be("B340000000001");
+        summary.Missing.ElectronicDocuments[0].Reason.Should().Be(DgiiExclusionReason.MissingPaymentMethod,
+            "the document does not say how it was paid and no purchase of the ERP carries the form of payment for it.");
     }
 
     // A period with nothing to file: the three formats are there, empty, and

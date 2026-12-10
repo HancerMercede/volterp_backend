@@ -157,11 +157,16 @@ public class DgiiReportRepository(VolterpDbContext context) : IDgiiReportReposit
         var invoices = await context.ReceivedElectronicInvoices
             .Where(invoice => invoice.CompanyId == companyId)
             .OrderBy(invoice => invoice.ENCF)
-            .Select(invoice => new { invoice.IssuerTaxId, invoice.ENCF, invoice.SignedXml, invoice.ApprovalStatus })
+            .Select(invoice => new { invoice.IssuerTaxId, invoice.ENCF, invoice.SignedXml, invoice.ApprovalStatus, invoice.ReceivedAt })
             .ToListAsync(ct);
 
         return invoices
-            .Select(invoice => Read(invoice.IssuerTaxId, invoice.ENCF, invoice.SignedXml, invoice.ApprovalStatus))
+            .Select(invoice => Read(
+                invoice.IssuerTaxId,
+                invoice.ENCF,
+                invoice.SignedXml,
+                invoice.ApprovalStatus,
+                DateOnly.FromDateTime(invoice.ReceivedAt)))
             .ToList();
     }
 
@@ -231,7 +236,12 @@ public class DgiiReportRepository(VolterpDbContext context) : IDgiiReportReposit
         {
             // The same reading the file does: the document that reads and was
             // not rejected is filed, and the other two are not.
-            var source = Read(invoice.IssuerTaxId, invoice.ENCF, invoice.SignedXml, invoice.ApprovalStatus);
+            var source = Read(
+                invoice.IssuerTaxId,
+                invoice.ENCF,
+                invoice.SignedXml,
+                invoice.ApprovalStatus,
+                DateOnly.FromDateTime(invoice.ReceivedAt));
 
             if (source.ExcludedReason is null)
                 continue;
@@ -243,7 +253,8 @@ public class DgiiReportRepository(VolterpDbContext context) : IDgiiReportReposit
                 invoice.ApprovalStatus == ReceivedElectronicInvoiceApprovalStatus.Rejected
                     ? DgiiExclusionReason.CommercialApprovalRejected
                     : DgiiExclusionReason.DocumentDoesNotRead,
-                source.ExcludedReason));
+                source.ExcludedReason,
+                source.DocumentDate));
         }
 
         return excluded;
@@ -267,7 +278,8 @@ public class DgiiReportRepository(VolterpDbContext context) : IDgiiReportReposit
         string issuerTaxId,
         string documentNumber,
         string signedXml,
-        ReceivedElectronicInvoiceApprovalStatus approvalStatus)
+        ReceivedElectronicInvoiceApprovalStatus approvalStatus,
+        DateOnly receivedAt)
     {
         // The commercial approval is the DGII's word on the document: one it
         // rejected is not standing, so it is not a purchase to file. It is
@@ -281,6 +293,9 @@ public class DgiiReportRepository(VolterpDbContext context) : IDgiiReportReposit
                 null,
                 [],
                 false,
+                null,
+                null,
+                receivedAt,
                 "The commercial approval of the document was rejected by the DGII.");
         }
 
@@ -294,6 +309,14 @@ public class DgiiReportRepository(VolterpDbContext context) : IDgiiReportReposit
                 DateOnly.FromDateTime(document.Issuer.IssuedAt),
                 document.Items.Select(Item).ToList(),
                 document.Identity.LineAmountsIncludeItbis,
+                // How the document was paid, in the vocabulary of the signed
+                // document: the report asks the same thing in the vocabulary
+                // of the 606.
+                document.Identity.PaymentType,
+                // The document a credit or debit note modifies: the reader of
+                // the e-CF already exposes it.
+                document.Reference?.ModifiedENCF,
+                receivedAt,
                 null);
         }
         catch (Exception exception)
@@ -304,6 +327,9 @@ public class DgiiReportRepository(VolterpDbContext context) : IDgiiReportReposit
                 null,
                 [],
                 false,
+                null,
+                null,
+                receivedAt,
                 exception.Message);
         }
     }
