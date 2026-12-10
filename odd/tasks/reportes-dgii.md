@@ -506,5 +506,5 @@ El dueño: "hay que optimizar los builds" → el proyecto ya está grande y cada
 
 **El orden importa**: con `--no-build` los tests usan el DLL viejo si no se construyó antes (la trampa de "el assembly viejo"), por eso el paso 1 va antes del 2 y del 3.
 
-**Y en la práctica**: una verificación **no bloquea** a otra. El back y el front se construyen y se prueban por separado, y mientras uno corre el otro avanza con trabajo que no necesita esa máquina (leer, escribir el plan, resolver un conflicto de git).
+**Y en la práctica**: una verificación **sí bloquea** a la otra. El 2026-12-10, con el worker del back construyendo y la suite del front corriendo a la vez, la suite del front tardó **14m45s** (en vez de 5) y un test que **pasaba en isolation** murió por timeout de 5s → **no es un defecto del código, es la máquina saturada**. La regla que queda: **una máquina, una verificación**. Mientras el back construye, el front **no** corre vitest (y al revés): se escribe código, se lee, se resuelve un conflicto de git.
 
