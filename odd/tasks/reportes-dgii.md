@@ -492,3 +492,19 @@ El RFCE (T29c) **ya estaba escrito** por el dueño en `wip/rfce-y-bugs-2026-11-2
 
 **Lo que el RFCE es**: la recepción del resumen de la factura de consumo (la del B02 menor a RD$250,000) por su propio camino contra la Oficina Virtual, en vez de la 607.
 
+### L24 — 2026-12-10 — el patrón del build (para no pagar el proyecto entero)
+
+El dueño: "hay que optimizar los builds" → el proyecto ya está grande y cada verificación estaba pagando el **grafo entero** (API + dominio + aplicación + infraestructura + e-CF + herramientas), y la suite del front tarda 5 minutos con un solo worker.
+
+**El patrón, siempre en este orden**:
+1. **Se construye solo el proyecto que cambió**: `dotnet build Volterp.Application` (o el que corresponda) — **nunca la solución entera**.
+2. **El proyecto de tests se construye sin recompilar sus referencias**: `dotnet build Volterp.Tests --no-restore -tl:off -p:BuildProjectReferences=false` → usa los DLL recién construidos y no vuelve a compilar el API, el dominio y la infraestructura.
+3. **Los tests corren sin build**: `dotnet test Volterp.Tests/Volterp.Tests.csproj --no-build --filter ...` → el arranque es de segundos.
+4. **La suite completa, una sola vez al final de la unidad** (con el build ya hecho).
+5. `--no-restore` siempre: el restore ya está hecho y `dotnet restore` falla en esta máquina.
+6. En el **front**: durante las iteraciones, solo los tests del archivo que se toca (`npx vitest run <archivo> --pool=forks --maxWorkers=1`), y **la suite entera una vez al final**, con un solo `npx tsc -b --noEmit`.
+
+**El orden importa**: con `--no-build` los tests usan el DLL viejo si no se construyó antes (la trampa de "el assembly viejo"), por eso el paso 1 va antes del 2 y del 3.
+
+**Y en la práctica**: una verificación **no bloquea** a otra. El back y el front se construyen y se prueban por separado, y mientras uno corre el otro avanza con trabajo que no necesita esa máquina (leer, escribir el plan, resolver un conflicto de git).
+
