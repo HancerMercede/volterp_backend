@@ -543,3 +543,13 @@ El verificador independiente (riesgo item 3) devolvió **ship**: las 23 casillas
 
 **Lo que queda como aviso, no como defecto**: la **casilla 15** (ITBIS por adelantar) se escribe en `0.00` y la OFV la calcula como 11 − 14 → hay que confirmar que la recalcula y no la valida; un e-CF recibido sin compra en la ERP reporta el **tipo de compra 9** siempre (el default del modelo, es del contador); y el lector trae **todos** los e-CF recibidos de la empresa en cada reporte (correcto, pero es O(documentos) por archivo).
 
+### L28 — 2026-12-10 — el front de la pantalla del período: las tres filas y qué falta
+
+**La pantalla del período ya lee los tres formatos y el resumen**: las filas del 607, del 608 y del 606, el conteo de registros de cada archivo y su nombre, y **qué falta**: las compras y los documentos electrónicos que quedaron fuera del archivo, con el motivo **traducido a palabras** (el código crudo nunca llega a la pantalla). El aviso de "rows not published" del 608 y del 606 **desaparece**.
+
+**Los motivos se traducen con un mapa fijo de los cuatro códigos**; un código que el front no conoce se muestra tal cual en vez de esconderse.
+
+**Un arreglo del padre al revisar el cambio**: el store pedía las cuatro respuestas del período en un `Promise.all` → si fallaba el resumen (una ruta **nueva**), **desaparecían también las filas del 607**, que antes sí se veían → ahora cada respuesta llega por separado (`Promise.allSettled`), lo que sí responde se muestra, y un test lo fija.
+
+**Lo que la tabla de la 606 muestra hoy**: 12 de las 23 casillas (las que el modelo lleva hoy: proveedor, tipo de compra, documento, fechas, servicios, bienes, total, ITBIS y forma de pago) → las retenciones (ITBIS retenido, proporcionalidad, renta, ISR, ISC y propina) vienen en null del back y no son columnas.
+
