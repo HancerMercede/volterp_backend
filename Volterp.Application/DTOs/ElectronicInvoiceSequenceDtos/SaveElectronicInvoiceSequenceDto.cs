@@ -1,3 +1,4 @@
+using Volterp.Application.Helpers;
 using Volterp.Domain.Entities;
 using Volterp.ElectronicInvoicing;
 using Volterp.ElectronicInvoicing.Xml;
@@ -22,7 +23,7 @@ public record SaveElectronicInvoiceSequenceDto(
             DocumentType = DocumentType,
             From = From,
             To = To,
-            ExpiresAt = ExpiresAt,
+            ExpiresAt = ExpiresAt.AsUtc(),
             CurrentSequence = Position
         };
 

@@ -187,6 +187,48 @@ public class NormalFiscalSequenceServiceTests
     }
 
     [Fact]
+    public async Task CreateAsync_TagsTheExpiryThatComesFromTheRequestAsUtc()
+    {
+        var (service, unitOfWork) = BuildService();
+        unitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        // The JSON of the request leaves a date without a time zone.
+        var expiry = new DateTime(2026, 12, 31, 0, 0, 0, DateTimeKind.Unspecified);
+
+        var result = await service.CreateAsync(
+            Request() with { DocumentType = NormalFiscalDocumentType.FiscalCredit, ExpiresAt = expiry }, CompanyId);
+
+        result.Should().BeOfType<Either<Error, NormalFiscalSequenceDto>.Right>();
+        var range = ((Either<Error, NormalFiscalSequenceDto>.Right)result).Value;
+
+        range.ExpiresAt.Should().NotBeNull();
+        range.ExpiresAt!.Value.Kind.Should().Be(DateTimeKind.Utc,
+            "Npgsql only writes a date with Kind=Utc into a 'timestamp with time zone' column");
+        range.ExpiresAt.Value.Should().Be(expiry, "the clock does not move");
+    }
+
+    [Fact]
+    public async Task UpdateAsync_TagsTheExpiryThatComesFromTheRequestAsUtc()
+    {
+        var (service, unitOfWork) = BuildService();
+        var range = Configured();
+        range.DocumentType = NormalFiscalDocumentType.FiscalCredit;
+        unitOfWork.Setup(u => u.NormalFiscalSequences.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(range);
+
+        var expiry = new DateTime(2026, 12, 31, 0, 0, 0, DateTimeKind.Unspecified);
+
+        var result = await service.UpdateAsync(range.Id,
+            Request() with { DocumentType = NormalFiscalDocumentType.FiscalCredit, ExpiresAt = expiry }, CompanyId);
+
+        result.Should().BeOfType<Either<Error, NormalFiscalSequenceDto>.Right>();
+        range.ExpiresAt.Should().NotBeNull();
+        range.ExpiresAt!.Value.Kind.Should().Be(DateTimeKind.Utc,
+            "Npgsql only writes a date with Kind=Utc into a 'timestamp with time zone' column");
+        range.ExpiresAt.Value.Should().Be(expiry, "the clock does not move");
+    }
+
+    [Fact]
     public async Task GetAllAsync_FiltersByTheCompanyOfTheCaller()
     {
         var (service, unitOfWork) = BuildService();

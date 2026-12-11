@@ -222,6 +222,33 @@ public class CompanyEmissionModeTests
             It.IsAny<ElectronicInvoice>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Fact]
+    public async Task UpdateContingencyAsync_TagsTheWindowThatComesFromTheRequestAsUtc()
+    {
+        // The JSON of the request leaves a date without a time zone.
+        var startsAt = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Unspecified);
+        var endsAt = new DateTime(2026, 12, 10, 0, 0, 0, DateTimeKind.Unspecified);
+
+        GivenCompany(CompanyEmissionMode.Electronic);
+        _companies.Setup(c => c.UpdateCompanyAsync(It.IsAny<Company>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(_company);
+
+        var service = new CompanyEmissionModeService(_unitOfWork.Object);
+        var result = await service.UpdateContingencyAsync(
+            new UpdateCompanyContingencyDto(CompanyContingencyStatus.Total, startsAt, endsAt),
+            CompanyId, Guid.CreateVersion7());
+
+        result.Should().BeOfType<Either<Error, CompanyEmissionModeDto>.Right>();
+        _company.ContingencyStartsAt.Should().NotBeNull();
+        _company.ContingencyEndsAt.Should().NotBeNull();
+        _company.ContingencyStartsAt!.Value.Kind.Should().Be(DateTimeKind.Utc,
+            "Npgsql only writes a date with Kind=Utc into a 'timestamp with time zone' column");
+        _company.ContingencyEndsAt!.Value.Kind.Should().Be(DateTimeKind.Utc,
+            "Npgsql only writes a date with Kind=Utc into a 'timestamp with time zone' column");
+        _company.ContingencyStartsAt.Value.Should().Be(startsAt, "the clock does not move");
+        _company.ContingencyEndsAt.Value.Should().Be(endsAt, "the clock does not move");
+    }
+
     private void GivenCompany(
         CompanyEmissionMode emissionMode,
         CompanyContingencyStatus contingencyStatus = CompanyContingencyStatus.None,

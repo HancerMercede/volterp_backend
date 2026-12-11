@@ -453,6 +453,93 @@ public class SupplierServiceTests
             Times.Never);
     }
 
+    [Fact]
+    public async Task CreateSupplierAsync_TagsTheCreatedAtThatComesFromTheRequestAsUtc()
+    {
+        // ARRANGE
+        var mockUnitOfWork = new Mock<IUnitOfWork>();
+        var mockSuppliersRepo = new Mock<ISupplierRepository>();
+        var mockCodes = BuildCodeGenerator("Prov-001");
+
+        Supplier? capturedSupplier = null;
+        mockSuppliersRepo.Setup(r => r.AddSupplierAsync(It.IsAny<Supplier>(), It.IsAny<CancellationToken>()))
+            .Callback<Supplier, CancellationToken>((s, _) => capturedSupplier = s)
+            .ReturnsAsync((Supplier s, CancellationToken _) => s);
+        mockUnitOfWork.Setup(u => u.Suppliers).Returns(mockSuppliersRepo.Object);
+
+        var service = new SupplierService(mockUnitOfWork.Object, mockCodes.Object);
+
+        // The JSON of the request leaves a date without a time zone.
+        var createdAt = new DateTime(2026, 12, 10, 8, 30, 0, DateTimeKind.Unspecified);
+
+        var request = new SupplierCreateDto
+        {
+            Name = "Acme Corp",
+            Email = "ops@acme.com",
+            Phone = "555-1234",
+            Address = "123 Main St",
+            Category = "Wholesale",
+            ContactPerson = "Jane Doe",
+            CreatedAt = createdAt
+        };
+
+        // ACT
+        await service.CreateSupplierAsync(request, Guid7TestValues.CompanyA, Guid7TestValues.UserA);
+
+        // ASSERT
+        capturedSupplier.Should().NotBeNull();
+        capturedSupplier!.CreatedAt.Kind.Should().Be(DateTimeKind.Utc,
+            "Npgsql only writes a date with Kind=Utc into a 'timestamp with time zone' column");
+        capturedSupplier.CreatedAt.Should().Be(createdAt, "the clock does not move");
+    }
+
+    [Fact]
+    public async Task UpdateSupplierAsync_LeavesTheUpdatedAtInUtc()
+    {
+        // ARRANGE
+        var mockUnitOfWork = new Mock<IUnitOfWork>();
+        var mockSuppliersRepo = new Mock<ISupplierRepository>();
+
+        var supplier = new Supplier
+        {
+            Id = Guid7TestValues.SupplierA,
+            CompanyId = Guid7TestValues.CompanyA,
+            Name = "Acme Corp",
+            Email = "ops@acme.com",
+            Phone = "555-1234",
+            Address = "123 Main St",
+            Category = "Wholesale",
+            ContactPerson = "Jane Doe",
+            Code = "Prov-001"
+        };
+
+        mockSuppliersRepo.Setup(r => r.GetSupplierByIdAsync(Guid7TestValues.SupplierA, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(supplier);
+        mockSuppliersRepo.Setup(r => r.UpdateSupplierAsync(It.IsAny<Supplier>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        mockUnitOfWork.Setup(u => u.Suppliers).Returns(mockSuppliersRepo.Object);
+
+        var service = new SupplierService(mockUnitOfWork.Object, Mock.Of<ICodeGeneratorService>());
+        var request = new UpdateSupplierRequest
+        {
+            Name = "Acme Corp",
+            Email = "ops@acme.com",
+            Phone = "555-9999",
+            Address = "123 Main St",
+            Category = "Wholesale",
+            ContactPerson = "Jane Doe"
+        };
+
+        // ACT
+        await service.UpdateSupplierAsync(Guid7TestValues.SupplierA, Guid7TestValues.CompanyA, request,
+            Guid7TestValues.UserA);
+
+        // ASSERT
+        supplier.UpdatedAt.Should().NotBeNull();
+        supplier.UpdatedAt!.Value.Kind.Should().Be(DateTimeKind.Utc,
+            "Npgsql only writes a date with Kind=Utc into a 'timestamp with time zone' column");
+    }
+
     private static Mock<ICodeGeneratorService> BuildCodeGenerator(string nextCode)
     {
         var mockCodes = new Mock<ICodeGeneratorService>();

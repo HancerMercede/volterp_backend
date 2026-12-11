@@ -98,7 +98,7 @@ public class ElectronicInvoiceSequenceService(IUnitOfWork unitOfWork) : IElectro
             {
                 var range = existing!;
                 range.To = r.To;
-                range.ExpiresAt = r.ExpiresAt;
+                range.ExpiresAt = r.ExpiresAt.AsUtc();
                 range.CurrentSequence = r.Position;
                 range.MarkUpdated();
                 return range;

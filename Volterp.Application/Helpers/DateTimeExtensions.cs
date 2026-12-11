@@ -15,6 +15,12 @@ namespace Volterp.Application.Helpers;
 /// These extensions enforce the UTC invariant at the application boundary so the domain
 /// layer can assume any <see cref="DateTime"/> it receives is already UTC-kind.
 /// </para>
+/// <para>
+/// The model of the database carries the same rule as a last line of defence: every
+/// <see cref="DateTime"/> property is re-tagged as UTC before it reaches the database
+/// (see <c>VolterpDbContext.ApplyUtcDateTimeConverters</c>), so a date that arrives
+/// through a path nobody thought about is stored as UTC instead of crashing the request.
+/// </para>
 /// </remarks>
 public static class DateTimeExtensions
 {

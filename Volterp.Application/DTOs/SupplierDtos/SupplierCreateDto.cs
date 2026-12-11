@@ -1,3 +1,4 @@
+using Volterp.Application.Helpers;
 using Volterp.Domain.Entities;
 
 namespace Volterp.Application.DTOs.SupplierDtos;
@@ -43,8 +44,10 @@ public record SupplierCreateDto:IMapTo<Supplier>
             ImageUrl = ImageUrl,
             TaxId = TaxId,
             IsActive = IsActive,
-            CreatedAt = CreatedAt,
-            UpdatedAt = UpdatedAt,
+            // The dates of the request arrive without a time zone: they are
+            // re-tagged as UTC before they reach the database.
+            CreatedAt = CreatedAt.AsUtc(),
+            UpdatedAt = UpdatedAt.AsUtc(),
             Code = Code?.Trim() ?? string.Empty
         };
     }

@@ -1,6 +1,7 @@
 using EitherWay;
 using Volterp.Application.DTOs.CompanyDtos.EmissionMode;
 using Volterp.Application.Exceptions.AppErrors;
+using Volterp.Application.Helpers;
 using Volterp.Application.Interfaces;
 using Volterp.Domain.Entities;
 using Volterp.Domain.Enums;
@@ -78,7 +79,7 @@ public class CompanyEmissionModeService(IUnitOfWork unitOfWork) : ICompanyEmissi
             .Ensure(company => company is not null, new Error("Company not found."))
             .Map(company =>
             {
-                company!.DeclareContingency(request.Status, request.StartsAt, request.EndsAt);
+                company!.DeclareContingency(request.Status, request.StartsAt.AsUtc(), request.EndsAt.AsUtc());
                 company.MarkUpdated();
                 if (userId.HasValue) company.SetUpdatedBy(userId.Value);
                 return company;

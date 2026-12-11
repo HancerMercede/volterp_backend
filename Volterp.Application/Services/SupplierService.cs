@@ -110,7 +110,7 @@ public class SupplierService(IUnitOfWork unitOfWork, ICodeGeneratorService codes
                     // everywhere: a request that does not bring one leaves the
                     // supplier without identification.
                     s.TaxId = TheTaxIdOfTheSupplier(request.TaxId);
-                    s.UpdatedAt = DateTime.Now;
+                    s.UpdatedAt = DateTime.UtcNow;
                     if (userId.HasValue) s.SetUpdatedBy(userId.Value);
 
                 });

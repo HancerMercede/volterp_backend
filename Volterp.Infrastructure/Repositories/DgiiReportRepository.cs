@@ -215,10 +215,17 @@ public class DgiiReportRepository(VolterpDbContext context) : IDgiiReportReposit
         // file of the 606 cannot carry. The period is the day the taxpayer
         // received them: a document that did not read does not carry a date
         // of issue that can be trusted.
+        //
+        // The period arrives as DateOnly and the column is an instant
+        // ('timestamp with time zone'), so the bounds are instants in UTC: a
+        // DateOnly converted without a kind would reach Npgsql as
+        // Kind=Unspecified and it would refuse it. The upper bound is the
+        // first instant of the day after the period, so the last day of the
+        // period is inside it.
         var invoices = await context.ReceivedElectronicInvoices
             .Where(invoice => invoice.CompanyId == companyId
-                && invoice.ReceivedAt >= from.ToDateTime(TimeOnly.MinValue)
-                && invoice.ReceivedAt < to.ToDateTime(TimeOnly.MinValue).AddDays(1))
+                && invoice.ReceivedAt >= from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc)
+                && invoice.ReceivedAt < to.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc).AddDays(1))
             .Select(invoice => new
             {
                 invoice.IssuerTaxId,
