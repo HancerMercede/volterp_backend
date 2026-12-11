@@ -105,6 +105,91 @@ public class DgiiReportRepositoryAgainstPostgresTests
         }
     }
 
+    // The edges of the period are the edges of its days: the last instant of
+    // the last day is inside it, and the first instant of the next day is
+    // outside it. Nothing said that before, so a filter that moved the bound
+    // by a day (or that took the day before) passed the whole suite.
+    [PostgresFact]
+    public async Task TheEdgesOfThePeriodAreTheEdgesOfItsDays()
+    {
+        var databaseName = PostgresSettings.DisposableDatabaseName();
+
+        await PostgresSettings.CreateDisposableDatabaseAsync(databaseName);
+
+        try
+        {
+            var options = new DbContextOptionsBuilder<VolterpDbContext>()
+                .UseNpgsql(PostgresSettings.ConnectionStringOf(databaseName))
+                .Options;
+
+            await using var context = new VolterpDbContext(options);
+
+            await context.Database.MigrateAsync();
+
+            var companyId = Guid.CreateVersion7();
+            context.Companies.Add(NewCompany(companyId));
+
+            // The last instant of the last day of the period: it is inside it.
+            context.ReceivedElectronicInvoices.Add(ReceivedEcfTestDocuments.NewInvoice(
+                companyId,
+                ReceivedEcfTestDocuments.Tampered(new DateOnly(2026, 11, 30)),
+                "E310000000010",
+                receivedAt: LastInstantOf(new DateTime(2026, 11, 30, 0, 0, 0, DateTimeKind.Utc))));
+
+            // The first instant of the day after the period: it is outside it.
+            context.ReceivedElectronicInvoices.Add(ReceivedEcfTestDocuments.NewInvoice(
+                companyId,
+                ReceivedEcfTestDocuments.Tampered(new DateOnly(2026, 12, 1)),
+                "E310000000011",
+                receivedAt: new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc)));
+
+            // The last instant of the day before the period: it is outside it.
+            context.ReceivedElectronicInvoices.Add(ReceivedEcfTestDocuments.NewInvoice(
+                companyId,
+                ReceivedEcfTestDocuments.Tampered(new DateOnly(2026, 10, 31)),
+                "E310000000012",
+                receivedAt: LastInstantOf(new DateTime(2026, 10, 31, 0, 0, 0, DateTimeKind.Utc))));
+
+            await context.SaveChangesAsync();
+
+            var repository = new DgiiReportRepository(context);
+
+            var inside = await repository.GetExcludedReceivedElectronicInvoiceSourcesAsync(
+                companyId, new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30));
+
+            inside.Should().ContainSingle(
+                "the last day of the period is inside it, and the days around it are not");
+            inside[0].DocumentNumber.Should().Be("E310000000010");
+            inside[0].ReceivedDate.Should().Be(new DateOnly(2026, 11, 30));
+
+            // The first instant of the next period belongs to the next period.
+            var next = await repository.GetExcludedReceivedElectronicInvoiceSourcesAsync(
+                companyId, new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31));
+
+            next.Should().ContainSingle(
+                "the first instant of the day after the period is the first instant of the next period");
+            next[0].DocumentNumber.Should().Be("E310000000011");
+            next[0].ReceivedDate.Should().Be(new DateOnly(2026, 12, 1));
+
+            // And the day before the period is not in it either.
+            var previous = await repository.GetExcludedReceivedElectronicInvoiceSourcesAsync(
+                companyId, new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 31));
+
+            previous.Should().ContainSingle(
+                "the last instant of the day before the period belongs to the period before");
+            previous[0].DocumentNumber.Should().Be("E310000000012");
+            previous[0].ReceivedDate.Should().Be(new DateOnly(2026, 10, 31));
+        }
+        finally
+        {
+            await PostgresSettings.DropDisposableDatabaseAsync(databaseName);
+        }
+    }
+
+    // The last instant of a day: the millisecond before the day changes.
+    private static DateTime LastInstantOf(DateTime day)
+        => day.AddDays(1).AddMilliseconds(-1);
+
     private static Company NewCompany(Guid companyId) => new()
     {
         Id = companyId,

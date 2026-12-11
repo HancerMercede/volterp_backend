@@ -56,7 +56,10 @@ public class AccountingTransactionService(IUnitOfWork unitOfWork, ICodeGenerator
                     Amount = req.Amount,
                     Description = req.Description,
                     ReferenceNumber = req.ReferenceNumber,
-                    TransactionDate = req.TransactionDate,
+                    // The date of the request arrives without a time zone: it is
+                    // re-tagged as UTC before it reaches the domain, the same
+                    // convention the update path uses.
+                    TransactionDate = req.TransactionDate.AsUtc(),
                     Category = req.Category,
                     Notes = req.Notes,
                     Status = req.Status,

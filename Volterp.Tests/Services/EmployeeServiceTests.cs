@@ -248,6 +248,44 @@ public class EmployeeServiceTests
         employee.Code.Should().Be("Empl-007", "a rejected update must not change the stored code.");
     }
 
+    // ─────── The border re-tags the dates (RD4i) ───────
+
+    [Fact]
+    public async Task CreateEmployeeAsync_ReTagsTheHireDateThatEntersTheDomainAsUtc()
+    {
+        // ARRANGE — the date of a request arrives without a time zone
+        var mockUnitOfWork = new Mock<IUnitOfWork>();
+        var mockEmployees = new Mock<IEmployeeRepository>();
+        var mockCodes = new Mock<ICodeGeneratorService>();
+
+        var hireDate = new DateTime(2026, 1, 15, 0, 0, 0, DateTimeKind.Unspecified);
+
+        Employee? persisted = null;
+        mockCodes.Setup(c => c.NextAsync(It.IsAny<Guid>(), It.IsAny<CodeEntityType>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync("Empl-001");
+        mockEmployees.Setup(r => r.AddEmployeeAsync(It.IsAny<Employee>(), It.IsAny<CancellationToken>()))
+            .Callback<Employee, CancellationToken>((e, _) => persisted = e)
+            .ReturnsAsync((Employee e, CancellationToken ct) => e);
+        mockUnitOfWork.Setup(u => u.Employees).Returns(mockEmployees.Object);
+        mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var service = new EmployeeService(mockUnitOfWork.Object, mockCodes.Object);
+
+        // ACT
+        var result = await service.CreateEmployeeAsync(
+            CreateRequest() with { HireDate = hireDate },
+            Guid7TestValues.CompanyA,
+            Guid7TestValues.UserA);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, EmployeeDto>.Right>();
+        persisted.Should().NotBeNull();
+        persisted!.HireDate.Kind.Should().Be(DateTimeKind.Utc,
+            "the date that enters the domain is re-tagged: Npgsql only writes a date with Kind=Utc");
+        persisted.HireDate.Date.Should().Be(hireDate.Date,
+            "the clock does not move: it is the same day");
+    }
+
     // ─────── Pre-existing behaviour (regression cover) ───────
 
     [Fact]

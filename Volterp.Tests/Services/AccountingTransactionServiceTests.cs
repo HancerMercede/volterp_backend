@@ -224,6 +224,44 @@ public class AccountingTransactionServiceTests
         transaction.Code.Should().Be("Asi-007", "a rejected update must not change the stored code.");
     }
 
+    // ─────── The border re-tags the dates (RD4i) ───────
+
+    [Fact]
+    public async Task CreateAsync_ReTagsTheTransactionDateThatEntersTheDomainAsUtc()
+    {
+        // ARRANGE — the date of a request arrives without a time zone
+        var mockUnitOfWork = new Mock<IUnitOfWork>();
+        var mockTransactions = new Mock<IAccountingTransactionRepository>();
+        var mockCodes = new Mock<ICodeGeneratorService>();
+
+        var transactionDate = new DateTime(2026, 1, 15, 0, 0, 0, DateTimeKind.Unspecified);
+
+        AccountingTransaction? persisted = null;
+        mockCodes.Setup(c => c.NextAsync(It.IsAny<Guid>(), It.IsAny<CodeEntityType>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync("Asi-001");
+        mockTransactions.Setup(r => r.AddTransactionAsync(It.IsAny<AccountingTransaction>(), It.IsAny<CancellationToken>()))
+            .Callback<AccountingTransaction, CancellationToken>((t, _) => persisted = t)
+            .ReturnsAsync((AccountingTransaction t, CancellationToken ct) => t);
+        mockUnitOfWork.Setup(u => u.AccountingTransactions).Returns(mockTransactions.Object);
+        mockUnitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var service = new AccountingTransactionService(mockUnitOfWork.Object, mockCodes.Object);
+
+        // ACT
+        var result = await service.CreateAsync(
+            Request() with { TransactionDate = transactionDate },
+            Guid7TestValues.CompanyA,
+            Guid7TestValues.UserA);
+
+        // ASSERT
+        result.Should().BeOfType<Either<Error, AccountingTransactionDto>.Right>();
+        persisted.Should().NotBeNull();
+        persisted!.TransactionDate.Kind.Should().Be(DateTimeKind.Utc,
+            "the date that enters the domain is re-tagged: Npgsql only writes a date with Kind=Utc");
+        persisted.TransactionDate.Date.Should().Be(transactionDate.Date,
+            "the clock does not move: it is the same day");
+    }
+
     // ─────── Pre-existing behaviour (regression cover) ───────
 
     [Fact]

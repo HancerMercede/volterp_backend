@@ -1,3 +1,4 @@
+using Volterp.Application.Helpers;
 using Volterp.Domain.Entities;
 using Volterp.Domain.Enums;
 
@@ -27,6 +28,10 @@ public record CreateEmployeeDto(
  {
    // Code is copied as requested; EmployeeService.CreateEmployeeAsync resolves it
    // (user code or generated sequence) and validates its uniqueness.
+   //
+   // The date of the request arrives without a time zone: it is re-tagged as
+   // UTC before it reaches the domain, the same convention the update path
+   // uses (EmployeeService.UpdateEmployeeAsync).
    return new Employee
    {
      FirstName = FirstName,
@@ -35,7 +40,7 @@ public record CreateEmployeeDto(
      Phone = Phone,
      Position = Position,
      Department = Department,
-     HireDate = HireDate,
+     HireDate = HireDate.AsUtc(),
      Salary = Salary,
      Status = Status,
      WorkSchedule = WorkSchedule,

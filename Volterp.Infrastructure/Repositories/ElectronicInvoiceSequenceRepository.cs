@@ -1,6 +1,7 @@
 using System.Data;
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
+using Volterp.Application.Helpers;
 using Volterp.Application.Interfaces;
 using Volterp.Domain.Entities;
 using Volterp.Infrastructure.Data;
@@ -126,7 +127,14 @@ public class ElectronicInvoiceSequenceRepository(VolterpDbContext context)
         AddParameter(command, "issuerTaxId", issuerTaxId, DbType.String);
         AddParameter(command, "documentType", (int)documentType);
         AddParameter(command, "expiryApplies", expiryApplies ? 1 : 0);
-        AddParameter(command, "expiryCutoff", now.Date);
+        // The cutoff is the first instant of the day, in UTC: the column of
+        // the expiry is an instant ('timestamp with time zone'), and the
+        // comparison has to happen in the same zone the domain makes it (the
+        // day of the expiry against the day of today). 'now' is a UTC instant
+        // and 'Date' keeps its kind, so this is a UTC instant too; 'AsUtc'
+        // says it out loud, so a change of 'now' cannot move the clock of
+        // the query silently.
+        AddParameter(command, "expiryCutoff", now.Date.AsUtc());
         AddParameter(command, "updatedAt", now);
 
         var allocated = await command.ExecuteScalarAsync(ct);

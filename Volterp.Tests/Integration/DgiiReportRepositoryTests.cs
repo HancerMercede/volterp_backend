@@ -613,7 +613,8 @@ internal static class ReceivedEcfTestDocuments
         string signedXml,
         string encf = Encf,
         string issuerTaxId = IssuerTaxId,
-        ReceivedElectronicInvoiceApprovalStatus approvalStatus = ReceivedElectronicInvoiceApprovalStatus.Received)
+        ReceivedElectronicInvoiceApprovalStatus approvalStatus = ReceivedElectronicInvoiceApprovalStatus.Received,
+        DateTime? receivedAt = null)
         => new()
         {
             Id = Guid.CreateVersion7(),
@@ -624,7 +625,7 @@ internal static class ReceivedEcfTestDocuments
             DocumentType = EcfDocumentType.FiscalCredit,
             SignedXml = signedXml,
             SignedAt = new DateTime(2026, 11, 14, 10, 30, 0, DateTimeKind.Utc),
-            ReceivedAt = new DateTime(2026, 11, 14, 12, 0, 0, DateTimeKind.Utc),
+            ReceivedAt = receivedAt ?? new DateTime(2026, 11, 14, 12, 0, 0, DateTimeKind.Utc),
             ApprovalStatus = approvalStatus
         };
 
