@@ -22,6 +22,13 @@ public class ElectronicInvoiceRfceTests
 {
     private const string IssuerRnc = "10100000101";
 
+    // The code of security comes out of the signature, which is base64, so
+    // it carries characters that would break the query if they travelled
+    // raw. The signature of the test is pinned, so the code is the same on
+    // every run and the timbre can be compared with what it carries.
+    private const string PinnedSignatureValue = "a/b+c=ZmFrQnVuZXZlck9yaWdpbmFs";
+    private const string PinnedSecurityCode = "a/b+c=";
+
     private static readonly Guid CompanyId = Guid.Parse("0192b9c7-b6a3-7def-8c5e-1f2a3b4c5d6e");
     private static readonly Guid SaleId = Guid.Parse("0192b9c7-b6a3-7def-8c5e-1f2a3b4c5d74");
 
@@ -248,7 +255,29 @@ public class ElectronicInvoiceRfceTests
         // summary: that is the one the DGII answers.
         _persisted!.QrUrl.Should().StartWith("https://fc.dgii.gov.do/testecf/consultatimbrefc");
         _persisted.QrUrl.Should().Contain("encf=E320000000001");
-        _persisted.QrUrl.Should().Contain($"codigoseguridad={_persisted.SecurityCode}");
+
+        // The code of security travels escaped, because the query would
+        // break with it raw: the value the query gives back is the code of
+        // the invoice. The test does not compare it with the raw code,
+        // because the code comes out of the signature and the characters it
+        // happens to carry are not the same on every run.
+        TheValueOfTheParameter("codigoseguridad", _persisted.QrUrl)
+            .Should().Be(_persisted.SecurityCode);
+    }
+
+    [Fact]
+    public async Task IssueAsync_WithAConsumptionInvoiceBelowTheLimit_EscapesTheSecurityCodeOfTheTimbre()
+    {
+        Given(Sale(), Company());
+
+        await Service(ASignerThatSignsWith(PinnedSignatureValue).Object).IssueAsync(SaleId, CompanyId);
+
+        // The code of security comes out of the signature, which is base64,
+        // so it carries characters that would break the query if they
+        // travelled raw: the timbre carries them escaped.
+        _persisted!.SecurityCode.Should().Be(PinnedSecurityCode);
+        _persisted.QrUrl.Should().Contain("codigoseguridad=a%2Fb%2Bc%3D");
+        _persisted.QrUrl.Should().NotContain($"codigoseguridad={PinnedSecurityCode}");
     }
 
     [Fact]
@@ -315,19 +344,45 @@ public class ElectronicInvoiceRfceTests
             .ReturnsAsync([invoice]);
     }
 
-    private ElectronicInvoiceService Service()
+    private ElectronicInvoiceService Service(IEcfSigner? signer = null)
     {
-        var signer = new XmlDsigEcfSigner();
-        var authenticator = new DgiiAuthenticator(_dgii, signer, new DgiiTokenCache());
+        var realSigner = new XmlDsigEcfSigner();
+        var authenticator = new DgiiAuthenticator(_dgii, realSigner, new DgiiTokenCache());
 
         return new ElectronicInvoiceService(
             _unitOfWork.Object,
             new EcfXmlWriter(),
-            signer,
+            signer ?? realSigner,
             _certificates.Object,
             authenticator,
             _dgii,
             dgiiOptions: new DgiiOptions { Environment = DgiiEnvironment.PreCertification });
+    }
+
+    // The value of a parameter of the query, as the one who opens the URL
+    // reads it: the URL carries it escaped.
+    private static string TheValueOfTheParameter(string parameter, string url)
+    {
+        var query = url[(url.IndexOf('?') + 1)..];
+
+        var pair = query.Split('&', StringSplitOptions.RemoveEmptyEntries)
+            .Single(p => p.StartsWith($"{parameter}=", StringComparison.Ordinal));
+
+        return Uri.UnescapeDataString(pair[(parameter.Length + 1)..]);
+    }
+
+    // A signer that signs with a fixed signature value, so the code of
+    // security is the same on every run.
+    private static Mock<IEcfSigner> ASignerThatSignsWith(string signatureValue)
+    {
+        var signer = new Mock<IEcfSigner>();
+
+        signer.Setup(s => s.Sign(It.IsAny<string>(), It.IsAny<X509Certificate2>()))
+            .Returns(
+                "<ECF Signed=\"true\"><Signature xmlns=\"http://www.w3.org/2000/09/xmldsig#\">"
+                + $"<SignatureValue>{signatureValue}</SignatureValue></Signature></ECF>");
+
+        return signer;
     }
 
     private static Sale Sale()

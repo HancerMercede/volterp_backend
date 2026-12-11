@@ -602,3 +602,16 @@ El cierre de RD4h añadió un **quinto motivo** de exclusión: `missing-payment-
 
 **Verificación**: RED observado (los dos tests del borde fallaron con el `Kind` que encontraron: `DateTimeKind.Unspecified` en vez de `DateTimeKind.Utc`) → GREEN (los 26 tests del foco, con los probes de Postgres **corriendo**, no saltados) → **suite completa: 1626 tests, 1626 verdes, 0 rojos, 0 saltados** (los 13 tests que necesitan un Postgres **corrieron**, no se saltaron) ✓.
 
+### L32 — 2026-12-11 — el test del timbre del RFCE comparaba el código de seguridad crudo contra el escapado
+
+**El síntoma**: `ElectronicInvoiceRfceTests.IssueAsync_WithAConsumptionInvoiceBelowTheLimit_RecordsTheTimbreOfTheSummary` (el archivo de tests del RFCE, `Volterp.Tests/Services/ElectronicInvoiceRfceTests.cs`) fallaba 1 de cada 5 corridas, y el motivo era siempre el mismo: la URL del timbre lleva el código de seguridad **escapado** (`Uri.EscapeDataString`, `Volterp.ElectronicInvoicing/Qr/EcfVerificationUrl.cs:60`) y el test lo comparaba contra el código **crudo** (`codigoseguridad=jveY/D` contra `codigoseguridad=jveY%2FD`).
+
+**Por qué el código random**: el código de seguridad sale de la firma (`EcfSecurityCode.From`: los primeros seis caracteres del `SignatureValue`), que es base64 → trae `+` y `/` (el `=` del relleno no alcanza a los seis primeros) → **el test fallaba cuando la firma de esa corrida salía con `+` o `/`**.
+
+**Lo que se corrigió (el test, no el código de producción)**: el escapado de la URL es lo correcto (una URL de QR tiene que llevar el código escapado) → **el módulo del e-CF no se tocó** ✓.
+- El test del timbre ahora asserta **lo que la URL lleva de verdad**: el valor del parámetro `codigoseguridad`, descomprimido, es el código de la factura (el helper `TheValueOfTheParameter`) → no depende de los caracteres que le toquen al código ✓.
+- Un test nuevo (`IssueAsync_WithAConsumptionInvoiceBelowTheLimit_EscapesTheSecurityCodeOfTheTimbre`) **fija** el código: firma un `SignatureValue` con `+`, `/` y `=` (`a/b+c=…`) → el código es `a/b+c=` y la URL tiene que llevar `codigoseguridad=a%2Fb%2Bc%3D` y **no** la forma cruda → el escapado queda probado en **cada** corrida, no solo cuando la firma random trae esos caracteres ✓.
+
+**El resto del carril del e-CF**: se revisó el archivo entero y la carpeta de tests del módulo (`Volterp.ElectronicInvoicing.Tests`, con `Qr/EcfVerificationUrlTests.cs`, `Qr/EcfTimbreUrlTests.cs`, `Signing/EcfSecurityCodeTests.cs` y `Dgii/DgiiRfceClientTests.cs`): el patrón (comparar un código crudo contra una URL escapada, o depender del código random) aparece **una sola vez**, en el test corregido ✓ → los demás fijan el código (`BoXjC8`, `dcp79q`, `uabnyh`, `Buc%2BMq7`) o lo comparan contra sí mismo ✓.
+
+**Verificación**: RED observado (el test nuevo con la forma vieja falla **siempre** con el código fijado: la URL lleva `codigoseguridad=a%2Fb%2Bc%3D` y el test pedía `codigoseguridad=a/b+c=`; y la forma vieja del test original falló **8 de 40** corridas) → GREEN (**30 corridas** del foco, **30 verdes, 0 rojas**, con los 2 tests del foco por corrida → 60 ejecuciones) → **suite completa: 1627 tests, 1627 verdes, 0 rojos, 0 saltados** (los tests que necesitan un Postgres **corrieron**, no se saltaron) ✓.
