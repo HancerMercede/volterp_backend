@@ -622,7 +622,11 @@ El cierre de RD4h añadió un **quinto motivo** de exclusión: `missing-payment-
 
 **Lo que se verificó antes de mergear** (ambos repos): `development` == `origin/development` (0/0); la rama es **fast-forward** en los dos (`development` es ancestro de la rama → sin conflictos y sin commit de merge); árbol de trabajo limpio; y la suite del back estaba verde en su último commit (1627/1627, L32 ✓).
 
-**El merge**: back `Volterp` (49 commits, 137 archivos) y front `erp-mvp` (5 commits: RD2c, RD7 y la traducción del quinto motivo). Las dos ramas quedan en pie.
+**El merge**: back `Volterp` → `development`, **50 commits** (49 de la feature + el de esta documentación), 137 archivos, fast-forward sin conflictos; los 8 PDF de la DGII entran a `docs/` (25 en total). Front `erp-mvp` → `development`, **6 commits**: los 5 de la feature (RD2c, RD7 y la traducción del quinto motivo) más `b5344f2` — el fix del import que dejó `fd9c586` colgando (`useCallback` sin usar → `TS6133` → el front no compilaba). Las dos ramas quedan en pie.
+
+**Verificación antes de mergear**: back con la suite verde en su último commit (1627/1627, L32 ✓). Front: `npx tsc -b --noEmit` → **exit 0** y los tests de la feature → **2 archivos, 21 tests, exit 0** ✓, corridos **con la máquina libre**. El primer intento dio un type-check roto y un worker de vitest que no llegó a arrancar: la causa fue el merge del back escribiendo 137 archivos **en paralelo** con los tests — la saturación que el propio plan ya tenía anotada en L24 ✓. Con la máquina libre, el mismo comando bajó de 11m32s a 1m08s ✓.
+
+**Lo que el merge deja en los dos repos**: `development` adelante de `origin/development` (50 en el back, 6 en el front), sin push — el push es del dueño.
 
 **Lo que el merge NO cierra, y queda anotado para después**:
 
